@@ -2,33 +2,22 @@ import OMAReductions.R_Erdos1052_erdos_1052_R2_H2_R1_H2_R1_H2_R3_H2_R1
 import Mathlib
 
 theorem OMA.solution : OMA.R_Erdos1052_erdos_1052_R2_H2_R1_H2_R1_H2_R3_H2_R1.H2 := by
-  intro p e hp hp2 hc
-  have hodd : p % 2 = 1 := by
-    rcases hp.eq_two_or_odd with h | h
-    · exact absurd h hp2
-    · exact h
-  have hm : (1 + p ^ e) % 4 = 2 := by
-    rcases hc with he | h4
-    · obtain ⟨k, rfl⟩ := he
-      have : p ^ (k + k) = (p ^ k) ^ 2 := by ring
-      rw [this]
-      have hk : p ^ k % 2 = 1 := by
-        rw [Nat.pow_mod, hodd]; simp
-      have : (p ^ k) ^ 2 % 4 = 1 := by
-        obtain ⟨t, ht⟩ : ∃ t, p ^ k = 2 * t + 1 := ⟨p ^ k / 2, by omega⟩
-        rw [ht]; ring_nf; omega
-      omega
-    · have : p ^ e % 4 = 1 := by
-        rw [Nat.pow_mod, h4]; simp
-      omega
-  have hne : 1 + p ^ e ≠ 0 := by positivity
-  have h2 : 2 ∣ 1 + p ^ e := by omega
-  have h4 : ¬ 4 ∣ 1 + p ^ e := by omega
-  rw [Nat.factorization_def _ Nat.prime_two]
-  have a1 : 1 ≤ padicValNat 2 (1 + p ^ e) := (padicValNat_dvd_iff_le hne).mp (by simpa using h2)
-  have a2 : ¬ 2 ≤ padicValNat 2 (1 + p ^ e) := by
-    intro h
-    apply h4
-    have := (padicValNat_dvd_iff_le (p := 2) hne).mpr h
-    simpa using this
+  intro p e hp hp2 hcond
+  obtain ⟨m, hm⟩ := hp.odd_of_ne_two hp2
+  have hmod1 : p ^ e % 4 = 1 := by
+    rcases hcond with ⟨k, rfl⟩ | hp4
+    · have hsq : p ^ 2 % 4 = 1 := by
+        rw [Nat.pow_mod]
+        have hp4 : p % 4 = 1 ∨ p % 4 = 3 := by omega
+        rcases hp4 with h | h <;> rw [h]
+      rw [← two_mul, pow_mul, Nat.pow_mod, hsq]
+      simp
+    · rw [Nat.pow_mod, hp4]; simp
+  have hne0 : 1 + p ^ e ≠ 0 := by positivity
+  have hdvd2 : 2 ∣ 1 + p ^ e := by omega
+  have hndvd4 : ¬ 2 ^ 2 ∣ 1 + p ^ e := by omega
+  have hge1 : 1 ≤ (1 + p ^ e).factorization 2 :=
+    (Nat.prime_two.dvd_iff_one_le_factorization hne0).mp hdvd2
+  have hlt2 : ¬ 2 ≤ (1 + p ^ e).factorization 2 :=
+    fun h2 => hndvd4 ((Nat.prime_two.pow_dvd_iff_le_factorization hne0).mpr h2)
   omega

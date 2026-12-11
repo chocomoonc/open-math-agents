@@ -9,18 +9,18 @@ The counting argument uses Pomerance's Rankin method in Two methods in elementar
 analytic number theory, Number Theory and Applications (1989), 135–161.
 -/
 
-namespace CarmichaelCount
+namespace q0
 
 open Filter Finset Real
 open scoped Topology
 
-private theorem carmichael_composite {n : ℕ} (hn : IsCarmichael n) : ¬n.Prime ∧ 1 < n :=
+private theorem q1 {n : ℕ} (hn : IsCarmichael n) : ¬n.Prime ∧ 1 < n :=
   (hn 1 (by decide) (Nat.coprime_one_right n)).2
 
 /-- The exponent of the group of units modulo a Carmichael number divides its predecessor. -/
-private theorem carmichael_exponent_dvd {n : ℕ} (hn : IsCarmichael n) :
+private theorem q4 {n : ℕ} (hn : IsCarmichael n) :
     ArithmeticFunction.carmichael n ∣ n - 1 := by
-  have hn1 := (carmichael_composite hn).2
+  have hn1 := (q1 hn).2
   have : NeZero n := ⟨by omega⟩
   rw [ArithmeticFunction.carmichael_eq_exponent']
   apply Monoid.exponent_dvd_of_forall_pow_eq_one
@@ -33,26 +33,26 @@ private theorem carmichael_exponent_dvd {n : ℕ} (hn : IsCarmichael n) :
   apply Units.ext
   simpa [hcast] using (ZMod.natCast_eq_natCast_iff _ _ _).2 hp
 
-private theorem carmichael_prime {p : ℕ} (hp : p.Prime) :
+private theorem q10 {p : ℕ} (hp : p.Prime) :
     ArithmeticFunction.carmichael p = p - 1 := by
   by_cases h2 : p = 2
   · subst p
     simpa using ArithmeticFunction.carmichael_two_pow_of_le_two (n := 1) (by decide)
   · simpa [Nat.totient_prime hp] using ArithmeticFunction.carmichael_pow_of_prime_ne_two 1 hp h2
 
-private theorem prime_sub_one_dvd {n p : ℕ} (hn : IsCarmichael n) (hp : p.Prime)
+private theorem q14 {n p : ℕ} (hn : IsCarmichael n) (hp : p.Prime)
     (hpn : p ∣ n) : p - 1 ∣ n - 1 := by
-  rw [← carmichael_prime hp]
-  exact (ArithmeticFunction.carmichael_dvd hpn).trans (carmichael_exponent_dvd hn)
+  rw [← q10 hp]
+  exact (ArithmeticFunction.carmichael_dvd hpn).trans (q4 hn)
 
-private theorem coprime_pred {n : ℕ} (hn : 1 ≤ n) : n.Coprime (n - 1) := by
+private theorem q11 {n : ℕ} (hn : 1 ≤ n) : n.Coprime (n - 1) := by
   apply Nat.coprime_of_dvd
   intro p hp hpn hpp
   apply hp.not_dvd_one
   have hb := Nat.dvd_sub hpn hpp
   rwa [show n - (n - 1) = 1 by omega] at hb
 
-private theorem carmichael_squarefree {n : ℕ} (hn : IsCarmichael n) : Squarefree n := by
+private theorem q15 {n : ℕ} (hn : IsCarmichael n) : Squarefree n := by
   refine Nat.squarefree_iff_prime_squarefree.2 fun p hp hpp => ?_
   have hp' : p ∣ ArithmeticFunction.carmichael (p ^ 2) := by
     by_cases h : p = 2
@@ -63,12 +63,12 @@ private theorem carmichael_squarefree {n : ℕ} (hn : IsCarmichael n) : Squarefr
       simp
   have hpn : p ∣ n := (dvd_mul_right p p).trans hpp
   have hdiv : p ^ 2 ∣ n := by simpa [pow_two] using hpp
-  have hppred := hp'.trans ((ArithmeticFunction.carmichael_dvd hdiv).trans (carmichael_exponent_dvd hn))
-  exact hp.not_dvd_one <| (coprime_pred (by have := (carmichael_composite hn).2; omega) :
+  have hppred := hp'.trans ((ArithmeticFunction.carmichael_dvd hdiv).trans (q4 hn))
+  exact hp.not_dvd_one <| (q11 (by have := (q1 hn).2; omega) :
     n.Coprime (n - 1)).gcd_eq_one ▸ Nat.dvd_gcd hpn hppred
 
 /-- The least divisor above the cutoff is at most the cutoff times the largest prime factor. -/
-private theorem exists_large_divisor {n : ℕ} {a b : ℝ} (ha : 1 ≤ a)
+private theorem q16 {n : ℕ} {a b : ℝ} (ha : 1 ≤ a)
     (hn : a < n) (hsmall : ∀ p : ℕ, p.Prime → p ∣ n → (p : ℝ) ≤ b) :
     ∃ d : ℕ, d ∣ n ∧ a < d ∧ (d : ℝ) ≤ a * b := by
   classical
@@ -92,10 +92,10 @@ private theorem exists_large_divisor {n : ℕ} {a b : ℝ} (ha : 1 ≤ a)
   rw [hc, Nat.cast_mul, mul_comm]
   exact mul_le_mul hca hpb (by positivity) (by linarith)
 
-private theorem carmichael_from_prime {n p : ℕ} (hn : IsCarmichael n)
+private theorem q17 {n p : ℕ} (hn : IsCarmichael n)
     (hp : p.Prime) (hpn : p ∣ n) : ∃ j : ℕ, 0 < j ∧ n = p * (1 + (p - 1) * j) := by
   obtain ⟨k, hk⟩ := hpn
-  have hn' := carmichael_composite hn
+  have hn' := q1 hn
   have hk' : 1 < k := by
     by_contra! hsmall
     interval_cases k
@@ -108,7 +108,7 @@ private theorem carmichael_from_prime {n p : ℕ} (hn : IsCarmichael n)
       n - 1 = ((p - 1 + 1) * k) - 1 := by rw [hp', hk]
       _ = _ := by rw [Nat.add_mul, one_mul]; omega
   have hj : p - 1 ∣ k - 1 := by
-    have h := Nat.dvd_sub (prime_sub_one_dvd hn hp ⟨k, hk⟩) (dvd_mul_right (p - 1) k)
+    have h := Nat.dvd_sub (q14 hn hp ⟨k, hk⟩) (dvd_mul_right (p - 1) k)
     rwa [heq, Nat.add_sub_cancel] at h
   obtain ⟨j, hj⟩ := hj
   have hj' : 0 < j := Nat.pos_of_ne_zero (by intro h; simp [h] at hj; omega)
@@ -117,61 +117,61 @@ private theorem carmichael_from_prime {n p : ℕ} (hn : IsCarmichael n)
   congr 1
   omega
 
-private noncomputable def carms (N : ℕ) : Finset ℕ := by
+private noncomputable def q0 (N : ℕ) : Finset ℕ := by
   classical
   exact (Icc 1 N).filter IsCarmichael
 
-private theorem mem_carms {n N : ℕ} : n ∈ carms N ↔ IsCarmichael n ∧ n ≤ N := by
+private theorem q3 {n N : ℕ} : n ∈ q0 N ↔ IsCarmichael n ∧ n ≤ N := by
   classical
-  simp only [carms, mem_filter, mem_Icc]
+  simp only [q0, mem_filter, mem_Icc]
   constructor
   · tauto
   · rintro ⟨h, hN⟩
-    exact ⟨⟨(carmichael_composite h).2.le, hN⟩, h⟩
+    exact ⟨⟨(q1 h).2.le, hN⟩, h⟩
 
-private theorem count_eq_card {x : ℝ} (hx : 0 ≤ x) :
-    Erdos1057.carmichaelCounting x = ((carms ⌊x⌋₊).card : ℝ) := by
-  have heq : {n : ℕ | IsCarmichael n ∧ (n : ℝ) ≤ x} = (carms ⌊x⌋₊ : Set ℕ) := by
+private theorem q18 {x : ℝ} (hx : 0 ≤ x) :
+    Erdos1057.carmichaelCounting x = ((q0 ⌊x⌋₊).card : ℝ) := by
+  have heq : {n : ℕ | IsCarmichael n ∧ (n : ℝ) ≤ x} = (q0 ⌊x⌋₊ : Set ℕ) := by
     ext n
-    simp [mem_carms, Nat.le_floor_iff hx]
+    simp [q3, Nat.le_floor_iff hx]
   unfold Erdos1057.carmichaelCounting
   rw [heq, Set.ncard_coe_finset]
 
-private theorem card_fiber_le {N d : ℕ} :
-    (((carms N).filter fun n => d ∣ n).card : ℝ) ≤ (N : ℝ) / d := by
+private theorem q19 {N d : ℕ} :
+    (((q0 N).filter fun n => d ∣ n).card : ℝ) ≤ (N : ℝ) / d := by
   classical
-  have hs : (carms N).filter (fun n => d ∣ n) ⊆ (Ioc 0 N).filter (fun n => d ∣ n) := by
+  have hs : (q0 N).filter (fun n => d ∣ n) ⊆ (Ioc 0 N).filter (fun n => d ∣ n) := by
     intro n hn
-    simp only [mem_filter, mem_carms, mem_Ioc] at hn ⊢
-    exact ⟨⟨Nat.zero_lt_of_lt (carmichael_composite hn.1.1).2, hn.1.2⟩, hn.2⟩
+    simp only [mem_filter, q3, mem_Ioc] at hn ⊢
+    exact ⟨⟨Nat.zero_lt_of_lt (q1 hn.1.1).2, hn.1.2⟩, hn.2⟩
   have h := Finset.card_le_card hs
   rw [Nat.Ioc_filter_dvd_card_eq_div] at h
-  exact (by exact_mod_cast h : (((carms N).filter fun n => d ∣ n).card : ℝ) ≤ (N / d : ℕ)).trans
+  exact (by exact_mod_cast h : (((q0 N).filter fun n => d ∣ n).card : ℝ) ≤ (N / d : ℕ)).trans
     Nat.cast_div_le
 
 /-- For a fixed divisor, the possible Carmichael numbers occupy one residue class modulo the divisor times its Carmichael exponent. -/
-private theorem card_fiber_carmichael_le {N d : ℕ} :
-    (((carms N).filter fun n => d ∣ n).card : ℝ) ≤
+private theorem q20 {N d : ℕ} :
+    (((q0 N).filter fun n => d ∣ n).card : ℝ) ≤
       1 + (N : ℝ) / (d * ArithmeticFunction.carmichael d) := by
   classical
   let lambdaD := ArithmeticFunction.carmichael d
   let m := d * lambdaD
-  let S := (carms N).filter fun n => d ∣ n
+  let S := (q0 N).filter fun n => d ∣ n
   have hcard : S.card ≤ N / m + 1 := by
     rw [← Finset.card_range (N / m + 1)]
     refine Finset.card_le_card_of_injOn (fun k : ℕ => k / m) ?_ ?_
     · intro n hn
-      exact mem_range.2 (Nat.lt_succ_of_le (Nat.div_le_div_right (mem_carms.mp (mem_filter.mp hn).1).2))
+      exact mem_range.2 (Nat.lt_succ_of_le (Nat.div_le_div_right (q3.mp (mem_filter.mp hn).1).2))
     · intro a ha b hb heq
       obtain ⟨ha, hda⟩ := mem_filter.mp ha
       obtain ⟨hb, hdb⟩ := mem_filter.mp hb
-      have hac := (mem_carms.mp ha).1
-      have hbc := (mem_carms.mp hb).1
+      have hac := (q3.mp ha).1
+      have hbc := (q3.mp hb).1
       have hLambdaeq (n : ℕ) (hn : IsCarmichael n) (hdn : d ∣ n) : 1 ≡ n [MOD lambdaD] :=
-        (Nat.modEq_iff_dvd' (carmichael_composite hn).2.le).2
-          ((ArithmeticFunction.carmichael_dvd hdn).trans (carmichael_exponent_dvd hn))
-      have hcop : d.Coprime lambdaD := (coprime_pred (carmichael_composite hac).2.le).coprime_dvd_left hda
-        |>.coprime_dvd_right ((ArithmeticFunction.carmichael_dvd hda).trans (carmichael_exponent_dvd hac))
+        (Nat.modEq_iff_dvd' (q1 hn).2.le).2
+          ((ArithmeticFunction.carmichael_dvd hdn).trans (q4 hn))
+      have hcop : d.Coprime lambdaD := (q11 (q1 hac).2.le).coprime_dvd_left hda
+        |>.coprime_dvd_right ((ArithmeticFunction.carmichael_dvd hda).trans (q4 hac))
       have habd : a ≡ b [MOD d] := (Nat.modEq_zero_iff_dvd.mpr hda).trans (Nat.modEq_zero_iff_dvd.mpr hdb).symm
       have hab : a ≡ b [MOD m] := (Nat.modEq_and_modEq_iff_modEq_mul hcop).1
         ⟨habd, (hLambdaeq _ hac hda).symm.trans (hLambdaeq _ hbc hdb)⟩
@@ -189,7 +189,7 @@ private theorem card_fiber_carmichael_le {N d : ℕ} :
       linarith
     _ = _ := by simp [m, lambdaD]
 
-private theorem card_biUnion_real_le {α β : Type*} [DecidableEq β] (S : Finset α)
+private theorem q5 {α β : Type*} [DecidableEq β] (S : Finset α)
     (F : α → Finset β) (u : α → ℝ) (hf : ∀ a ∈ S, ((F a).card : ℝ) ≤ u a) :
     ((S.biUnion F).card : ℝ) ≤ ∑ a ∈ S, u a := by
   calc
@@ -197,7 +197,7 @@ private theorem card_biUnion_real_le {α β : Type*} [DecidableEq β] (S : Finse
     _ = ∑ a ∈ S, ((F a).card : ℝ) := by push_cast; rfl
     _ ≤ _ := sum_le_sum hf
 
-private theorem reciprocal_telescope {B : ℕ} (hB : 0 < B) (N : ℕ) :
+private theorem q21 {B : ℕ} (hB : 0 < B) (N : ℕ) :
     ∑ q ∈ Ico B N, 1 / (((q : ℝ) + 1) * q) ≤ 1 / (B : ℝ) := by
   have hsum (M : ℕ) (hM : B ≤ M) :
       ∑ q ∈ Ico B M, 1 / (((q : ℝ) + 1) * q) = 1 / (B : ℝ) - 1 / (M : ℝ) := by
@@ -212,24 +212,24 @@ private theorem reciprocal_telescope {B : ℕ} (hB : 0 < B) (N : ℕ) :
     exact sub_le_self _ (by positivity)
   · simp [Finset.Ico_eq_empty_of_le (by omega : N ≤ B)]
 
-private noncomputable def carmsLarge (N B : ℕ) : Finset ℕ := by
+private noncomputable def q7 (N B : ℕ) : Finset ℕ := by
   classical
-  exact (carms N).filter fun n => ∃ p : ℕ, p.Prime ∧ p ∣ n ∧ B < p
+  exact (q0 N).filter fun n => ∃ p : ℕ, p.Prime ∧ p ∣ n ∧ B < p
 
 /-- The cofactor of a prime divisor is one plus a positive multiple of the prime minus one. -/
-private theorem card_large_le {N B : ℕ} (hB : 0 < B) :
-    ((carmsLarge N B).card : ℝ) ≤ (N : ℝ) / B := by
+private theorem q22 {N B : ℕ} (hB : 0 < B) :
+    ((q7 N B).card : ℝ) ≤ (N : ℝ) / B := by
   classical
   let F := fun q : ℕ => (Icc 1 (N / ((q + 1) * q))).image
     (fun j => (q + 1) * (1 + q * j))
-  have hcover : carmsLarge N B ⊆ (Ico B N).biUnion F := by
+  have hcover : q7 N B ⊆ (Ico B N).biUnion F := by
     intro n hn
     obtain ⟨hn, p, hp, hpn, hBp⟩ := mem_filter.mp hn
-    obtain ⟨hn, hnN⟩ := mem_carms.mp hn
-    obtain ⟨j, hj, heq⟩ := carmichael_from_prime hn hp hpn
+    obtain ⟨hn, hnN⟩ := q3.mp hn
+    obtain ⟨j, hj, heq⟩ := q17 hn hp hpn
     let q := p - 1
     have he : q + 1 = p := Nat.sub_add_cancel hp.one_lt.le
-    have hpN := (Nat.le_of_dvd (by have := (carmichael_composite hn).2; omega) hpn).trans hnN
+    have hpN := (Nat.le_of_dvd (by have := (q1 hn).2; omega) hpn).trans hnN
     refine mem_biUnion.mpr ⟨q, mem_Ico.mpr ⟨by omega, by omega⟩, mem_image.mpr ?_⟩
     refine ⟨j, mem_Icc.mpr ⟨hj, ?_⟩, by simpa only [he] using heq.symm⟩
     apply (Nat.le_div_iff_mul_le (show 0 < (q + 1) * q from Nat.mul_pos (by omega) (by omega))).2
@@ -241,7 +241,7 @@ private theorem card_large_le {N B : ℕ} (hB : 0 < B) :
   calc
     _ ≤ (((Ico B N).biUnion F).card : ℝ) := by exact_mod_cast Finset.card_le_card hcover
     _ ≤ ∑ q ∈ Ico B N, (N : ℝ) * (1 / (((q : ℝ) + 1) * q)) := by
-      apply card_biUnion_real_le
+      apply q5
       intro q hq
       have hcard : (F q).card ≤ N / ((q + 1) * q) := by
         simpa [F, Nat.card_Icc] using (Finset.card_image_le (s := Icc 1 (N / ((q + 1) * q)))
@@ -254,37 +254,37 @@ private theorem card_large_le {N B : ℕ} (hB : 0 < B) :
         _ = _ := by ring
     _ ≤ _ := by
       rw [← Finset.mul_sum, div_eq_mul_one_div]
-      exact mul_le_mul_of_nonneg_left (reciprocal_telescope hB N) (Nat.cast_nonneg N)
+      exact mul_le_mul_of_nonneg_left (q21 hB N) (Nat.cast_nonneg N)
 
-private theorem carmichael_pos {d : ℕ} (hd : 0 < d) :
+private theorem q23 {d : ℕ} (hd : 0 < d) :
     0 < ArithmeticFunction.carmichael d := by
   have : NeZero d := ⟨hd.ne'⟩
   rw [ArithmeticFunction.carmichael_eq_exponent']
   exact Nat.pos_of_ne_zero Monoid.exponent_ne_zero_of_finite
 
-private noncomputable def midDivs (a L : ℝ) : Finset ℕ := by
+private noncomputable def q6 (a L : ℝ) : Finset ℕ := by
   classical
   exact (Icc 1 ⌊a * L⌋₊).filter fun d => a < (d : ℝ)
 
-private noncomputable def lowDivs (a L : ℝ) (m : ℕ) : Finset ℕ := by
+private noncomputable def q2 (a L : ℝ) (m : ℕ) : Finset ℕ := by
   classical
-  exact (midDivs a L).filter fun d => Squarefree d ∧ ArithmeticFunction.carmichael d = m
+  exact (q6 a L).filter fun d => Squarefree d ∧ ArithmeticFunction.carmichael d = m
 
-private theorem Icc_one_floor_card_le {x : ℝ} (hx : 0 ≤ x) :
+private theorem q8 {x : ℝ} (hx : 0 ≤ x) :
     ((Icc 1 ⌊x⌋₊).card : ℝ) ≤ x := by
   simpa [Nat.card_Icc] using (Nat.floor_le hx)
 
-private theorem midDivs_card_le {a L : ℝ} (ha : 0 ≤ a * L) :
-    ((midDivs a L).card : ℝ) ≤ a * L := by
+private theorem q24 {a L : ℝ} (ha : 0 ≤ a * L) :
+    ((q6 a L).card : ℝ) ≤ a * L := by
   classical
-  apply le_trans _ (Icc_one_floor_card_le ha)
+  apply le_trans _ (q8 ha)
   exact_mod_cast Finset.card_filter_le ..
 
 /-- Count four classes using the square root cutoff, large prime divisors and the two ranges of the Carmichael exponent. -/
-private theorem finite_bound {x L : ℝ} (hx : 1 ≤ x) (hL : 16 ≤ L)
+private theorem q25 {x L : ℝ} (hx : 1 ≤ x) (hL : 16 ≤ L)
     (hL3 : L ^ 3 ≤ Real.sqrt x)
     (hD : ∀ m : ℕ, 0 < m → (m : ℝ) ≤ L ^ 3 →
-      ((lowDivs (Real.sqrt x) L m).card : ℝ) ≤ Real.sqrt x / L ^ 5) :
+      ((q2 (Real.sqrt x) L m).card : ℝ) ≤ Real.sqrt x / L ^ 5) :
     Erdos1057.carmichaelCounting x ≤ 3 * x / L := by
   classical
   let N := ⌊x⌋₊
@@ -303,28 +303,28 @@ private theorem finite_bound {x L : ℝ} (hx : 1 ≤ x) (hL : 16 ≤ L)
     linarith
   have hB0 : 0 < B := by exact_mod_cast (show 0 < (B : ℝ) by linarith)
   have hAL : 0 ≤ a * L := by positivity
-  let F := fun d => (carms N).filter fun n => d ∣ n
+  let F := fun d => (q0 N).filter fun n => d ∣ n
   let S₀ := Icc 1 ⌊a⌋₊
-  let S₁ := carmsLarge N B
-  let high := (midDivs a L).filter fun d => L ^ 3 ≤ (ArithmeticFunction.carmichael d : ℝ)
+  let S₁ := q7 N B
+  let high := (q6 a L).filter fun d => L ^ 3 ≤ (ArithmeticFunction.carmichael d : ℝ)
   let S₂ := high.biUnion F
   let smallLambda := Icc 1 ⌊L ^ 3⌋₊
-  let S₃ := smallLambda.biUnion fun m => (lowDivs a L m).biUnion F
-  have hcover : carms N ⊆ (S₀ ∪ S₁) ∪ (S₂ ∪ S₃) := by
+  let S₃ := smallLambda.biUnion fun m => (q2 a L m).biUnion F
+  have hcover : q0 N ⊆ (S₀ ∪ S₁) ∪ (S₂ ∪ S₃) := by
     intro n hn
-    obtain ⟨hcarm, _⟩ := mem_carms.mp hn
+    obtain ⟨hcarm, _⟩ := q3.mp hn
     by_cases hnle : (n : ℝ) ≤ a
     · exact mem_union.mpr (Or.inl (mem_union.mpr (Or.inl (mem_Icc.mpr
-        ⟨(carmichael_composite hcarm).2.le, (Nat.le_floor_iff ha0.le).mpr hnle⟩))))
+        ⟨(q1 hcarm).2.le, (Nat.le_floor_iff ha0.le).mpr hnle⟩))))
     by_cases hlarge : n ∈ S₁
     · exact mem_union.mpr (Or.inl (mem_union.mpr (Or.inr hlarge)))
     have hsmall (p : ℕ) (hp : p.Prime) (hpn : p ∣ n) : (p : ℝ) ≤ L := by
       apply (Nat.le_floor_iff hL0.le).mp
       by_contra! hBp
       exact hlarge (mem_filter.mpr ⟨hn, p, hp, hpn, hBp⟩)
-    obtain ⟨d, hdn, had, hdL⟩ := exists_large_divisor ha (lt_of_not_ge hnle) hsmall
+    obtain ⟨d, hdn, had, hdL⟩ := q16 ha (lt_of_not_ge hnle) hsmall
     have hdpos : 0 < d := by exact_mod_cast (show (0 : ℝ) < d from ha0.trans had)
-    have hmid : d ∈ midDivs a L := mem_filter.mpr
+    have hmid : d ∈ q6 a L := mem_filter.mpr
       ⟨mem_Icc.mpr ⟨hdpos, (Nat.le_floor_iff hAL).mpr hdL⟩, had⟩
     have hF : n ∈ F d := mem_filter.mpr ⟨hn, hdn⟩
     apply mem_union.mpr
@@ -333,18 +333,18 @@ private theorem finite_bound {x L : ℝ} (hx : 1 ≤ x) (hL : 16 ≤ L)
     · exact mem_union.mpr (Or.inl (mem_biUnion.mpr ⟨d, mem_filter.mpr ⟨hmid, hlargeD⟩, hF⟩))
     · have hl : (ArithmeticFunction.carmichael d : ℝ) ≤ L ^ 3 := le_of_not_ge hlargeD
       have hm : ArithmeticFunction.carmichael d ∈ smallLambda := mem_Icc.mpr
-        ⟨carmichael_pos hdpos, (Nat.le_floor_iff (by positivity)).mpr hl⟩
-      have hd : d ∈ lowDivs a L (ArithmeticFunction.carmichael d) := mem_filter.mpr
-        ⟨hmid, (carmichael_squarefree hcarm).squarefree_of_dvd hdn, rfl⟩
+        ⟨q23 hdpos, (Nat.le_floor_iff (by positivity)).mpr hl⟩
+      have hd : d ∈ q2 a L (ArithmeticFunction.carmichael d) := mem_filter.mpr
+        ⟨hmid, (q15 hcarm).squarefree_of_dvd hdn, rfl⟩
       exact mem_union.mpr (Or.inr (mem_biUnion.mpr ⟨_, hm, mem_biUnion.mpr ⟨d, hd, hF⟩⟩))
   have h₀ : (S₀.card : ℝ) ≤ x / L ^ 2 := by
-    apply (Icc_one_floor_card_le ha0.le).trans
+    apply (q8 ha0.le).trans
     apply (le_div_iff₀ (by positivity)).mpr
     calc
       a * L ^ 2 ≤ a * a := mul_le_mul_of_nonneg_left hL2 ha0.le
       _ = x := by rw [← pow_two, ha2]
   have h₁ : (S₁.card : ℝ) ≤ 2 * x / L := by
-    apply (card_large_le hB0).trans
+    apply (q22 hB0).trans
     have : (0 : ℝ) < (B : ℝ) := by exact_mod_cast hB0
     calc
       (N : ℝ) / B ≤ x / B := div_le_div_of_nonneg_right hN this.le
@@ -352,14 +352,14 @@ private theorem finite_bound {x L : ℝ} (hx : 1 ≤ x) (hL : 16 ≤ L)
       _ = _ := by ring
   have h₂ : (S₂.card : ℝ) ≤ 2 * x / L ^ 2 := by
     have hH : (high.card : ℝ) ≤ a * L := by
-      apply le_trans _ (midDivs_card_le hAL)
+      apply le_trans _ (q24 hAL)
       exact_mod_cast Finset.card_filter_le ..
     have hF (d : ℕ) (hd : d ∈ high) : ((F d).card : ℝ) ≤ 1 + x / (a * L ^ 3) := by
       obtain ⟨hm, hC⟩ := mem_filter.mp hd
       have had := (mem_filter.mp hm).2
       have hle : a * L ^ 3 ≤ (d : ℝ) * ArithmeticFunction.carmichael d := by
         exact mul_le_mul had.le hC (by positivity) (by positivity)
-      apply (card_fiber_carmichael_le (N := N) (d := d)).trans
+      apply (q20 (N := N) (d := d)).trans
       apply add_le_add_right
       calc
         (N : ℝ) / ((d : ℝ) * ArithmeticFunction.carmichael d) ≤
@@ -373,35 +373,35 @@ private theorem finite_bound {x L : ℝ} (hx : 1 ≤ x) (hL : 16 ≤ L)
         _ ≤ a * a := mul_le_mul_of_nonneg_left hL3 ha0.le
         _ = x := by rw [← pow_two, ha2]
     calc
-      _ ≤ ∑ d ∈ high, (1 + x / (a * L ^ 3)) := card_biUnion_real_le high F _ hF
+      _ ≤ ∑ d ∈ high, (1 + x / (a * L ^ 3)) := q5 high F _ hF
       _ = (high.card : ℝ) * (1 + x / (a * L ^ 3)) := by simp only [sum_const, nsmul_eq_mul]
       _ ≤ (a * L) * (1 + x / (a * L ^ 3)) := mul_le_mul_of_nonneg_right hH (by positivity)
       _ = a * L + x / L ^ 2 := by field_simp
       _ ≤ x / L ^ 2 + x / L ^ 2 := add_le_add_left hA _
       _ = _ := by ring
   have h₃ : (S₃.card : ℝ) ≤ x / L ^ 2 := by
-    have hM : (smallLambda.card : ℝ) ≤ L ^ 3 := Icc_one_floor_card_le (by positivity)
+    have hM : (smallLambda.card : ℝ) ≤ L ^ 3 := q8 (by positivity)
     have hF (m : ℕ) (hm : m ∈ smallLambda) :
-        (((lowDivs a L m).biUnion F).card : ℝ) ≤ (a / L ^ 5) * (x / a) := by
+        (((q2 a L m).biUnion F).card : ℝ) ≤ (a / L ^ 5) * (x / a) := by
       have hDe := hD m (mem_Icc.mp hm).1 ((Nat.le_floor_iff (by positivity)).mp (mem_Icc.mp hm).2)
       calc
-        _ ≤ ∑ d ∈ lowDivs a L m, x / a := by
-          apply card_biUnion_real_le
+        _ ≤ ∑ d ∈ q2 a L m, x / a := by
+          apply q5
           intro d hd
           have had := (mem_filter.mp (mem_filter.mp hd).1).2
           calc
-            _ ≤ (N : ℝ) / d := card_fiber_le
+            _ ≤ (N : ℝ) / d := q19
             _ ≤ x / d := div_le_div_of_nonneg_right hN (by positivity)
             _ ≤ _ := div_le_div_of_nonneg_left hX ha0 had.le
-        _ = ((lowDivs a L m).card : ℝ) * (x / a) := by simp only [sum_const, nsmul_eq_mul]
+        _ = ((q2 a L m).card : ℝ) * (x / a) := by simp only [sum_const, nsmul_eq_mul]
         _ ≤ _ := mul_le_mul_of_nonneg_right hDe (by positivity)
     calc
-      _ ≤ ∑ m ∈ smallLambda, (a / L ^ 5) * (x / a) := card_biUnion_real_le _ _ _ hF
+      _ ≤ ∑ m ∈ smallLambda, (a / L ^ 5) * (x / a) := q5 _ _ _ hF
       _ = (smallLambda.card : ℝ) * ((a / L ^ 5) * (x / a)) := by simp only [sum_const, nsmul_eq_mul]
       _ ≤ L ^ 3 * ((a / L ^ 5) * (x / a)) := mul_le_mul_of_nonneg_right hM (by positivity)
       _ = _ := by field_simp
-  have hcast : ((carms N).card : ℝ) ≤ (S₀.card : ℝ) + S₁.card + (S₂.card + S₃.card) := by
-    have hncard : (carms N).card ≤ S₀.card + S₁.card + (S₂.card + S₃.card) := calc
+  have hcast : ((q0 N).card : ℝ) ≤ (S₀.card : ℝ) + S₁.card + (S₂.card + S₃.card) := by
+    have hncard : (q0 N).card ≤ S₀.card + S₁.card + (S₂.card + S₃.card) := calc
       _ ≤ ((S₀ ∪ S₁) ∪ (S₂ ∪ S₃)).card := Finset.card_le_card hcover
       _ ≤ (S₀ ∪ S₁).card + (S₂ ∪ S₃).card := Finset.card_union_le (S₀ ∪ S₁) (S₂ ∪ S₃)
       _ ≤ _ := Nat.add_le_add (Finset.card_union_le S₀ S₁) (Finset.card_union_le S₂ S₃)
@@ -411,8 +411,8 @@ private theorem finite_bound {x L : ℝ} (hx : 1 ≤ x) (hL : 16 ≤ L)
     apply (le_div_iff₀ hL0).mpr
     field_simp
     nlinarith
-  rw [count_eq_card hX]
-  change ((carms N).card : ℝ) ≤ 3 * x / L
+  rw [q18 hX]
+  change ((q0 N).card : ℝ) ≤ 3 * x / L
   calc
     _ ≤ (S₀.card : ℝ) + S₁.card + (S₂.card + S₃.card) := hcast
     _ ≤ x / L ^ 2 + 2 * x / L + (2 * x / L ^ 2 + x / L ^ 2) :=
@@ -425,7 +425,7 @@ private theorem finite_bound {x L : ℝ} (hx : 1 ≤ x) (hL : 16 ≤ L)
 open Filter Finset Real ArithmeticFunction
 open scoped Topology ArithmeticFunction.zeta
 
-private theorem sum_rpow_squarefree_le_prod {D P : Finset ℕ} (s : ℝ)
+private theorem q26 {D P : Finset ℕ} (s : ℝ)
     (hD : ∀ d ∈ D, Squarefree d ∧ d.primeFactors ⊆ P) :
     ∑ d ∈ D, (d : ℝ) ^ s ≤ ∏ p ∈ P, (1 + (p : ℝ) ^ s) := by
   classical
@@ -447,7 +447,7 @@ private theorem sum_rpow_squarefree_le_prod {D P : Finset ℕ} (s : ℝ)
         Nat.prod_primeFactors_of_squarefree (hD d hd).1]
     _ ≤ _ := sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity
 
-private theorem prod_one_add_rpow_le_sum {P : Finset ℕ} {s : ℝ}
+private theorem q27 {P : Finset ℕ} {s : ℝ}
     (hp : ∀ p ∈ P, p.Prime) :
     ∏ p ∈ P, (1 + (p : ℝ) ^ s) ≤ ∑ n ∈ Icc 1 (∏ p ∈ P, p), (n : ℝ) ^ s := by
   classical
@@ -473,7 +473,7 @@ private theorem prod_one_add_rpow_le_sum {P : Finset ℕ} {s : ℝ}
       rw [Real.finsetProd_rpow _ _ (fun p _ => Nat.cast_nonneg p), ← Nat.cast_prod]
     _ ≤ _ := sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity
 
-private theorem sum_Icc_rpow_le {N : ℕ} {s : ℝ} (hN : 1 ≤ N) (hs : 1 < s) :
+private theorem q28 {N : ℕ} {s : ℝ} (hN : 1 ≤ N) (hs : 1 < s) :
     ∑ n ∈ Icc 1 N, (n : ℝ) ^ (-s) ≤ 1 + 1 / (s - 1) := by
   let f : ℝ → ℝ := fun x => x ^ (-s)
   have hanti : AntitoneOn f (Set.Icc (1 : ℝ) (N : ℝ)) := by
@@ -506,7 +506,7 @@ private theorem sum_Icc_rpow_le {N : ℕ} {s : ℝ} (hN : 1 ≤ N) (hs : 1 < s) 
   push_cast at h
   exact add_le_add_right (h.trans hint) 1
 
-private theorem half_le_log_one_add {x : ℝ} (hx : 0 ≤ x) (h₁ : x ≤ 1) :
+private theorem q12 {x : ℝ} (hx : 0 ≤ x) (h₁ : x ≤ 1) :
     x / 2 ≤ Real.log (1 + x) := by
   have h₀ : 0 < 1 + x := by linarith
   have h := Real.log_le_sub_one_of_pos (inv_pos.mpr h₀)
@@ -517,23 +517,23 @@ private theorem half_le_log_one_add {x : ℝ} (hx : 0 ≤ x) (h₁ : x ≤ 1) :
     linarith
   exact (div_le_div_of_nonneg_left hx h₀ (by linarith)).trans h'
 
-private theorem sum_prime_rpow_le {P : Finset ℕ} {s : ℝ}
+private theorem q29 {P : Finset ℕ} {s : ℝ}
     (hp : ∀ p ∈ P, p.Prime) (hs : 1 < s) :
     ∑ p ∈ P, (p : ℝ) ^ (-s) ≤ 2 * Real.log (1 + 1 / (s - 1)) := by
   have h1 : 1 ≤ ∏ p ∈ P, p := Finset.prod_pos fun p h => (hp p h).pos
-  have hprod := (prod_one_add_rpow_le_sum (s := -s) hp).trans (sum_Icc_rpow_le h1 hs)
+  have hprod := (q27 (s := -s) hp).trans (q28 h1 hs)
   have hpos (p : ℕ) : 0 < 1 + (p : ℝ) ^ (-s) := by positivity
   have hp0 : 0 < ∏ p ∈ P, (1 + (p : ℝ) ^ (-s)) := Finset.prod_pos fun p _ => hpos p
   have hlog := Real.log_le_log hp0 hprod
   rw [Real.log_prod (fun p _ => (hpos p).ne')] at hlog
   have hcomp := Finset.sum_le_sum (s := P) fun p h =>
-    half_le_log_one_add (x := (p : ℝ) ^ (-s)) (by positivity)
+    q12 (x := (p : ℝ) ^ (-s)) (by positivity)
       (Real.rpow_le_one_of_one_le_of_nonpos (by exact_mod_cast (hp p h).one_lt.le) (by linarith))
   simp_rw [div_eq_mul_inv, ← Finset.sum_mul] at hcomp
   linarith
 
 /-- A finite Euler product gives the prime reciprocal bound needed for the split. -/
-private theorem prime_reciprocal_bound {T : ℝ} (hT : 1 < T) :
+private theorem q30 {T : ℝ} (hT : 1 < T) :
     ∑ p ∈ Nat.primesLE ⌊T⌋₊, (p : ℝ)⁻¹ ≤
       (2 * Real.exp 1) * Real.log (1 + Real.log T) := by
   let u := Real.log T
@@ -541,7 +541,7 @@ private theorem prime_reciprocal_bound {T : ℝ} (hT : 1 < T) :
   let σ := 1 + 1 / u
   have hσ : 1 < σ := lt_add_of_pos_right _ (one_div_pos.mpr hu)
   have hp (p : ℕ) (h : p ∈ Nat.primesLE ⌊T⌋₊) : p.Prime := (Nat.mem_primesLE.mp h).2
-  have hb := sum_prime_rpow_le (s := σ) hp hσ
+  have hb := q29 (s := σ) hp hσ
   have heq : 1 / (σ - 1) = u := by simp [σ]
   rw [heq] at hb
   have hcomp : ∀ p ∈ Nat.primesLE ⌊T⌋₊, (p : ℝ)⁻¹ ≤ Real.exp 1 * (p : ℝ) ^ (-σ) := by
@@ -560,7 +560,7 @@ private theorem prime_reciprocal_bound {T : ℝ} (hT : 1 < T) :
     _ ≤ _ := by rw [← Finset.mul_sum]; nlinarith [Real.exp_pos 1]
 
 /-- Bound the divisor sum by geometric series over the prime powers in the factorization. -/
-private theorem divisor_rpow_sum_le {m : ℕ} (hm : m ≠ 0) {s : ℝ} (hs : 1 / 2 ≤ s) :
+private theorem q31 {m : ℕ} (hm : m ≠ 0) {s : ℝ} (hs : 1 / 2 ≤ s) :
     ∑ d ∈ m.divisors, (d : ℝ) ^ (-s) ≤
       Real.exp (4 * ∑ p ∈ m.primeFactors, (p : ℝ) ^ (-s)) := by
   let w : ArithmeticFunction ℝ := ⟨fun n => (n : ℝ) ^ (-s), by simp [Real.zero_rpow,
@@ -616,11 +616,11 @@ private theorem divisor_rpow_sum_le {m : ℕ} (hm : m ≠ 0) {s : ℝ} (hs : 1 /
     rw [he]
     exact hvsum.trans (hgeom.trans (by simpa only [add_comm] using Real.add_one_le_exp (4 * v)))
 
-private noncomputable def allowedPrimes (m : ℕ) : Finset ℕ :=
+private noncomputable def q9 (m : ℕ) : Finset ℕ :=
   (m.divisors.image (fun d : ℕ => d + 1)).filter Nat.Prime
 
-private theorem sum_allowedPrimes_le {m : ℕ} {s : ℝ} (hs : 0 ≤ s) :
-    ∑ p ∈ allowedPrimes m, (p : ℝ) ^ (-s) ≤ ∑ d ∈ m.divisors, (d : ℝ) ^ (-s) := by
+private theorem q32 {m : ℕ} {s : ℝ} (hs : 0 ≤ s) :
+    ∑ p ∈ q9 m, (p : ℝ) ^ (-s) ≤ ∑ d ∈ m.divisors, (d : ℝ) ^ (-s) := by
   calc
     _ ≤ ∑ p ∈ m.divisors.image (fun d : ℕ => d + 1), (p : ℝ) ^ (-s) :=
       sum_le_sum_of_subset_of_nonneg (filter_subset (s := m.divisors.image (fun d : ℕ => d + 1)) Nat.Prime) fun _ _ _ => by positivity
@@ -630,9 +630,9 @@ private theorem sum_allowedPrimes_le {m : ℕ} {s : ℝ} (hs : 0 ≤ s) :
       (by exact_mod_cast Nat.pos_of_mem_divisors hd) (by exact_mod_cast Nat.le_succ d) (by linarith)
 
 /-- The Rankin bound for squarefree divisors with a fixed Carmichael exponent. -/
-private theorem card_rankin {D : Finset ℕ} {m : ℕ} {Y s : ℝ}
+private theorem q33 {D : Finset ℕ} {m : ℕ} {Y s : ℝ}
     (hm : m ≠ 0) (hs : 1 / 2 ≤ s) (hY : 0 < Y)
-    (hD : ∀ d ∈ D, Squarefree d ∧ (d : ℝ) ≤ Y ∧ d.primeFactors ⊆ allowedPrimes m) :
+    (hD : ∀ d ∈ D, Squarefree d ∧ (d : ℝ) ≤ Y ∧ d.primeFactors ⊆ q9 m) :
     (D.card : ℝ) ≤ Y ^ s * Real.exp (Real.exp (4 * ∑ p ∈ m.primeFactors, (p : ℝ) ^ (-s))) := by
   have hterm (d : ℕ) (hd : d ∈ D) : 1 ≤ Y ^ s * (d : ℝ) ^ (-s) := by
     have hd0 : 0 < (d : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero (hD d hd).1.ne_zero
@@ -647,12 +647,12 @@ private theorem card_rankin {D : Finset ℕ} {m : ℕ} {Y s : ℝ}
     _ = Y ^ s * ∑ d ∈ D, (d : ℝ) ^ (-s) := by rw [Finset.mul_sum]
     _ ≤ _ := by
       apply mul_le_mul_of_nonneg_left _ (by positivity)
-      exact (sum_rpow_squarefree_le_prod (-s) fun d hd => ⟨(hD d hd).1, (hD d hd).2.2⟩).trans
+      exact (q26 (-s) fun d hd => ⟨(hD d hd).1, (hD d hd).2.2⟩).trans
         ((Real.prod_one_add_le_exp_sum _ fun p => by positivity).trans
-          (Real.exp_le_exp.mpr ((sum_allowedPrimes_le (show 0 ≤ s by linarith)).trans
-            (divisor_rpow_sum_le hm hs))))
+          (Real.exp_le_exp.mpr ((q32 (show 0 ≤ s by linarith)).trans
+            (q31 hm hs))))
 
-private theorem primeFactors_card_log_le {m : ℕ} (hm : 0 < m) :
+private theorem q34 {m : ℕ} (hm : 0 < m) :
     (m.primeFactors.card : ℝ) * Real.log 2 ≤ Real.log m := by
   have hprod : 2 ^ m.primeFactors.card ≤ m := by
     calc
@@ -664,7 +664,7 @@ private theorem primeFactors_card_log_le {m : ℕ} (hm : 0 < m) :
   simpa only [Real.log_pow, mul_comm (Real.log 2)] using h
 
 /-- Split the prime divisors at the cutoff and bound the large-prime part by their number. -/
-private theorem sum_primeFactors_rpow_le {m : ℕ} {T s : ℝ}
+private theorem q35 {m : ℕ} {T s : ℝ}
     (hT : 1 < T) (hs : 0 ≤ s) (hs1 : s ≤ 1) (hc : (m.primeFactors.card : ℝ) ≤ T) :
     ∑ p ∈ m.primeFactors, (p : ℝ) ^ (-s) ≤
       ((2 * Real.exp 1) * Real.log (1 + Real.log T) + 1) * Real.exp ((1 - s) * Real.log T) := by
@@ -700,7 +700,7 @@ private theorem sum_primeFactors_rpow_le {m : ℕ} {T s : ℝ}
       _ = (∑ p ∈ small, (p : ℝ)⁻¹) * E := by rw [Finset.sum_mul]
       _ ≤ _ := mul_le_mul_of_nonneg_right
         ((sum_le_sum_of_subset_of_nonneg hsub (fun p _ _ => by positivity)).trans
-          (prime_reciprocal_bound hT)) hE
+          (q30 hT)) hE
   have hlarge : ∑ p ∈ large, (p : ℝ) ^ (-s) ≤ E := by
     have hcard : (large.card : ℝ) ≤ (P.card : ℝ) := by
       exact_mod_cast Finset.card_filter_le (s := P) ..
@@ -723,7 +723,7 @@ section
 
 open scoped Asymptotics
 
-private theorem eventually_log_le_rpow {r : ℝ} (hr : 0 < r) :
+private theorem q13 {r : ℝ} (hr : 0 < r) :
     ∀ᶠ u in atTop, Real.log u ≤ u ^ r := by
   filter_upwards [(isLittleO_log_rpow_atTop hr).bound one_pos,
     eventually_ge_atTop (0 : ℝ)] with u hu hu0
@@ -731,7 +731,7 @@ private theorem eventually_log_le_rpow {r : ℝ} (hr : 0 < r) :
   change ‖Real.log u‖ ≤ 1 * ‖u ^ r‖ at hu
   exact (le_abs_self _).trans (by simpa [Real.norm_eq_abs, abs_of_nonneg hpow] using hu)
 
-private theorem rankin_parameters : ∀ᶠ t : ℝ in atTop,
+private theorem q36 : ∀ᶠ t : ℝ in atTop,
     let u := Real.log t
     let v := Real.log u
     let ell := t * v / (1000 * u)
@@ -745,11 +745,11 @@ private theorem rankin_parameters : ∀ᶠ t : ℝ in atTop,
   have htHalf := (tendsto_rpow_atTop (by norm_num : (0 : ℝ) < 1 / 2)).eventually_ge_atTop (Real.log 16)
   have huPow := ((tendsto_rpow_atTop (by norm_num : (0 : ℝ) < 5 / 8)).comp
     Real.tendsto_log_atTop).eventually_ge_atTop (8 * C)
-  have huLog := Real.tendsto_log_atTop.eventually (eventually_log_le_rpow (by norm_num : (0 : ℝ) < 1 / 4))
+  have huLog := Real.tendsto_log_atTop.eventually (q13 (by norm_num : (0 : ℝ) < 1 / 4))
   have huOne := Real.tendsto_log_atTop.eventually_ge_atTop 1
   have hvOne := (Real.tendsto_log_atTop.comp Real.tendsto_log_atTop).eventually_ge_atTop 1
   filter_upwards [eventually_gt_atTop (1 : ℝ), htQuarter, htHalf, huPow, huLog, huOne,
-    hvOne, eventually_log_le_rpow (by norm_num : (0 : ℝ) < 1 / 4)] with
+    hvOne, q13 (by norm_num : (0 : ℝ) < 1 / 4)] with
     t ht htq hth hup hul hu1 hv1 htl
   let u := Real.log t
   let v := Real.log u
@@ -785,7 +785,7 @@ private theorem rankin_parameters : ∀ᶠ t : ℝ in atTop,
       nlinarith [mul_le_mul_of_nonneg_left hvu ht0.le]
     linarith
   have hlogtwo : (1 / 2 : ℝ) ≤ Real.log 2 := by
-    have h := half_le_log_one_add (x := 1) (by norm_num) (by norm_num)
+    have h := q12 (x := 1) (by norm_num) (by norm_num)
     norm_num at h ⊢
     exact h
   refine ⟨hs, hth.trans hell, hell3, ?_, ?_⟩
@@ -793,11 +793,11 @@ private theorem rankin_parameters : ∀ᶠ t : ℝ in atTop,
     have hmc : (m.primeFactors.card : ℝ) ≤ t := by
       apply le_of_mul_le_mul_right _ (by linarith : 0 < Real.log 2)
       calc
-        (m.primeFactors.card : ℝ) * Real.log 2 ≤ Real.log m := primeFactors_card_log_le hm
+        (m.primeFactors.card : ℝ) * Real.log 2 ≤ Real.log m := q34 hm
         _ ≤ Real.log ((Real.exp ell) ^ 3) := Real.log_le_log (by exact_mod_cast hm) hM
         _ = 3 * ell := by rw [Real.log_pow, Real.log_exp]; norm_num
         _ ≤ _ := hell3.trans (by nlinarith [mul_le_mul_of_nonneg_left hlogtwo ht0.le])
-    have hbound := sum_primeFactors_rpow_le (m := m) ht (by linarith) hs1 hmc
+    have hbound := q35 (m := m) ht (by linarith) hs1 hmc
     have huq : 1 ≤ u ^ (1 / 4 : ℝ) := Real.one_le_rpow hu1 (by norm_num)
     have hlog : Real.log (1 + u) ≤ 2 * u ^ (1 / 4 : ℝ) := by
       calc
@@ -840,34 +840,34 @@ private theorem rankin_parameters : ∀ᶠ t : ℝ in atTop,
 
 end
 
-private theorem lowDivs_count {x L s : ℝ} (hx : 1 ≤ x) (hL : 0 < L)
+private theorem q37 {x L s : ℝ} (hx : 1 ≤ x) (hL : 0 < L)
     (hs : 1 / 2 ≤ s) (hpow : (Real.sqrt x * L) ^ s ≤ Real.sqrt x / L ^ 6)
     (hB : ∀ m : ℕ, 0 < m → (m : ℝ) ≤ L ^ 3 →
       Real.exp (Real.exp (4 * ∑ p ∈ m.primeFactors, (p : ℝ) ^ (-s))) ≤ L)
     (m : ℕ) (hm : 0 < m) (hmL : (m : ℝ) ≤ L ^ 3) :
-    ((lowDivs (Real.sqrt x) L m).card : ℝ) ≤ Real.sqrt x / L ^ 5 := by
+    ((q2 (Real.sqrt x) L m).card : ℝ) ≤ Real.sqrt x / L ^ 5 := by
   classical
   have ha : 0 < Real.sqrt x := by positivity
   have hY : 0 < Real.sqrt x * L := by positivity
-  have hD (d : ℕ) (hd : d ∈ lowDivs (Real.sqrt x) L m) :
-      Squarefree d ∧ (d : ℝ) ≤ Real.sqrt x * L ∧ d.primeFactors ⊆ allowedPrimes m := by
+  have hD (d : ℕ) (hd : d ∈ q2 (Real.sqrt x) L m) :
+      Squarefree d ∧ (d : ℝ) ≤ Real.sqrt x * L ∧ d.primeFactors ⊆ q9 m := by
     obtain ⟨hd, hsqd, hLambda⟩ := mem_filter.mp hd
     have hle := (mem_Icc.mp (mem_filter.mp hd).1).2
     refine ⟨hsqd, (Nat.le_floor_iff hY.le).mp hle, ?_⟩
     intro p hp
     obtain ⟨hp, hpd, _⟩ := Nat.mem_primeFactors.mp hp
     have hdiv : p - 1 ∣ m := by
-      rw [← hLambda, ← carmichael_prime hp]
+      rw [← hLambda, ← q10 hp]
       exact ArithmeticFunction.carmichael_dvd hpd
     exact mem_filter.mpr ⟨mem_image.mpr ⟨p - 1, Nat.mem_divisors.mpr ⟨hdiv, hm.ne'⟩,
       Nat.sub_add_cancel hp.one_lt.le⟩, hp⟩
   calc
     _ ≤ (Real.sqrt x * L) ^ s * Real.exp (Real.exp (4 * ∑ p ∈ m.primeFactors, (p : ℝ) ^ (-s))) :=
-      card_rankin hm.ne' hs hY hD
+      q33 hm.ne' hs hY hD
     _ ≤ (Real.sqrt x / L ^ 6) * L := mul_le_mul hpow (hB m hm hmL) (by positivity) (by positivity)
     _ = _ := by field_simp
 
-end CarmichaelCount
+end q0
 
 open Filter Real
 
@@ -877,7 +877,7 @@ theorem OMA.solution : type_of% @Erdos1057.erdos_1057.variants.upper_bound := by
   refine ⟨1 / 2000, by norm_num, ?_⟩
   filter_upwards [eventually_ge_atTop (1 : ℝ),
     (Real.tendsto_log_atTop.comp Real.tendsto_log_atTop).eventually_gt_atTop 0,
-    Real.tendsto_log_atTop.eventually CarmichaelCount.rankin_parameters] with x hx hu h
+    Real.tendsto_log_atTop.eventually q0.q36] with x hx hu h
   let t := Real.log x
   let u := Real.log t
   let v := Real.log u
@@ -903,8 +903,8 @@ theorem OMA.solution : type_of% @Erdos1057.erdos_1057.variants.upper_bound := by
     exact Real.exp_le_exp.mpr (by exact_mod_cast hel3)
   change (Real.exp (t / 2) * L) ^ s ≤ Real.exp (t / 2) / L ^ 6 at hpow
   rw [hA] at hpow
-  have hcc := CarmichaelCount.finite_bound hx hL hL3
-    (CarmichaelCount.lowDivs_count hx hL0 hs hpow hB)
+  have hcc := q0.q25 hx hL hL3
+    (q0.q37 hx hL0 hs hpow hB)
   have hlogu : 0 < u := hu
   have hexp : Real.exp (ell / 2) ^ 2 = L := by
     rw [← Real.exp_nat_mul]

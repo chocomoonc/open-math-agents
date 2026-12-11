@@ -120,3 +120,18 @@ export function physicsDescription(p: { status: string; verify: string; fields: 
   const head = `${PHYSICS_STATUS_PHRASE[p.status] ?? "Physics problem"}${where ? ` (${where})` : ""}${contract ? `, checked by ${contract}` : ""}.`;
   return clip(`${head} ${statement.trim() || p.title}`, max);
 }
+
+const BIOLOGY_STATUS_PHRASE: Record<string, string> = {
+  open: "Open biology problem",
+  settled: "Settled biology problem",
+  flagged: "Biology problem, flagged by review",
+};
+
+/** The meta description of a biology problem page (/biology/p/<id>), as physicsDescription: status, fields and
+ * verification contract (lib/biology-core.ts VERIFY, the same contracts), then the statement in plain text. */
+export function biologyDescription(p: { status: string; verify: string; fields: string[]; title: string }, statement: string, max = 160): string {
+  const where = p.fields.slice(0, 2).filter(Boolean).join("; ");
+  const contract = PHYSICS_CONTRACT_PHRASE[p.verify];
+  const head = `${BIOLOGY_STATUS_PHRASE[p.status] ?? "Biology problem"}${where ? ` (${where})` : ""}${contract ? `, checked by ${contract}` : ""}.`;
+  return clip(`${head} ${statement.trim() || p.title}`, max);
+}

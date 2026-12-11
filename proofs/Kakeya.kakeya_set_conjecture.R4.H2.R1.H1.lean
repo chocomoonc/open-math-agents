@@ -44,20 +44,14 @@ theorem h1 : OMA.R_Kakeya_kakeya_set_conjecture_R4_H2_R1.H1 := by
     intro i _ j _ hij
     apply Metric.ball_disjoint_ball
     have hd : dist (ctr i) (ctr j) = 2 * δ * |(i : ℝ) - j| := by
-      simp only [ctr, dist_eq_norm]
-      rw [show x + (-(1 / 2) + 2 * δ * (i : ℝ)) • ω - (x + (-(1 / 2) + 2 * δ * (j : ℝ)) • ω) =
-        ((-(1 / 2) + 2 * δ * (i : ℝ)) - (-(1 / 2) + 2 * δ * (j : ℝ))) • ω by rw [sub_smul]; abel,
-        show (-(1 / 2) + 2 * δ * (i : ℝ)) - (-(1 / 2) + 2 * δ * (j : ℝ)) = 2 * δ * ((i : ℝ) - j) by ring]
-      rw [norm_smul, hω, mul_one, Real.norm_eq_abs, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 * δ)]
+      simp only [ctr, dist_eq_norm, add_sub_add_left_eq_sub, ← sub_smul, norm_smul, hω, mul_one,
+        Real.norm_eq_abs, ← mul_sub, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 * δ)]
     rw [hd]
-    have h1 : (1 : ℝ) ≤ |(i : ℝ) - j| := by
-      rcases Nat.lt_or_gt_of_ne hij with h | h
-      · have h' : (i : ℝ) + 1 ≤ j := by exact_mod_cast h
-        rw [abs_of_neg (by linarith)]
-        linarith
-      · have h' : (j : ℝ) + 1 ≤ i := by exact_mod_cast h
-        rw [abs_of_pos (by linarith)]
-        linarith
+    have h1 : (1 : ℝ) ≤ |(i : ℝ) - j| := le_abs.2 <| (Nat.lt_or_gt_of_ne hij).symm.imp
+      (fun h => by have : (j : ℝ) + 1 ≤ i := by exact_mod_cast h
+                   linarith)
+      (fun h => by have : (i : ℝ) + 1 ≤ j := by exact_mod_cast h
+                   linarith)
     nlinarith
   have hball : ∀ i, volume (Metric.ball (ctr i) δ) = ENNReal.ofReal (δ ^ n) * V1 := by
     intro i

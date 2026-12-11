@@ -4,7 +4,7 @@
 # as origin, upstream through url.insteadOf), the checker replaced by a stub. Run: bash tests/test_oma_batch.sh
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-T="$(mktemp -d)"
+T="$(mktemp -d)" && [ -n "$T" ] && [ -d "$T" ] || { echo "mktemp failed: no temp dir (disk full?)" >&2; exit 1; }  # (an empty $T would write the stubs into /bin)
 PORT=$((20000 + RANDOM % 20000))
 export MOCK_LOG="$T/requests.log"; : > "$MOCK_LOG"
 python3 -I "$ROOT/tests/mock_desk.py" "$PORT" & MOCK=$!

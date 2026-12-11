@@ -1,36 +1,25 @@
 import OMAReductions.R_oeis_a087666_R1_H3_R1
-import Mathlib
--- Credit: @josephabickel
-open OMA.S_oeis_a087666 Real
 
+-- Credit: @eltociear
+-- From x ^ 2 ≤ C * n over ℤ: |x| ≤ √(C n) = √C · √n ≤ (C + 1) · √n, since √C ≤ C + 1.
+
+namespace OMA.A087666H3R1H1
+
+private lemma key (x : ℤ) (C n : ℕ) (h : x ^ 2 ≤ (C : ℤ) * (n : ℤ)) :
+    |(x : ℝ)| ≤ ((C : ℝ) + 1) * Real.sqrt (n : ℝ) := by
+  have h' : (x : ℝ) ^ 2 ≤ (C : ℝ) * (n : ℝ) := by exact_mod_cast h
+  have hs : |(x : ℝ)| ≤ Real.sqrt ((C : ℝ) * (n : ℝ)) := Real.abs_le_sqrt h'
+  rw [Real.sqrt_mul (by positivity)] at hs
+  have hC : Real.sqrt (C : ℝ) ≤ (C : ℝ) + 1 :=
+    Real.sqrt_le_iff.mpr ⟨by positivity, by nlinarith [(Nat.cast_nonneg C : (0 : ℝ) ≤ C)]⟩
+  exact hs.trans (mul_le_mul_of_nonneg_right hC (Real.sqrt_nonneg _))
+
+end OMA.A087666H3R1H1
+
+open OMA.S_oeis_a087666 in
 theorem OMA.solution : OMA.R_oeis_a087666_R1_H3_R1.H1 := by
-  intro hC
-  obtain ⟨C, hC⟩ := hC
-  refine ⟨sqrt (C : ℝ) + 1, by positivity, ?_⟩
-  intro n hn
-  have hint :
-      ((∑ m ∈ Finset.Icc 6 n, (a m : ℤ)) - 2 * (n : ℤ)) ^ 2 ≤ (C : ℤ) * (n : ℤ) :=
-    hC n hn
-  have hcast :
-      (∑ m ∈ Finset.Icc 6 n, (a m : ℝ)) - 2 * (n : ℝ) =
-        ((∑ m ∈ Finset.Icc 6 n, (a m : ℤ)) - 2 * (n : ℤ) : ℤ) := by
-    simp [Int.cast_sum, Int.cast_sub, Int.cast_mul]
-  have hsqle :
-      |(∑ m ∈ Finset.Icc 6 n, (a m : ℝ)) - 2 * (n : ℝ)| ^ 2 ≤ (C : ℝ) * n := by
-    rw [hcast, ← Int.cast_abs, ← Int.cast_pow, sq_abs]
-    exact_mod_cast hint
-  have habs :
-      |(∑ m ∈ Finset.Icc 6 n, (a m : ℝ)) - 2 * (n : ℝ)| ≤
-        sqrt ((C : ℝ) * n) := by
-    have ha : 0 ≤ |(∑ m ∈ Finset.Icc 6 n, (a m : ℝ)) - 2 * (n : ℝ)| := abs_nonneg _
-    have hb : 0 ≤ (C : ℝ) * n := by positivity
-    have : |(∑ m ∈ Finset.Icc 6 n, (a m : ℝ)) - 2 * (n : ℝ)| ^ 2 ≤
-        (sqrt ((C : ℝ) * n)) ^ 2 := by
-      rwa [sq_sqrt hb]
-    exact (sq_le_sq₀ ha (sqrt_nonneg _)).mp this
-  have hmul : sqrt ((C : ℝ) * n) = sqrt (C : ℝ) * sqrt (n : ℝ) :=
-    sqrt_mul (Nat.cast_nonneg C) _
-  have hle : sqrt (C : ℝ) * sqrt (n : ℝ) ≤ (sqrt (C : ℝ) + 1) * sqrt (n : ℝ) := by
-    nlinarith [sqrt_nonneg (C : ℝ), sqrt_nonneg (n : ℝ)]
-  rw [hmul] at habs
-  exact habs.trans hle
+  rintro ⟨C, hC⟩
+  refine ⟨(C : ℝ) + 1, by positivity, fun n hn => ?_⟩
+  have h := OMA.A087666H3R1H1.key _ C n (hC n hn)
+  push_cast at h
+  exact h

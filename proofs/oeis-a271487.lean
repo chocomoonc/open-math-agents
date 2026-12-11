@@ -214,15 +214,8 @@ theorem cR00_2 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR00_3 (q : ℕ) (hq : 4 ≤ q) :
     dom (G0 (psiR 0 3 q)) (psiR 1 0 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -294,15 +287,8 @@ theorem cR00_7 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR00_8 (q : ℕ) (hq : 4 ≤ q) :
     dom (G0 (psiR 0 8 q)) (psiR 1 1 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -310,15 +296,8 @@ theorem cR00_8 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR00_9 (q : ℕ) (hq : 4 ≤ q) :
     dom (G0 (psiR 0 9 q)) (psiR 1 2 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -358,15 +337,8 @@ theorem cR00_11 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR00_12 (q : ℕ) (hq : 4 ≤ q) :
     dom (G0 (psiR 0 12 q)) (psiR 1 3 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -422,15 +394,8 @@ theorem cR00_15 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR00_16 (q : ℕ) (hq : 4 ≤ q) :
     dom (G0 (psiR 0 16 q)) (psiR 1 10 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -438,15 +403,8 @@ theorem cR00_16 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR00_17 (q : ℕ) (hq : 4 ≤ q) :
     dom (G0 (psiR 0 17 q)) (psiR 1 10 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -492,15 +450,8 @@ theorem cR01_0 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_1 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 1 q)) (psiR 1 12 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -508,15 +459,8 @@ theorem cR01_1 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_2 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 2 q)) (psiR 1 14 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -524,15 +468,8 @@ theorem cR01_2 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_3 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 3 q)) (psiR 1 16 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -540,15 +477,8 @@ theorem cR01_3 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_4 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 4 q)) (psiR 1 11 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -572,15 +502,8 @@ theorem cR01_5 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_6 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 6 q)) (psiR 1 9 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -588,15 +511,8 @@ theorem cR01_6 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_7 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 7 q)) (psiR 1 7 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -604,15 +520,8 @@ theorem cR01_7 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_8 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 8 q)) (psiR 1 15 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -636,15 +545,8 @@ theorem cR01_9 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_10 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 10 q)) (psiR 1 8 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -652,15 +554,8 @@ theorem cR01_10 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_11 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 11 q)) (psiR 1 5 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -668,15 +563,8 @@ theorem cR01_11 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_12 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 12 q)) (psiR 1 13 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -716,15 +604,8 @@ theorem cR01_14 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_15 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 15 q)) (psiR 1 4 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -732,15 +613,8 @@ theorem cR01_15 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_16 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 16 q)) (psiR 1 6 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -748,15 +622,8 @@ theorem cR01_16 (q : ℕ) (hq : 4 ≤ q) :
 theorem cR01_17 (q : ℕ) (hq : 4 ≤ q) :
     dom (G1 (psiR 0 17 q)) (psiR 1 6 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := pos4 (0) (0) (0) q hq
+  all_goals
+    have h := pos4 (0) (0) (0) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -802,15 +669,8 @@ theorem cR10_0 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR10_1 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 1 1 q)) (psiR 2 0 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -818,15 +678,8 @@ theorem cR10_1 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR10_2 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 1 2 q)) (psiR 2 1 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -834,15 +687,8 @@ theorem cR10_2 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR10_3 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 1 3 q)) (psiR 2 2 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -946,15 +792,8 @@ theorem cR10_9 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR10_10 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 1 10 q)) (psiR 2 3 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -978,15 +817,8 @@ theorem cR10_11 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR10_12 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 1 12 q)) (psiR 2 7 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -994,15 +826,8 @@ theorem cR10_12 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR10_13 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 1 13 q)) (psiR 2 8 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1010,15 +835,8 @@ theorem cR10_13 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR10_14 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 1 14 q)) (psiR 2 10 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1026,15 +844,8 @@ theorem cR10_14 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR10_15 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 1 15 q)) (psiR 2 11 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1042,15 +853,8 @@ theorem cR10_15 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR10_16 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 1 16 q)) (psiR 2 13 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1058,15 +862,8 @@ theorem cR10_16 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR10_17 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 1 17 q)) (psiR 2 13 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1128,15 +925,8 @@ theorem cR11_1 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR11_2 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 1 2 q)) (psiR 2 15 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1144,15 +934,8 @@ theorem cR11_2 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR11_3 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 1 3 q)) (psiR 2 17 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1192,15 +975,8 @@ theorem cR11_5 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR11_6 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 1 6 q)) (psiR 2 14 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1208,15 +984,8 @@ theorem cR11_6 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR11_7 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 1 7 q)) (psiR 2 12 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1224,15 +993,8 @@ theorem cR11_7 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR11_8 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 1 8 q)) (psiR 2 4 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1240,15 +1002,8 @@ theorem cR11_8 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR11_9 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 1 9 q)) (psiR 2 9 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1256,15 +1011,8 @@ theorem cR11_9 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR11_10 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 1 10 q)) (psiR 2 16 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1272,15 +1020,8 @@ theorem cR11_10 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR11_11 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 1 11 q)) (psiR 2 6 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1352,15 +1093,8 @@ theorem cR11_15 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR11_16 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 1 16 q)) (psiR 2 5 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1368,15 +1102,8 @@ theorem cR11_16 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR11_17 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 1 17 q)) (psiR 2 5 q) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1454,15 +1181,8 @@ theorem cR20_2 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR20_3 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 2 3 q)) (psiR 0 0 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1534,15 +1254,8 @@ theorem cR20_7 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR20_8 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 2 8 q)) (psiR 0 1 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1582,15 +1295,8 @@ theorem cR20_10 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR20_11 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 2 11 q)) (psiR 0 2 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1614,15 +1320,8 @@ theorem cR20_12 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR20_13 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 2 13 q)) (psiR 0 3 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1646,15 +1345,8 @@ theorem cR20_14 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR20_15 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 2 15 q)) (psiR 0 8 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1662,15 +1354,8 @@ theorem cR20_15 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR20_16 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 2 16 q)) (psiR 0 9 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1678,15 +1363,8 @@ theorem cR20_16 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR20_17 (q : ℕ) (hq : 3 ≤ q) :
     dom (G0 (psiR 2 17 q)) (psiR 0 12 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G0, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1764,15 +1442,8 @@ theorem cR21_2 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR21_3 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 2 3 q)) (psiR 0 16 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1796,15 +1467,8 @@ theorem cR21_4 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR21_5 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 2 5 q)) (psiR 0 10 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1812,15 +1476,8 @@ theorem cR21_5 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR21_6 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 2 6 q)) (psiR 0 5 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1828,15 +1485,8 @@ theorem cR21_6 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR21_7 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 2 7 q)) (psiR 0 13 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1876,15 +1526,8 @@ theorem cR21_9 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR21_10 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 2 10 q)) (psiR 0 14 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1924,15 +1567,8 @@ theorem cR21_12 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR21_13 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 2 13 q)) (psiR 0 15 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1940,15 +1576,8 @@ theorem cR21_13 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR21_14 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 2 14 q)) (psiR 0 11 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1956,15 +1585,8 @@ theorem cR21_14 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR21_15 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 2 15 q)) (psiR 0 7 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1972,15 +1594,8 @@ theorem cR21_15 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR21_16 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 2 16 q)) (psiR 0 4 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]
@@ -1988,15 +1603,8 @@ theorem cR21_16 (q : ℕ) (hq : 3 ≤ q) :
 theorem cR21_17 (q : ℕ) (hq : 3 ≤ q) :
     dom (G1 (psiR 2 17 q)) (psiR 0 6 (q + 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
-    simp only [V] at h
-    simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
-    linarith [U_rec q]
-  · have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
+  all_goals
+    have h := posV (V (0) (0) (0)) (V_rec _ _ _) 3 3 (by decide) (by decide) (by decide) (by decide) q hq
     simp only [V] at h
     simp only [psiR, G1, V, add_assoc, Nat.reduceAdd]
     linarith [U_rec q]

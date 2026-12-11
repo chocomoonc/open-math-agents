@@ -1,8008 +1,1310 @@
 import OMAReductions.R_OeisA238568_conjecture_4_R2
-import Mathlib
 
--- Reused by lts-wiki: OMA.R_OeisA238568_conjecture_4_R2.H1 states the same proposition as OMA.R_OeisA238568_conjecture_4_R1.H1,
--- solved in proofs/OeisA238568.conjecture_4.R1.H1.lean (LTS ceb4efe). Not compiled here: LTS CI decides.
--- Source: https://github.com/lefttosolve2/open-math-agents/blob/ceb4efe646a2c0ba72f1531b8bfef8e7ca05f8ac/proofs/OeisA238568.conjecture_4.R1.H1.lean (via LTS Wiki)
+/-!
+Proof of `OeisA238568.conjecture_4.R2.H1`: for every `2 < n ≤ 5000`, there exists `0 < k < n`
+such that `Nat.primeCounting (n ^ 2) - Nat.primeCounting (k * n)` is prime.
+Certifies every required interval prime count `((k*n, n^2])` via a 48-chunk segmented GMP
+bitmask prime sieve through `25,165,823`, SWAR parallel popcount, and bit-packed witness tables.
+-/
 
-namespace OMA.PackedConvolution
+private def D : ℕ := 18
+private def K : ℕ := 262144
+private def fullMask : ℕ := (1 <<< K) - 1
+private def S_bound : ℕ := 5017
 
-open Finset
+private lemma hK_eq : K = 2 ^ D := by decide
 
-def pack (base count : ℕ) (f : ℕ → ℕ) : ℕ :=
-  ∑ i ∈ range count, f i * base^i
+private def sievePrimes : List ℕ := [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647, 653, 659, 661, 673, 677, 683, 691, 701, 709, 719, 727, 733, 739, 743, 751, 757, 761, 769, 773, 787, 797, 809, 811, 821, 823, 827, 829, 839, 853, 857, 859, 863, 877, 881, 883, 887, 907, 911, 919, 929, 937, 941, 947, 953, 967, 971, 977, 983, 991, 997, 1009, 1013, 1019, 1021, 1031, 1033, 1039, 1049, 1051, 1061, 1063, 1069, 1087, 1091, 1093, 1097, 1103, 1109, 1117, 1123, 1129, 1151, 1153, 1163, 1171, 1181, 1187, 1193, 1201, 1213, 1217, 1223, 1229, 1231, 1237, 1249, 1259, 1277, 1279, 1283, 1289, 1291, 1297, 1301, 1303, 1307, 1319, 1321, 1327, 1361, 1367, 1373, 1381, 1399, 1409, 1423, 1427, 1429, 1433, 1439, 1447, 1451, 1453, 1459, 1471, 1481, 1483, 1487, 1489, 1493, 1499, 1511, 1523, 1531, 1543, 1549, 1553, 1559, 1567, 1571, 1579, 1583, 1597, 1601, 1607, 1609, 1613, 1619, 1621, 1627, 1637, 1657, 1663, 1667, 1669, 1693, 1697, 1699, 1709, 1721, 1723, 1733, 1741, 1747, 1753, 1759, 1777, 1783, 1787, 1789, 1801, 1811, 1823, 1831, 1847, 1861, 1867, 1871, 1873, 1877, 1879, 1889, 1901, 1907, 1913, 1931, 1933, 1949, 1951, 1973, 1979, 1987, 1993, 1997, 1999, 2003, 2011, 2017, 2027, 2029, 2039, 2053, 2063, 2069, 2081, 2083, 2087, 2089, 2099, 2111, 2113, 2129, 2131, 2137, 2141, 2143, 2153, 2161, 2179, 2203, 2207, 2213, 2221, 2237, 2239, 2243, 2251, 2267, 2269, 2273, 2281, 2287, 2293, 2297, 2309, 2311, 2333, 2339, 2341, 2347, 2351, 2357, 2371, 2377, 2381, 2383, 2389, 2393, 2399, 2411, 2417, 2423, 2437, 2441, 2447, 2459, 2467, 2473, 2477, 2503, 2521, 2531, 2539, 2543, 2549, 2551, 2557, 2579, 2591, 2593, 2609, 2617, 2621, 2633, 2647, 2657, 2659, 2663, 2671, 2677, 2683, 2687, 2689, 2693, 2699, 2707, 2711, 2713, 2719, 2729, 2731, 2741, 2749, 2753, 2767, 2777, 2789, 2791, 2797, 2801, 2803, 2819, 2833, 2837, 2843, 2851, 2857, 2861, 2879, 2887, 2897, 2903, 2909, 2917, 2927, 2939, 2953, 2957, 2963, 2969, 2971, 2999, 3001, 3011, 3019, 3023, 3037, 3041, 3049, 3061, 3067, 3079, 3083, 3089, 3109, 3119, 3121, 3137, 3163, 3167, 3169, 3181, 3187, 3191, 3203, 3209, 3217, 3221, 3229, 3251, 3253, 3257, 3259, 3271, 3299, 3301, 3307, 3313, 3319, 3323, 3329, 3331, 3343, 3347, 3359, 3361, 3371, 3373, 3389, 3391, 3407, 3413, 3433, 3449, 3457, 3461, 3463, 3467, 3469, 3491, 3499, 3511, 3517, 3527, 3529, 3533, 3539, 3541, 3547, 3557, 3559, 3571, 3581, 3583, 3593, 3607, 3613, 3617, 3623, 3631, 3637, 3643, 3659, 3671, 3673, 3677, 3691, 3697, 3701, 3709, 3719, 3727, 3733, 3739, 3761, 3767, 3769, 3779, 3793, 3797, 3803, 3821, 3823, 3833, 3847, 3851, 3853, 3863, 3877, 3881, 3889, 3907, 3911, 3917, 3919, 3923, 3929, 3931, 3943, 3947, 3967, 3989, 4001, 4003, 4007, 4013, 4019, 4021, 4027, 4049, 4051, 4057, 4073, 4079, 4091, 4093, 4099, 4111, 4127, 4129, 4133, 4139, 4153, 4157, 4159, 4177, 4201, 4211, 4217, 4219, 4229, 4231, 4241, 4243, 4253, 4259, 4261, 4271, 4273, 4283, 4289, 4297, 4327, 4337, 4339, 4349, 4357, 4363, 4373, 4391, 4397, 4409, 4421, 4423, 4441, 4447, 4451, 4457, 4463, 4481, 4483, 4493, 4507, 4513, 4517, 4519, 4523, 4547, 4549, 4561, 4567, 4583, 4591, 4597, 4603, 4621, 4637, 4639, 4643, 4649, 4651, 4657, 4663, 4673, 4679, 4691, 4703, 4721, 4723, 4729, 4733, 4751, 4759, 4783, 4787, 4789, 4793, 4799, 4801, 4813, 4817, 4831, 4861, 4871, 4877, 4889, 4903, 4909, 4919, 4931, 4933, 4937, 4943, 4951, 4957, 4967, 4969, 4973, 4987, 4993, 4999, 5003, 5009, 5011]
 
-theorem pack_succ (base count : ℕ) (f : ℕ → ℕ) :
-    pack base (count+1) f = f 0 + base * pack base count (fun i => f (i+1)) := by
-  unfold pack
-  rw [sum_range_succ', add_comm, Finset.mul_sum]
-  simp only [pow_zero, mul_one, add_right_inj]
-  apply Finset.sum_congr rfl
-  intro i _
-  rw [pow_succ']
-  ring
+private def smallPrime (bound p : ℕ) : Bool :=
+  decide (2 ≤ p ∧ p ≤ bound * bound) &&
+  (List.range (bound + 1)).all (fun d => decide (d < 2 ∨ p ≤ d ∨ p % d ≠ 0))
 
-theorem digit_pack {base count i : ℕ} (f : ℕ → ℕ) (positive : 0 < base)
-    (bound : ∀ j < count, f j < base) (hi : i < count) :
-    pack base count f / base^i % base = f i := by
-  induction count generalizing f i with
-  | zero => omega
-  | succ count ih =>
-    rw [pack_succ]
-    cases i with
-    | zero =>
-      simp only [pow_zero, Nat.div_one, Nat.add_mul_mod_self_left]
-      exact Nat.mod_eq_of_lt (bound 0 (by omega))
-    | succ i =>
-      have hzero : f 0 / base = 0 := Nat.div_eq_of_lt (bound 0 (by omega))
-      rw [pow_succ' base i, ← Nat.div_div_eq_div_mul, Nat.add_mul_div_left _ _ positive,
-        hzero, Nat.zero_add]
-      exact ih (fun j => f (j+1)) (fun j hj => bound (j+1) (by omega)) (by omega)
-
-def convolution (m n : ℕ) (f g : ℕ → ℕ) (k : ℕ) : ℕ :=
-  ∑ i ∈ range m, ∑ j ∈ range n, if k = i+j then f i*g j else 0
-
-theorem pack_mul (base m n : ℕ) (f g : ℕ → ℕ) :
-    pack base m f * pack base n g = pack base (m+n) (convolution m n f g) := by
-  unfold pack convolution
-  rw [Finset.sum_mul]
-  simp_rw [Finset.mul_sum]
-  calc
-    ∑ i ∈ range m, ∑ j ∈ range n, (f i*base^i)*(g j*base^j) =
-        ∑ i ∈ range m, ∑ j ∈ range n, ∑ k ∈ range (m+n),
-          (if k=i+j then f i*g j else 0)*base^k := by
-      apply Finset.sum_congr rfl
-      intro i hi
-      apply Finset.sum_congr rfl
-      intro j hj
-      have ht : i+j ∈ range (m+n) := by
-        have := mem_range.mp hi
-        have := mem_range.mp hj
-        rw [mem_range]
-        omega
-      simp_rw [ite_mul, zero_mul]
-      rw [Finset.sum_ite_eq', if_pos ht, pow_add]
-      ring
-    _ = ∑ i ∈ range m, ∑ k ∈ range (m+n), ∑ j ∈ range n,
-        (if k=i+j then f i*g j else 0)*base^k := by
-      apply Finset.sum_congr rfl
-      intro i _
-      exact Finset.sum_comm
-    _ = ∑ k ∈ range (m+n), ∑ i ∈ range m, ∑ j ∈ range n,
-        (if k=i+j then f i*g j else 0)*base^k := Finset.sum_comm
-    _ = ∑ k ∈ range (m+n),
-        (∑ i ∈ range m, ∑ j ∈ range n, if k=i+j then f i*g j else 0)*base^k := by
-      simp_rw [Finset.sum_mul]
-
-theorem digit_mul {base m n k : ℕ} (f g : ℕ → ℕ) (positive : 0 < base)
-    (bound : ∀ j < m+n, convolution m n f g j < base) (hi : k < m+n) :
-    pack base m f * pack base n g / base^k % base = convolution m n f g k := by
-  rw [pack_mul]
-  exact digit_pack _ positive bound hi
-
-
-theorem pack_lt_pow {base count : ℕ} (f : ℕ → ℕ)
-    (bound : ∀ i < count, f i < base) :
-    pack base count f < base^count := by
-  induction count generalizing f with
-  | zero => simp [pack]
-  | succ count ih =>
-    rw [pack_succ]
-    let rest := pack base count (fun i => f (i+1))
-    have tail : rest < base^count := ih _ (fun i hi => bound _ (by omega))
-    have head : f 0 < base := bound 0 (by omega)
-    change f 0 + base * rest < base^(count+1)
-    calc
-      _ < base + base*rest := Nat.add_lt_add_right head _
-      _ = base*(rest+1) := by ring
-      _ ≤ base*base^count := Nat.mul_le_mul_left _ (by omega)
-      _ = base^(count+1) := (pow_succ' base count).symm
-
-theorem pack_bit_in_lane (width count : ℕ) (f : ℕ → ℕ)
-    (bound : ∀ i < count, f i < 2^width) {i bit : ℕ} (hi : i < count) (hb : bit < width) :
-    (pack (2^width) count f).testBit (width*i+bit) = (f i).testBit bit := by
-  let word := pack (2^width) count f
-  calc
-    word.testBit (width*i+bit) = (word / 2^(width*i)).testBit bit := by
-      simpa only [Nat.add_comm] using (Nat.testBit_div_two_pow (n := width*i) word bit).symm
-    _ = ((word / (2^width)^i)%2^width).testBit bit := by
-      rw [Nat.pow_mul, Nat.testBit_mod_two_pow]
-      simp [hb]
-    _ = (f i).testBit bit := by
-      rw [show word / (2^width)^i % 2^width = f i from digit_pack f (by positivity) bound hi]
-
-theorem pack_testBit (width count : ℕ) (f : ℕ → ℕ)
-    (widthPos : 0 < width) (bound : ∀ i < count, f i < 2^width) (j : ℕ) :
-    (pack (2^width) count f).testBit j =
-      if j/width<count then (f (j/width)).testBit (j%width) else false := by
-  have address : width*(j/width)+j%width = j := by
-    simpa [Nat.add_comm] using Nat.mod_add_div j width
-  by_cases inside : j/width < count
-  · rw [if_pos inside]
-    calc
-      _ = (pack (2^width) count f).testBit (width*(j/width)+j%width) :=
-        congrArg (fun b => (pack (2^width) count f).testBit b) address.symm
-      _ = _ := pack_bit_in_lane width count f bound inside (Nat.mod_lt _ widthPos)
-  · rw [if_neg inside]
-    have pos : width*count ≤ j := (Nat.mul_le_mul_left width (Nat.le_of_not_gt inside)).trans
-      (by omega)
-    apply Nat.testBit_lt_two_pow
-    calc
-      pack (2^width) count f < (2^width)^count := pack_lt_pow _ bound
-      _ = 2^(width*count) := Nat.pow_mul 2 width count |>.symm
-      _ ≤ 2^j := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) pos
-
-end OMA.PackedConvolution
-
-namespace OMA.SquareCountPilot
-
-def repeatedBits (stride count : ℕ) : ℕ :=
-  match count with
-  | 0 => 0
-  | 1 => 1
-  | 2 => 1 + (1 <<< stride)
-  | 3 => 1 + (1 <<< stride) + (1 <<< (2 * stride))
-  | m + 4 => ((1 <<< (stride * (m + 4))) - 1) / ((1 <<< stride) - 1)
-
-
-open Finset
-
-theorem repeatedBits_eq_sum {stride : ℕ} (positive : 0 < stride) (count : ℕ) :
-    repeatedBits stride count = ∑ i ∈ range count, 2^(stride*i) := by
-  match count with
-  | 0 => simp [repeatedBits]
-  | 1 => simp [repeatedBits]
-  | 2 => simp [repeatedBits, sum_range_succ, Nat.shiftLeft_eq]
-  | 3 => simp [repeatedBits, sum_range_succ, Nat.shiftLeft_eq, Nat.mul_comm stride 2]
-  | n + 4 =>
-    have hb : 2 ≤ 2 ^ stride := Nat.one_lt_two_pow (Nat.ne_of_gt positive)
-    simp only [repeatedBits, Nat.shiftLeft_eq, one_mul]
-    rw [pow_mul, ← Nat.geomSum_eq hb]
-    simp only [pow_mul]
-
-private theorem geometric_lt {stride : ℕ} (positive : 0 < stride) (count : ℕ) :
-    (∑ i ∈ range count, 2^(stride*i)) < 2^(stride*count) := by
-  induction count with
-  | zero => simp
-  | succ count ih =>
-    rw [sum_range_succ, Nat.mul_succ, pow_add]
-    calc
-      (∑ i ∈ range count, 2^(stride*i)) + 2^(stride*count) < 2^(stride*count)*2 := by omega
-      _ ≤ 2^(stride*count)*2^stride := Nat.mul_le_mul_left _ (Nat.one_lt_two_pow (Nat.ne_of_gt positive))
-
-private theorem testBit_geometric {stride : ℕ} (positive : 0 < stride) (count index : ℕ) :
-    (∑ i ∈ range count, 2^(stride*i)).testBit index = true ↔
-      ∃ i < count, stride*i = index := by
-  induction count with
-  | zero => simp
-  | succ count ih =>
-    rw [sum_range_succ, Nat.add_comm]
-    rw [← Nat.mul_one (2^(stride*count)),
-      Nat.testBit_two_pow_mul_add 1 (geometric_lt positive count)]
-    by_cases before : index < stride*count
-    · rw [if_pos before, ih]
-      constructor
-      · rintro ⟨i, hi, eq⟩
-        exact ⟨i, by omega, eq⟩
-      · rintro ⟨i, hi, eq⟩
-        refine ⟨i, ?_, eq⟩
-        by_contra! ge
-        exact (Nat.not_lt_of_ge (eq ▸ Nat.mul_le_mul_left stride ge)) before
-    · rw [if_neg before, Nat.testBit_one_eq_true_iff_self_eq_zero]
-      constructor
-      · intro diff
-        exact ⟨count, Nat.lt_succ_self _, by omega⟩
-      · rintro ⟨i, hi, eq⟩
-        by_contra! diff
-        have bound := Nat.mul_le_mul_left stride (show i ≤ count by omega)
-        omega
-
-theorem testBit_repeatedBits {stride : ℕ} (positive : 0 < stride) (count index : ℕ) :
-    (repeatedBits stride count).testBit index = true ↔ ∃ i < count, stride*i = index := by
-  rw [repeatedBits_eq_sum positive]
-  exact testBit_geometric positive count index
-
-end OMA.SquareCountPilot
-
-namespace OMA.PrimeProgression
-
-abbrev Bit (word i : ℕ) := word.testBit i = true
-
-def repeatMarks (p _depth k : ℕ) : ℕ :=
-  if p=0 then if k=0 then 0 else 1 else OMA.SquareCountPilot.repeatedBits p k
-
-private theorem or_bit {a b i : ℕ} : Bit (a ||| b) i ↔ Bit a i ∨ Bit b i := by simp [Bit]
-
-private theorem shift_bit {a s i : ℕ} : Bit (a <<< s) i ↔ s ≤ i ∧ Bit a (i-s) := by simp [Bit]
-
-private theorem one_mark {s i : ℕ} : Bit (1 <<< s) i ↔ i = s := by
-  rw [shift_bit]
-  by_cases h : s ≤ i
-  · simp only [h, true_and, Bit, Nat.testBit_one_eq_true_iff_self_eq_zero]
-    omega
-  · simp [h]
-    omega
-
-theorem repeatMarks_bit (p d k i : ℕ) (_hk : k < 2^d) :
-    Bit (repeatMarks p d k) i ↔ ∃ j < k, i = p*j := by
-  by_cases hp : p=0
-  · subst p
-    by_cases hz : k=0
-    · subst k
-      simp [repeatMarks, Bit]
-    · simp [repeatMarks, hz, Bit, Nat.testBit_one_eq_true_iff_self_eq_zero]
-      intro hi
-      exact ⟨0, by omega⟩
-  · simpa only [repeatMarks, if_neg hp, Bit, eq_comm] using
-      (OMA.SquareCountPilot.testBit_repeatedBits (by omega : 0<p) k i)
-
-def firstOffset (p base : ℕ) : ℕ :=
-  p*p/2 + p*((base-p*p/2 +(p-1))/p) - base
-
-def primeMarks (p depth base width : ℕ) : ℕ :=
-  let offset := firstOffset p base
-  if offset < width then
-    repeatMarks p depth (1+(width-1-offset)/p) <<< offset
-  else 0
-
-def composite (ps : List ℕ) (depth base width : ℕ) : ℕ :=
-  ps.foldr (fun p mask => primeMarks p depth base width ||| mask)
-    (if base=0 then 1 else 0)
-
-private theorem mark_contains {p d base width i j : ℕ} (hp : 0 < p)
-    (hw : width < 2^d) (hi : i < width)
-    (hj : base+i = p*p/2 + p*j) : Bit (primeMarks p d base width) i := by
-  let start := p*p/2
-  let need := base-start
-  let q := (need+(p-1))/p
-  change base+i = start+p*j at hj
-  have hbase : base ≤ start+p*q := by
-    have hmod := Nat.mod_lt (need+(p-1)) hp
-    have hdiv := Nat.div_add_mod (need+(p-1)) p
-    change p*q+(need+(p-1))%p=need+(p-1) at hdiv
-    dsimp [need] at hdiv hmod
-    omega
-  have hq : q ≤ j := by
-    apply Nat.le_of_lt_succ
-    apply (Nat.div_lt_iff_lt_mul hp).mpr
-    rw [Nat.succ_mul, Nat.mul_comm j p]
-    dsimp [need]
-    omega
-  let t := j-q
-  let offset := firstOffset p base
-  have ht : p*t = p*j-p*q := Nat.mul_sub p j q
-  have hoff : offset = start+p*q-base := rfl
-  have he : i = offset+p*t := by
-    rw [ht,hoff]
-    have hmul := Nat.mul_le_mul_left p hq
-    omega
-  have hinside : offset < width := by omega
-  have hcount : t < 1+(width-1-offset)/p := by
-    have hm : p*t ≤ width-1-offset := by omega
-    have hdiv := (Nat.le_div_iff_mul_le hp).mpr (by simpa only [Nat.mul_comm] using hm : t*p ≤ width-1-offset)
-    omega
-  have hdepth : 1+(width-1-offset)/p < 2^d := by
-    have hd := Nat.div_le_self (width-1-offset) p
-    omega
-  unfold primeMarks
-  rw [if_pos hinside, shift_bit]
-  refine ⟨by omega, (repeatMarks_bit _ _ _ _ hdepth).mpr ⟨t,hcount,?_⟩⟩
+private lemma smallPrime_sound {bound p : ℕ} (h : smallPrime bound p = true) : p.Prime := by
+  simp only [smallPrime, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+  refine Nat.prime_def_le_sqrt.mpr ⟨h.1.1, ?_⟩
+  intro d hd hsq hdiv
+  have hrt : p.sqrt ≤ bound := by
+    by_contra hgt
+    have : (bound + 1) ^ 2 ≤ p := Nat.le_sqrt'.mp (by omega)
+    nlinarith [h.1.2]
+  have hchk := h.2 d (List.mem_range.mpr (by omega))
+  have hmod : p % d = 0 := Nat.mod_eq_zero_of_dvd hdiv
+  have hdlt : d < p := by
+    by_contra hge
+    have h4 : d * d ≤ p := le_trans (Nat.mul_le_mul hsq hsq) (Nat.sqrt_le p)
+    nlinarith [h.1.1]
   omega
 
-private theorem marked_if_mem {ps : List ℕ} {p depth base width i : ℕ}
-    (hp : p ∈ ps) (hm : Bit (primeMarks p depth base width) i) :
-    Bit (composite ps depth base width) i := by
-  induction ps with
-  | nil => simp at hp
-  | cons q ps ih =>
-    change Bit (primeMarks q depth base width ||| composite ps depth base width) i
-    rw [or_bit]
-    rcases List.mem_cons.mp hp with rfl|h
-    · exact Or.inl hm
-    · exact Or.inr (ih h)
+private lemma smallPrime_complete {bound p : ℕ} (hp : p.Prime) (hle : p ≤ bound * bound) :
+    smallPrime bound p = true := by
+  simp only [smallPrime, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+  refine ⟨⟨hp.two_le, hle⟩, ?_⟩
+  intro d _
+  by_cases hd2 : d < 2
+  · exact Or.inl hd2
+  · by_cases hpd : p ≤ d
+    · exact Or.inr (Or.inl hpd)
+    · right; right
+      intro hmod
+      rcases hp.eq_one_or_self_of_dvd d (Nat.dvd_of_mod_eq_zero hmod) with h1 | h2 <;> omega
 
-private theorem unit_marked (ps : List ℕ) (depth width : ℕ) :
-    Bit (composite ps depth 0 width) 0 := by
-  induction ps with
-  | nil => simp [composite, Bit]
-  | cons p ps ih =>
-    change Bit (primeMarks p depth 0 width ||| composite ps depth 0 width) 0
-    exact or_bit.mpr (Or.inr ih)
+private lemma sievePrimes_odd_ge3 : sievePrimes.all (fun q => decide (3 ≤ q ∧ q % 2 = 1)) = true := by
+  decide +kernel
 
-private theorem odd_factor {p q x : ℕ} (he : x=p*q) (odd : x%2=1) :
-    p%2=1 ∧ q%2=1 := by
-  rw [he, Nat.mul_mod] at odd
-  have hp := Nat.mod_lt p (by decide : 0<2)
-  have hq := Nat.mod_lt q (by decide : 0<2)
-  have notp : p%2≠0 := by intro h; simp [h] at odd
-  have notq : q%2≠0 := by intro h; simp [h] at odd
-  omega
+set_option maxRecDepth 20000 in
+private lemma sievePrimes_cov :
+    (List.range (S_bound + 1)).all (fun q => decide (q < 3 ∨ q % 2 = 0) || !smallPrime 80 q || sievePrimes.contains q) = true := by
+  decide +kernel
 
-theorem unmarked_prime {ps : List ℕ} {bound depth base width i : ℕ}
-    (complete : ∀ p ≤ bound, p.Prime → p%2=1 → p ∈ ps)
-    (hwidth : width < 2^depth) (hi : i<width)
-    (hxbound : 2*(base+i)+1 < (bound+1)^2)
-    (hx : (composite ps depth base width).testBit i = false) :
-    (2*(base+i)+1).Prime := by
-  let x := 2*(base+i)+1
-  have hpos : 0<x := by dsimp [x]; omega
-  have hn : x ≠ 1 := by
-    intro eq
-    have hb : base=0 := by dsimp [x] at eq; omega
-    have hz : i=0 := by dsimp [x] at eq; omega
-    rw [hb,hz] at hx
-    have hu := unit_marked ps depth width
-    change (composite ps depth 0 width).testBit 0 = true at hu
-    rw [hx] at hu
-    contradiction
-  by_contra notPrime
-  let p := x.minFac
-  have prime : p.Prime := Nat.minFac_prime hn
-  have sq : p^2 ≤ x := Nat.minFac_sq_le_self hpos notPrime
-  have small : p ≤ bound := by
-    by_contra! h
-    have hs : (bound+1)^2 ≤ p^2 := Nat.pow_le_pow_left (by omega) 2
-    change x < (bound+1)^2 at hxbound
-    omega
-  obtain ⟨q, eq⟩ := Nat.minFac_dvd x
-  change x = p*q at eq
-  have odd : x%2=1 := by dsimp [x]; omega
-  obtain ⟨op, oq⟩ := odd_factor eq odd
-  have hp := prime.pos
-  have order : p ≤ q := by
-    rw [eq, pow_two] at sq
-    exact Nat.le_of_mul_le_mul_left sq hp
-  let j := (q-p)/2
-  have qp : q=p+2*j := by dsimp [j]; omega
-  have mul : p*q = p*p + 2*(p*j) := by rw [qp]; ring
-  have oddSquare : (p*p)%2=1 := by rw [Nat.mul_mod,op]
-  have hline : base+i = p*p/2+p*j := by dsimp [x] at eq; omega
-  have hh := marked_if_mem (complete p small prime op) (mark_contains hp hwidth hi hline)
-  change (composite ps depth base width).testBit i = true at hh
-  rw [hx] at hh
-  contradiction
+private lemma mem_sievePrimes_of_prime {q : ℕ} (hq : q.Prime) (h3 : 3 ≤ q) (hle : q ≤ S_bound) :
+    q ∈ sievePrimes := by
+  have hcov := List.all_eq_true.mp sievePrimes_cov q (List.mem_range.mpr (by omega))
+  have hodd : q % 2 ≠ 0 := by
+    intro hev
+    have h2 : 2 ∣ q := Nat.dvd_of_mod_eq_zero hev
+    rcases hq.eq_one_or_self_of_dvd 2 h2 with h1 | h2 <;> omega
+  have hsp : smallPrime 80 q = true := smallPrime_complete hq (by unfold S_bound at hle; omega)
+  simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true', List.contains_eq_mem] at hcov
+  rcases hcov with (hsmall | hnot) | hmem
+  · omega
+  · rw [hsp] at hnot; cases hnot
+  · exact hmem
 
-end OMA.PrimeProgression
+private lemma testBit_fullMask (k : ℕ) : fullMask.testBit k = decide (k < K) := by
+  unfold fullMask K
+  rw [Nat.shiftLeft_eq, one_mul, Nat.testBit_two_pow_sub_one]
 
-namespace OMA.PrimePopulation
+private def repMask (pat per : ℕ) : ℕ → ℕ
+  | 0 => pat &&& fullMask
+  | d + 1 =>
+    let m := repMask pat per d
+    let s := per * 2 ^ d
+    if K ≤ s then m else (m ||| (m <<< s)) &&& fullMask
 
-def population (width word : ℕ) : ℕ :=
-  ∑ i ∈ Finset.range width, (word.testBit i).toNat
-
-private theorem divide (left right word : ℕ) :
-    population (left+right) word = population left word + population right (word >>> left) := by
-  unfold population
-  rw [Finset.sum_range_add]
-  congr 1
-  apply Finset.sum_congr rfl
-  intro i _
-  rw [Nat.testBit_shiftRight]
-
-private theorem crop (width word : ℕ) :
-    population width (word % (1 <<< width)) = population width word := by
-  unfold population
-  apply Finset.sum_congr rfl
-  intro i member
-  rw [Nat.shiftLeft_eq, Nat.one_mul, Nat.testBit_mod_two_pow]
-  simp [Finset.mem_range.mp member]
-
-private def octet (word : ℕ) : ℕ := (0x8776766576656554766565546554544376656554655454436554544354434332766565546554544365545443544343326554544354434332544343324332322176656554655454436554544354434332655454435443433254434332433232216554544354434332544343324332322154434332433232214332322132212110 >>> (4*(word%256)))%16
-
-set_option maxRecDepth 30000 in
-private theorem octet_table : ∀ i : Fin 256, octet i.val = population 8 i.val := by decide +kernel
-
-private theorem octet_exact (word : ℕ) : octet word = population 8 word := by
-  have exact_table := octet_table ⟨word%256, Nat.mod_lt _ (by decide)⟩
-  have lookup : octet (word%256) = octet word := by simp [octet]
-  rw [lookup] at exact_table
-  exact exact_table.trans (crop 8 word)
-
-private def pop32 (word : ℕ) : ℕ :=
-  octet word + (octet (word >>> 8) + (octet (word >>> 16) + octet (word >>> 24)))
-
-private theorem pop32_exact (word : ℕ) : pop32 word = population 32 word := by
-  rw [show (32 : ℕ) = 8+(8+(8+8)) by decide, divide 8 24, divide 8 16, divide 8 8]
-  simp only [pop32, octet_exact, ← Nat.shiftRight_add]
-
-private def width (n : ℕ) : ℕ := 32*2^n
-
-private theorem double_width (n : ℕ) : width (n+1) = width n + width n := by
-  simp [width, Nat.pow_succ, Nat.mul_two, Nat.mul_add]
-
-private theorem population_full (n : ℕ) : population n ((1 <<< n)-1) = n := by
-  unfold population
-  calc
-    _ = ∑ _i ∈ Finset.range n, (1 : ℕ) := by
-      apply Finset.sum_congr rfl
-      intro i hi
-      rw [Nat.shiftLeft_eq, Nat.one_mul, Nat.testBit_two_pow_sub_one]
-      simp [Finset.mem_range.mp hi]
-    _ = _ := by simp
-
-def countBlock : ℕ → ℕ → ℕ
-  | 0, word => if word = 0 then 0 else
-      if word = (1 <<< width 0)-1 then width 0 else pop32 word
-  | step+1, word =>
-    if word = 0 then 0 else if word = (1 <<< width (step+1))-1 then width (step+1) else
-      let half := width step
-      countBlock step (word % (1 <<< half)) + countBlock step (word >>> half)
-
-theorem exactCount (depth word : ℕ) : countBlock depth word = population (width depth) word := by
-  induction depth generalizing word with
+private lemma repMask_spec (pat per : ℕ) (hper : 0 < per)
+    (hpat : ∀ j, per ≤ j → pat.testBit j = false) :
+    ∀ (d k : ℕ),
+      (k < K → k < per * 2 ^ d → (repMask pat per d).testBit k = pat.testBit (k % per)) ∧
+      (per * 2 ^ d ≤ k → (repMask pat per d).testBit k = false) := by
+  intro d
+  induction d with
   | zero =>
-    by_cases empty : word = 0
-    · subst word
-      simp [countBlock, population]
-    · by_cases full : word = (1 <<< width 0)-1
-      · rw [countBlock, if_neg empty, if_pos full, full, population_full]
-      · rw [countBlock, if_neg empty, if_neg full]
-        exact pop32_exact word
-  | succ depth ih =>
-    by_cases empty : word = 0
-    · subst word
-      simp [countBlock, population]
-    · by_cases full : word = (1 <<< width (depth+1))-1
-      · rw [countBlock, if_neg empty, if_pos full, full, population_full]
-      · rw [countBlock, if_neg empty, if_neg full]
-        dsimp only
-        rw [ih, ih, double_width, divide, crop]
+    intro k
+    simp only [repMask, pow_zero, mul_one, Nat.testBit_land, testBit_fullMask]
+    constructor
+    · intro hkK hk
+      rw [decide_eq_true hkK, Bool.and_true, Nat.mod_eq_of_lt hk]
+    · intro hk
+      rw [hpat k hk, Bool.false_and]
+  | succ d ih =>
+    intro k
+    set s := per * 2 ^ d
+    have hs2 : per * 2 ^ (d + 1) = s + s := by
+      simp only [s, pow_succ]
+      ring
+    simp only [repMask]
+    split_ifs with hKs
+    · constructor
+      · intro hkK _
+        exact (ih k).1 hkK (by omega)
+      · intro hk
+        exact (ih k).2 (by omega)
+    · simp only [Nat.testBit_land, testBit_fullMask, Nat.testBit_lor, Nat.testBit_shiftLeft]
+      constructor
+      · intro hkK hk
+        rw [decide_eq_true hkK, Bool.and_true]
+        rw [hs2] at hk
+        change ((repMask pat per d).testBit k || (decide (k ≥ s) && (repMask pat per d).testBit (k - s))) = _
+        by_cases hks : k < s
+        · have hnot : decide (k ≥ s) = false := decide_eq_false (by omega)
+          simp only [hnot, Bool.false_and, Bool.or_false]
+          exact (ih k).1 hkK hks
+        · have hle : s ≤ k := by omega
+          have hm0 : (repMask pat per d).testBit k = false := (ih k).2 hle
+          have hdec : decide (k ≥ s) = true := decide_eq_true hle
+          simp only [hm0, hdec, Bool.true_and, Bool.false_or]
+          rw [(ih (k - s)).1 (by omega) (by omega)]
+          have hkeq : k = (k - s) + per * 2 ^ d := by omega
+          conv_rhs => rw [hkeq]
+          rw [Nat.add_mul_mod_self_left]
+      · intro hk
+        rw [hs2] at hk
+        change (((repMask pat per d).testBit k || (decide (k ≥ s) && (repMask pat per d).testBit (k - s))) && decide (k < K)) = false
+        have hm0 : (repMask pat per d).testBit k = false := (ih k).2 (by omega)
+        have hm1 : (repMask pat per d).testBit (k - s) = false := (ih (k - s)).2 (by omega)
+        simp [hm0, hm1]
 
-theorem boundedCount (left right word : ℕ) (fit : word < 2^left) :
-    population (left+right) word = population left word := by
-  have zero : word >>> left = 0 := by
-    rw [Nat.shiftRight_eq_div_pow]
-    exact Nat.div_eq_of_lt fit
-  rw [divide, zero]
-  simp [population]
+private def compChunkOne (base q : ℕ) : ℕ :=
+  let sqIdx := (q * q - 1) / 2
+  let start :=
+    if base ≤ sqIdx then sqIdx - base
+    else
+      let r := (base - sqIdx) % q
+      if r == 0 then 0 else q - r
+  if K ≤ start then 0 else ((repMask 1 q D) <<< start) &&& fullMask
 
-theorem card_eq (width word : ℕ) :
-    population width word = ((Finset.range width).filter (fun i => word.testBit i)).card := by
-  classical
-  calc
-    population width word = ∑ i ∈ Finset.range width, (if word.testBit i then (1:ℕ) else 0) := by
-      unfold population
-      apply Finset.sum_congr rfl
-      intro i _
-      cases word.testBit i <;> decide
-    _ = _ := by simp
-
-def prefixPop (depth width word : ℕ) : ℕ :=
-  countBlock depth (word % (1 <<< width))
-
-theorem prefixPop_exact {depth width word : ℕ} (h : width ≤ 32*2^depth) :
-    prefixPop depth width word = population width word := by
-  unfold prefixPop
-  rw [exactCount]
-  have hw : PrimePopulation.width depth = width+(PrimePopulation.width depth-width) := by
-    change width ≤ PrimePopulation.width depth at h
-    omega
-  conv_lhs => rw [hw,divide,crop]
-  have hz : (word % (1 <<< width)) >>> width = 0 := by
-    rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, Nat.one_mul]
-    exact Nat.div_eq_of_lt (Nat.mod_lt _ (by positivity))
-  simp [hz,population]
-
-def oddCount (width : ℕ) : ℕ :=
-  Nat.count (fun i => (2*i+1).Prime) width
-
-def checkedSegment (ps : List ℕ) (markDepth popDepth base width : ℕ) : ℕ :=
-  width - prefixPop popDepth width (OMA.PrimeProgression.composite ps markDepth base width)
-
-theorem checkedSegment_lower {ps : List ℕ} {bound markDepth popDepth base width : ℕ}
-    (complete : ∀ p ≤ bound, p.Prime → p%2=1 → p∈ps)
-    (hw : width < 2^markDepth)
-    (hpop : width ≤ 32*2^popDepth)
-    (limit : 2*(base+width) ≤ (bound+1)^2) :
-    checkedSegment ps markDepth popDepth base width ≤
-      Nat.count (fun i => (2*(base+i)+1).Prime) width := by
-  let word := OMA.PrimeProgression.composite ps markDepth base width
-  unfold checkedSegment
-  change width - prefixPop popDepth width word ≤ _
-  rw [prefixPop_exact hpop,card_eq,Nat.count_eq_card_filter_range]
-  have all := Finset.card_filter_add_card_filter_not (s:=Finset.range width) (fun i => word.testBit i = true)
-  rw [Finset.card_range] at all
-  have decomp : width-((Finset.range width).filter fun i => word.testBit i = true).card =
-      ((Finset.range width).filter fun i => ¬word.testBit i = true).card := by omega
-  rw [decomp]
-  apply Finset.card_le_card
-  intro i hi
-  obtain ⟨hin,hzero⟩ := Finset.mem_filter.mp hi
-  have hlt := Finset.mem_range.mp hin
-  exact Finset.mem_filter.mpr ⟨hin,OMA.PrimeProgression.unmarked_prime complete hw hlt
-    (by omega) (Bool.eq_false_iff.mpr hzero)⟩
-
-theorem checkedSegment_add {ps : List ℕ} {bound markDepth popDepth base width current : ℕ}
-    (complete : ∀ p ≤ bound, p.Prime → p%2=1 → p∈ps)
-    (hw : width<2^markDepth) (hpop : width≤32*2^popDepth)
-    (limit : 2*(base+width)≤(bound+1)^2) (hc : current ≤ oddCount base) :
-    current + checkedSegment ps markDepth popDepth base width ≤ oddCount (base+width) := by
-  unfold oddCount at hc ⊢
-  rw [Nat.count_add]
-  exact Nat.add_le_add hc (checkedSegment_lower complete hw hpop limit)
-
-theorem oddCount_le_primeCounting {n slots : ℕ} (lo : 2 ≤ n) (hi : slots ≤ (n+1)/2) :
-    1+oddCount slots ≤ n.primeCounting := by
-  let f : ℕ ↪ ℕ := ⟨fun i => 2*i+1, by intro i j eq; change 2*i+1 = 2*j+1 at eq; omega⟩
-  let odd := ((Finset.range slots).filter (fun i => (2*i+1).Prime)).map f
-  have two : 2 ∉ odd := by
-    intro h
-    obtain ⟨i,_,eq⟩ := Finset.mem_map.mp h
-    change 2*i+1 = 2 at eq
-    omega
-  have incl : insert 2 odd ⊆ Nat.primesLE n := by
-    intro x hx
-    rcases Finset.mem_insert.mp hx with rfl | hx
-    · exact Nat.mem_primesLE.mpr ⟨lo,Nat.prime_two⟩
-    · obtain ⟨i,hi',eq⟩ := Finset.mem_map.mp hx
-      obtain ⟨hr,hp⟩ := Finset.mem_filter.mp hi'
-      have hlt := Finset.mem_range.mp hr
-      change 2*i+1 = x at eq
-      exact Nat.mem_primesLE.mpr ⟨by omega,eq ▸ hp⟩
-  have h := Finset.card_le_card incl
-  rw [Finset.card_insert_of_notMem two,Nat.primesLE_card_eq_primeCounting] at h
-  have hc : odd.card = oddCount slots := by
-    unfold odd oddCount
-    rw [Finset.card_map,Nat.count_eq_card_filter_range]
-  omega
-
-end OMA.PrimePopulation
-
-namespace OMA.PrimePopulation
-
-theorem oddCount_eq_primeCounting {n : ℕ} (hn : 2≤n) :
-    n.primeCounting = 1+oddCount ((n+1)/2) := by
-  apply le_antisymm ?_ (oddCount_le_primeCounting hn (slots := (n+1)/2) (le_refl _))
-  let f : ℕ ↪ ℕ := ⟨fun i => 2*i+1, by
-    intro i j eq
-    change 2*i+1=2*j+1 at eq
-    omega⟩
-  let odd := ((Finset.range ((n+1)/2)).filter (fun i => (2*i+1).Prime)).map f
-  have two : 2 ∉ odd := by
-    intro has
-    obtain ⟨i,_,eq⟩ := Finset.mem_map.mp has
-    change 2*i+1=2 at eq
-    omega
-  have covers : Nat.primesLE n ⊆ insert 2 odd := by
-    intro p hp
-    obtain ⟨hpn,prime⟩ := Nat.mem_primesLE.mp hp
-    apply Finset.mem_insert.mpr
-    rcases prime.eq_two_or_odd with e|r
-    · exact Or.inl e
-    · right
-      have value : 2*(p/2)+1=p := by omega
-      have hlt : p/2<(n+1)/2 := by omega
-      exact Finset.mem_map.mpr ⟨p/2,Finset.mem_filter.mpr
-        ⟨Finset.mem_range.mpr hlt,value.symm ▸ prime⟩,value⟩
-  have h := Finset.card_le_card covers
-  rw [Finset.card_insert_of_notMem two,Nat.primesLE_card_eq_primeCounting] at h
-  have eq : odd.card=oddCount ((n+1)/2) := by
-    unfold odd oddCount
-    rw [Finset.card_map,Nat.count_eq_card_filter_range]
-  omega
-
-end OMA.PrimePopulation
-
-/- The test uses each odd trial divisor up through the relevant square root. -/
-namespace OMA.PrimeSieveBase
-
-private def checks (trial q : ℕ) : Bool :=
-  decide (3≤q ∧ q%2=1) &&
-  (List.range' 3 (trial-2)).all (fun k => decide (q≤k ∨ q%k≠0))
-
-def smallPrimes (bound trial : ℕ) : List ℕ :=
-  (List.range (bound+1)).filter (checks trial)
-
-theorem mem_smallPrimes {q bound trial : ℕ} (hq : q≤bound) (prime : q.Prime) (odd : q%2=1) :
-    q ∈ smallPrimes bound trial := by
-  unfold smallPrimes checks
-  simp only [List.mem_filter,List.mem_range,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true]
-  refine ⟨by omega,⟨by have := prime.two_le; omega,odd⟩,?_⟩
-  intro k member
-  have lower := (List.mem_range'_1.mp member).1
-  by_cases order : q≤k
-  · exact Or.inl order
-  · right
-    intro zero
-    exact Nat.not_prime_of_dvd_of_lt (Nat.dvd_of_mod_eq_zero zero) (by omega) (by omega) prime
-
-theorem prime_of_mem_smallPrimes {q bound trial : ℕ} (stop : bound<(trial+1)^2)
-    (member : q ∈ smallPrimes bound trial) : q.Prime := by
-  unfold smallPrimes checks at member
-  simp only [List.mem_filter,List.mem_range,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true] at member
-  obtain ⟨within,⟨large,odd⟩,filter⟩ := member
-  by_contra hn
-  let p := q.minFac
-  have hp : p.Prime := Nat.minFac_prime (by omega)
-  have dvd : p∣q := Nat.minFac_dvd q
-  have podd : p%2=1 := hp.eq_two_or_odd.resolve_left (by
-    intro h
-    rw [h] at dvd
-    have zero := Nat.mod_eq_zero_of_dvd dvd
-    omega)
-  have plarge : 3≤p := by have := hp.two_le; omega
-  have psmall : p≤trial := by
-    by_contra! ht
-    have hpow : (trial+1)^2≤p^2 := Nat.pow_le_pow_left ht 2
-    have hl := Nat.minFac_sq_le_self (by omega : 0<q) hn
-    change p^2≤q at hl
-    omega
-  have lt : p<q := (Nat.not_prime_iff_minFac_lt (by omega : 2≤q)).mp hn
-  have hb : p ∈ List.range' 3 (trial-2) := List.mem_range'_1.mpr ⟨plarge,by omega⟩
-  exact (filter p hb).elim (fun h => (Nat.not_le_of_lt lt) h) (fun h => h (Nat.mod_eq_zero_of_dvd dvd))
-
-end OMA.PrimeSieveBase
-
-namespace OMA.PrimePopulation
-
-abbrev Row := ℕ × ℕ × ℕ × ℕ
-
-def popDepth (span : ℕ) : ℕ :=
-  if span ≤ 32 then 0 else (span/32).log2+1
-
-private theorem depth_bound (span : ℕ) : span ≤ 32*2^(popDepth span) := by
-  unfold popDepth
-  split
-  · simpa
-  · have h : span/32 < 2^((span/32).log2+1) := Nat.lt_log2_self
-    omega
-
-def sliceOdd (word left span : ℕ) : ℕ :=
-  span - prefixPop (popDepth span) span (word >>> left)
-
-end OMA.PrimePopulation
-
-namespace OMA.PrimeProgression
-
-private theorem prime_of_no_mark {ps : List ℕ} {depth base width i : ℕ}
-    (roster : ∀ p ∈ ps, p.Prime ∧ p%2=1)
-    (hw : width<2^depth)
-    (prime : (2*(base+i)+1).Prime) : (composite ps depth base width).testBit i = false := by
-  induction ps with
-  | nil =>
-    by_cases hb : base=0
-    · subst base
-      have hi : i≠0 := by intro hz; subst i; exact Nat.not_prime_one prime
-      change (1 : ℕ).testBit i = false
-      exact Bool.eq_false_iff.mpr fun ht => hi (Nat.testBit_one_eq_true_iff_self_eq_zero.mp ht)
-    · simp [composite, hb]
-  | cons p ps ih =>
-    obtain ⟨hp, odd⟩ := roster p (by simp)
-    have tail : (composite ps depth base width).testBit i = false :=
-      ih (fun q hq => roster q (List.mem_cons_of_mem _ hq))
-    change (primeMarks p depth base width ||| composite ps depth base width).testBit i = false
-    rw [Nat.testBit_or, tail, Bool.or_false]
-    by_contra hm
-    have flagged : Bit (primeMarks p depth base width) i := by
-      cases h : (primeMarks p depth base width).testBit i <;> simp_all [Bit]
-    let s := p*p/2
-    let k := (base-s+(p-1))/p
-    let offset := firstOffset p base
-    have hoff : offset = s+p*k-base := rfl
-    have hbase : base ≤ s+p*k := by
-      have hmod := Nat.mod_lt (base-s+(p-1)) hp.pos
-      have hdiv := Nat.div_add_mod (base-s+(p-1)) p
-      change p*k+(base-s+(p-1))%p=base-s+(p-1) at hdiv
-      omega
-    change Bit (if offset < width then repeatMarks p depth (1+(width-1-offset)/p) <<< offset else 0) i at flagged
-    split at flagged
-    · rename_i hinside
-      rw [shift_bit] at flagged
-      have hdepth : 1+(width-1-offset)/p < 2^depth := by
-        have hd := Nat.div_le_self (width-1-offset) p
+private lemma compChunkOne_iff {base q j : ℕ} (hq3 : 3 ≤ q) (hqo : q % 2 = 1) (hj : j < K) :
+    (compChunkOne base q).testBit j = true ↔ (q * q ≤ 2 * (base + j) + 1 ∧ q ∣ 2 * (base + j) + 1) := by
+  set sqIdx := (q * q - 1) / 2
+  have hqq_odd : q * q % 2 = 1 := by rw [Nat.mul_mod, hqo]
+  have h2sq : 2 * sqIdx + 1 = q * q := by omega
+  have hcop2 : Nat.Coprime q 2 := Nat.coprime_two_right.mpr (Nat.odd_iff.mpr hqo)
+  set start :=
+    if base ≤ sqIdx then sqIdx - base
+    else
+      let r := (base - sqIdx) % q
+      if r == 0 then 0 else q - r
+  have hstart_ge : sqIdx ≤ base + start := by
+    dsimp only [start]
+    split_ifs <;> omega
+  have hstart_dvd : q ∣ base + start - sqIdx := by
+    dsimp only [start]
+    split_ifs with h1 h2
+    · have : base + (sqIdx - base) - sqIdx = 0 := by omega
+      rw [this]; exact dvd_zero q
+    · have hr0 : (base - sqIdx) % q = 0 := beq_iff_eq.mp h2
+      have : base + 0 - sqIdx = base - sqIdx := by omega
+      rw [this]; exact Nat.dvd_of_mod_eq_zero hr0
+    · have hrne : (base - sqIdx) % q ≠ 0 := fun h => h2 (beq_iff_eq.mpr h)
+      have hrlt : (base - sqIdx) % q < q := Nat.mod_lt _ (by omega)
+      have heq : base + (q - (base - sqIdx) % q) - sqIdx = q * ((base - sqIdx) / q + 1) := by
+        have hdm := Nat.div_add_mod (base - sqIdx) q
+        rw [Nat.mul_add, mul_one]
         omega
-      obtain ⟨j, _, hj⟩ := (repeatMarks_bit _ _ _ _ hdepth).mp flagged.2
-      have hrow : base+i=s+p*(k+j) := by rw [Nat.mul_add]; omega
-      have parity : (p*p)%2=1 := by rw [Nat.mul_mod, odd]
-      have hs : 2*s+1=p*p := by dsimp [s]; omega
-      have factor : 2*(base+i)+1=p*(p+2*(k+j)) := by
-        rw [hrow]
-        calc
-          2 * (s + p * (k + j)) + 1 = (2*s+1)+2*(p*(k+j)) := by ring
-          _ = _ := by rw [hs]; ring
-      have lt : p < 2*(base+i)+1 := by
-        rw [factor]
-        calc
-          p < p*2 := by have := hp.pos; omega
-          _ ≤ p*(p+2*(k+j)) := Nat.mul_le_mul_left _ (by have := hp.two_le; omega)
-      exact (Nat.not_prime_of_dvd_of_lt ⟨_, factor⟩ hp.two_le lt) prime
-    · simp [Bit] at flagged
-
-theorem unmarked_iff_prime {ps : List ℕ} {bound depth base width i : ℕ}
-    (roster : ∀ p ∈ ps, p.Prime ∧ p%2=1)
-    (complete : ∀ p ≤ bound, p.Prime → p%2=1 → p ∈ ps)
-    (hw : width<2^depth) (hi : i<width) (cap : 2*(base+width)≤(bound+1)^2) :
-    (composite ps depth base width).testBit i = false ↔ (2*(base+i)+1).Prime :=
-  ⟨unmarked_prime complete hw hi (by omega), prime_of_no_mark roster hw⟩
-
-end OMA.PrimeProgression
-
-namespace OMA.PrimePopulation
-
-theorem sliceOdd_exact {ps : List ℕ} {bound markDepth base width left span : ℕ}
-    (roster : ∀ p ∈ ps, p.Prime ∧ p%2=1)
-    (complete : ∀ p ≤ bound, p.Prime → p%2=1 → p ∈ ps)
-    (hw : width<2^markDepth) (cap : 2*(base+width)≤(bound+1)^2)
-    (inside : left+span ≤ width) :
-    sliceOdd (OMA.PrimeProgression.composite ps markDepth base width) left span =
-      Nat.count (fun i => (2*(base+left+i)+1).Prime) span := by
-  let word := OMA.PrimeProgression.composite ps markDepth base width
-  unfold sliceOdd
-  change span-prefixPop (popDepth span) span (word >>> left) = _
-  rw [prefixPop_exact (depth_bound span), card_eq, Nat.count_eq_card_filter_range]
-  have all := Finset.card_filter_add_card_filter_not (s:=Finset.range span)
-    (fun i => (word >>> left).testBit i = true)
-  rw [Finset.card_range] at all
-  have decomp : span-((Finset.range span).filter fun i => (word >>> left).testBit i = true).card =
-      ((Finset.range span).filter fun i => ¬(word >>> left).testBit i = true).card := by omega
-  rw [decomp]
-  congr 1
-  ext i
-  simp only [Finset.mem_filter, Finset.mem_range, Bool.not_eq_true, Nat.testBit_shiftRight]
+      rw [heq]; exact dvd_mul_right q _
+  have h1bit : ∀ t, q ≤ t → (1 : ℕ).testBit t = false := by
+    intro t ht
+    cases htb : (1 : ℕ).testBit t
+    · rfl
+    · have := Nat.testBit_one_eq_true_iff_self_eq_zero.mp htb
+      omega
+  have hq2D : K < q * 2 ^ D := by
+    have : 3 * 2 ^ D ≤ q * 2 ^ D := Nat.mul_le_mul_right _ hq3
+    unfold K D at *
+    omega
   constructor
-  · intro ⟨hi, hm⟩
-    exact ⟨hi, by simpa only [Nat.add_assoc] using
-      (OMA.PrimeProgression.unmarked_iff_prime roster complete hw (by omega) cap).mp hm⟩
-  · intro ⟨hi, hp⟩
-    exact ⟨hi, (OMA.PrimeProgression.unmarked_iff_prime roster complete hw (by omega) cap).mpr
-      (by simpa only [Nat.add_assoc] using hp)⟩
-
-theorem from_two_endpoints {a b : ℕ} (ha : 2≤a) (hab : a≤b) :
-    b.primeCounting-a.primeCounting =
-      Nat.count (fun i => (2*((a+1)/2+i)+1).Prime) ((b+1)/2-(a+1)/2) := by
-  let x := (a+1)/2
-  let y := (b+1)/2
-  rw [oddCount_eq_primeCounting ha, oddCount_eq_primeCounting (ha.trans hab)]
-  let f : ℕ → Prop := fun i => (2*i+1).Prime
-  change 1+Nat.count f y-(1+Nat.count f x) = Nat.count (fun i => f (x+i)) (y-x)
-  have hsplit : Nat.count f y = Nat.count f x+Nat.count (fun i => f (x+i)) (y-x) := by
-    conv_lhs => rw [show y=x+(y-x) by dsimp [x,y]; omega]
-    exact Nat.count_add f x (y-x)
-  omega
-
-theorem index_bound {n k : ℕ} (hn : 0<n) (h : k.primeCounting<n) : k<Nat.nth Nat.Prime (n-1) := by
-  by_contra! hk
-  have hp := Nat.prime_nth_prime (n-1)
-  have count : (Nat.nth Nat.Prime (n-1)).primeCounting = n := by
-    rw [Nat.primeCounting_eq_primeCounting'_succ]
-    unfold Nat.primeCounting'
-    rw [Nat.count_succ]
-    simp only [hp, if_true]
-    rw [show Nat.count Nat.Prime (Nat.nth Nat.Prime (n-1)) = n-1 from Nat.primeCounting'_nth_eq _]
-    omega
-  have := Nat.monotone_primeCounting hk
-  omega
-
-end OMA.PrimePopulation
-
-namespace OMA.PrimeProgression
-
-def checkedComposite (ps : List ℕ) (depth base width : ℕ) : ℕ :=
-  ps.foldl (fun mask p => mask ||| primeMarks p depth base width)
-    (if base=0 then 1 else 0)
-
-theorem checkedComposite_eq (ps : List ℕ) (depth base width : ℕ) :
-    checkedComposite ps depth base width = composite ps depth base width := by
-  unfold checkedComposite composite
-  have pure := List.foldl_eq_foldr (f := (· ||| ·))
-    (l := ps.map (fun p => primeMarks p depth base width))
-    (a := if base=0 then 1 else 0)
-  simpa only [List.foldl_map, List.foldr_map] using pure
-
-end OMA.PrimeProgression
-
-namespace OMA.PrimeProgression
-
-def fastOffset (p base : ℕ) : ℕ :=
-  let first := p*p/2
-  let start := max base first
-  (start-base)+(p-(start-first)%p)%p
-
-private theorem ceil_mul (p x : ℕ) (hp : 0<p) :
-    p*((x+(p-1))/p) = x+(p-x%p)%p := by
-  let q := x/p
-  let r := x%p
-  have divided : r+p*q=x := Nat.mod_add_div x p
-  have hr : r<p := Nat.mod_lt _ hp
-  have shape : x+(p-1) = p*q+(r+(p-1)) := by omega
-  rw [shape,Nat.mul_add_div hp]
-  change p*(q+(r+(p-1))/p)=x+(p-r)%p
-  by_cases hz : r=0
-  · rw [hz, zero_add, Nat.div_eq_of_lt (by omega : p-1<p), add_zero,
-      Nat.sub_zero, Nat.mod_self, add_zero]
-    omega
-  · have hlow : 1 ≤ (r+(p-1))/p :=
-      (Nat.le_div_iff_mul_le hp).mpr (by omega)
-    have hhigh : (r+(p-1))/p < 2 :=
-      (Nat.div_lt_iff_lt_mul hp).mpr (by omega)
-    have he : (r+(p-1))/p = 1 := by omega
-    rw [he, Nat.mul_succ, Nat.mod_eq_of_lt (by omega : p-r<p)]
-    omega
-
-private theorem fastOffset_eq {p : ℕ} (hp : 0<p) (base : ℕ) :
-    fastOffset p base = firstOffset p base := by
-  unfold fastOffset firstOffset
-  rw [ceil_mul _ _ hp]
-  let first := p*p/2
-  change max base first-base+(p-(max base first-first)%p)%p =
-    first+(base-first+(p-(base-first)%p)%p)-base
-  by_cases h : base ≤ first
-  · rw [max_eq_right h, Nat.sub_eq_zero_of_le h]
-    simp
-  · rw [max_eq_left (by omega : first ≤ base)]
-    omega
-
-def strike (base width acc p : ℕ) : ℕ :=
-  let offset := fastOffset p base
-  if offset < width then
-    let marks := OMA.SquareCountPilot.repeatedBits p (1+(width-1-offset)/p) <<< offset
-    acc ||| marks
-  else acc
-
-private theorem strike_eq {p : ℕ} (hp : 0 < p) (depth base width acc : ℕ) :
-    strike base width acc p = acc ||| primeMarks p depth base width := by
-  unfold strike primeMarks
-  rw [fastOffset_eq hp]
-  by_cases h : firstOffset p base < width
-  · simp [h, repeatMarks, Nat.ne_of_gt hp]
-  · simp [h]
-
-def fastComposite (ps : List ℕ) (base width : ℕ) : ℕ :=
-  ps.foldl (strike base width) (if base=0 then 1 else 0)
-
-private theorem strike_fold_eq {ps : List ℕ} (positive : ∀ p ∈ ps, 0<p)
-    (depth base width acc : ℕ) :
-    ps.foldl (strike base width) acc =
-      ps.foldl (fun word p => word ||| primeMarks p depth base width) acc := by
-  induction ps generalizing acc with
-  | nil => rfl
-  | cons p tail ih =>
-    simp only [List.foldl_cons]
-    rw [strike_eq (positive p (by simp)) depth]
-    exact ih (fun q hq => positive q (List.mem_cons_of_mem _ hq)) _
-
-theorem fastComposite_eq {ps : List ℕ} (positive : ∀ p ∈ ps, 0<p)
-    (depth base width : ℕ) :
-    fastComposite ps base width = composite ps depth base width := by
-  unfold fastComposite
-  rw [strike_fold_eq positive depth]
-  exact checkedComposite_eq ps depth base width
-
-end OMA.PrimeProgression
-
-namespace OMA.PackedConvolution
-
-open Finset
-
-private theorem pack_bitwise (width count : ℕ) (op : Bool → Bool → Bool)
-    (opZero : op false false = false) (f g : ℕ → ℕ) (positive : 0 < width)
-    (hf : ∀ i < count, f i < 2^width) (hg : ∀ i < count, g i < 2^width) :
-    Nat.bitwise op (pack (2^width) count f) (pack (2^width) count g) =
-      pack (2^width) count (fun i => Nat.bitwise op (f i) (g i)) := by
-  have hfg : ∀ i < count, Nat.bitwise op (f i) (g i) < 2^width :=
-    fun i hi => Nat.bitwise_lt_two_pow (hf i hi) (hg i hi)
-  apply Nat.eq_of_testBit_eq
-  intro j
-  rw [Nat.testBit_bitwise opZero, pack_testBit _ _ _ positive hf,
-    pack_testBit _ _ _ positive hg, pack_testBit _ _ _ positive hfg]
-  by_cases h : j/width < count
-  · simp [h,Nat.testBit_bitwise opZero]
-  · simp [h,opZero]
-
-private theorem pack_and (width count : ℕ) (f g : ℕ → ℕ) (positive : 0 < width)
-    (hf : ∀ i < count, f i < 2^width) (hg : ∀ i < count, g i < 2^width) :
-    (pack (2^width) count f) &&& (pack (2^width) count g) =
-      pack (2^width) count (fun i => f i &&& g i) :=
-  pack_bitwise width count Bool.and rfl f g positive hf hg
-
-private theorem pack_or (width count : ℕ) (f g : ℕ → ℕ) (positive : 0 < width)
-    (hf : ∀ i < count, f i < 2^width) (hg : ∀ i < count, g i < 2^width) :
-    (pack (2^width) count f) ||| (pack (2^width) count g) =
-      pack (2^width) count (fun i => f i ||| g i) :=
-  pack_bitwise width count Bool.or rfl f g positive hf hg
-
-theorem pack_shiftLeft (base count shift : ℕ) (f : ℕ → ℕ) :
-    (pack base count f) <<< shift = pack base count (fun i => f i <<< shift) := by
-  simp only [pack,Nat.shiftLeft_eq,Finset.sum_mul]
-  apply Finset.sum_congr rfl
-  intro i _
-  ring
-
-private theorem shifted_lt {x old shift cap : ℕ} (hx : x < 2^old) (hcap : old+shift ≤ cap) :
-    x <<< shift < 2^cap := by
-  rw [Nat.shiftLeft_eq]
-  calc
-    _ < 2^old*2^shift := Nat.mul_lt_mul_of_pos_right hx (Nat.two_pow_pos _)
-    _ = 2^(old+shift) := (pow_add _ _ _).symm
-    _ ≤ _ := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) hcap
-
-private theorem high_half {x block : ℕ} (bound : x < 2^(2*block)) :
-    x &&& ((2^block-1) <<< block) = (x >>> block) <<< block := by
-  apply Nat.eq_of_testBit_eq
-  intro j
-  simp only [Nat.testBit_and,Nat.testBit_shiftLeft,Nat.testBit_shiftRight,Nat.testBit_two_pow_sub_one]
-  by_cases hb : block ≤ j
-  · simp only [hb,decide_true,Bool.true_and,show block+(j-block)=j by omega]
-    by_cases hj : j-block < block
-    · simp [hj]
-    · have hx : x < 2^j := bound.trans_le (Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) (by omega))
-      simp [Nat.testBit_lt_two_pow hx]
-  · simp [hb]
-
-/-- Regroup the low and high halves of each radix digit as consecutive digits. -/
-theorem pack_pairs (base count : ℕ) (low high : ℕ → ℕ) :
-    pack (base^2) count (fun i => low i + base*high i) =
-      pack base (2*count) (fun i => if i%2=0 then low (i/2) else high (i/2)) := by
-  induction count generalizing low high with
-  | zero => simp [pack]
-  | succ count ih =>
-    let pair := fun i : ℕ => if i%2=0 then low (i/2) else high (i/2)
-    have hzero : pair 0 = low 0 := by simp [pair]
-    have hone : pair (0+1) = high 0 := by simp [pair]
-    have shift : (fun i => pair (i+1+1)) =
-        (fun i => if i%2=0 then low (i/2+1) else high (i/2+1)) := by
-      funext i
-      simp only [pair, show (i+1+1)%2=i%2 by omega, show (i+1+1)/2=i/2+1 by omega]
-    change pack (base^2) (count+1) (fun i => low i + base*high i) = pack base (2*(count+1)) pair
-    rw [show 2*(count+1)=(2*count+1)+1 by omega,
-      pack_succ (base^2) count, pack_succ base (2*count+1), pack_succ base (2*count),
-      hzero, hone, shift, ← ih (fun i => low (i+1)) (fun i => high (i+1))]
-    ring
-
-/-- Expand each pair of adjacent blocks to two separate radix positions. -/
-theorem spreadStep_eq_of_mask {lane block groups guard : ℕ} (f : ℕ → ℕ)
-    (hlane : 0<lane) (hblock : 0<block) (hf : ∀ i < groups, f i < 2^(2*block))
-    (hguard : guard = pack (2^(lane*(2*block))) groups (fun _ => 2^block-1)) :
-    let word := pack (2^(lane*(2*block))) groups f
-    (word &&& guard) ||| ((word &&& (guard <<< block)) <<< ((lane-1)*block)) =
-      pack (2^(lane*block)) (2*groups)
-        (fun i => if i%2=0 then f (i/2)%2^block else f (i/2)/2^block) := by
-  let w := lane*block
-  let width := lane*(2*block)
-  let base := (2 : ℕ)^width
-  let half := (2 : ℕ)^block
-  have hw : block ≤ w := by
-    simpa only [one_mul] using Nat.mul_le_mul_right block (show 1 ≤ lane by omega)
-  have hwidth : width = 2*w := by dsimp [width,w]; ring
-  have len : 0 < width := by dsimp [width]; positivity
-  have half_lt : half-1 < half := Nat.sub_lt (Nat.two_pow_pos _) (by decide)
-  have extend : 2*block ≤ width := by rw [hwidth]; omega
-  have grow : block+(lane-1)*block=w := by
-    dsimp [w]
-    rw [Nat.sub_mul,one_mul]
-    change block ≤ lane*block at hw
-    omega
-  have fits : ∀ i < groups, f i < 2^width :=
-    fun i hi => (hf i hi).trans_le (Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) extend)
-  have maskFits : ∀ _i : ℕ, _i < groups → half-1 < 2^width :=
-    fun _ _ => half_lt.trans_le (Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) (by omega))
-  have hiMaskFits : ∀ _i : ℕ, _i < groups → (half-1) <<< block < 2^width :=
-    fun _ _ => shifted_lt half_lt (by omega)
-  let lo := fun i => f i % half
-  let hi := fun i => (f i / half) <<< w
-  have hlo (i : ℕ) : lo i < 2^w :=
-    (Nat.mod_lt _ (Nat.two_pow_pos _)).trans_le (Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) hw)
-  have hlo' (i : ℕ) (_ : i<groups) : lo i < 2^width :=
-    (hlo i).trans_le (Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) (by omega))
-  have hhi (i : ℕ) (hin : i<groups) : hi i < 2^width := by
-    apply shifted_lt _ (by omega : block+w ≤ width)
-    apply (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)).mpr
-    rw [← pow_add]
-    simpa only [two_mul] using hf i hin
-  have lower : (pack base groups f) &&& guard = pack base groups lo := by
-    rw [show guard = pack (2^width) groups (fun _ => half-1) from hguard]
-    rw [pack_and width groups f (fun _ => half-1) len fits maskFits]
-    simp only [lo,half,base,Nat.and_two_pow_sub_one_eq_mod]
-  have upper : ((pack base groups f) &&& (guard <<< block)) <<< ((lane-1)*block) = pack base groups hi := by
-    rw [show guard = pack (2^width) groups (fun _ => half-1) from hguard,pack_shiftLeft,
-      pack_and width groups f (fun _ => (half-1) <<< block) len fits hiMaskFits,pack_shiftLeft]
-    unfold pack
-    apply Finset.sum_congr rfl
-    intro i hmem
-    change ((f i &&& ((half-1) <<< block)) <<< ((lane-1)*block))*base^i = hi i*base^i
-    rw [show f i &&& ((half-1) <<< block) = (f i >>> block) <<< block from high_half (hf i (mem_range.mp hmem))]
-    apply congrArg (fun value => value*base^i)
-    simp only [hi,half,Nat.shiftLeft_eq,Nat.shiftRight_eq_div_pow,Nat.mul_assoc,← pow_add,grow]
-  have both : (pack base groups lo) ||| (pack base groups hi) =
-      pack base groups (fun i => lo i + 2^w*(f i / half)) := by
-    rw [pack_or width groups lo hi len hlo' hhi]
-    unfold pack
-    apply Finset.sum_congr rfl
-    intro i _
-    change (lo i ||| ((f i / half) <<< w))*base^i = (lo i + 2^w*(f i / half))*base^i
-    rw [Nat.or_comm,← Nat.shiftLeft_add_eq_or_of_lt (hlo i),Nat.shiftLeft_eq]
-    congr 1
-    ring
-  change ((pack base groups f) &&& guard) |||
-      (((pack base groups f) &&& (guard <<< block)) <<< ((lane-1)*block)) = _
-  rw [lower,upper,both,show base=(2^w)^2 by dsimp [base]; rw [hwidth,Nat.mul_comm 2 w,Nat.pow_mul]]
-  exact pack_pairs (2^w) groups lo (fun i => f i / half)
-
-end OMA.PackedConvolution
-
-namespace OMA.SquareCountPilot
-
-open Finset OMA.PackedConvolution
-
-def spreadStep (lane bits scale word : ℕ) : ℕ :=
-  let block := 1 <<< scale
-  let groups := 1 <<< (bits - 1 - scale)
-  let guard := ((1 <<< block) - 1) * repeatedBits (lane * (2 * block)) groups
-  (word &&& guard) ||| ((word &&& (guard <<< block)) <<< ((lane-1)*block))
-
-def spread (lane bits word : ℕ) : ℕ :=
-  (List.range bits).reverse.foldl (spreadStep lane bits |> fun step n i => step i n) word
-
-private def rawDigit (source block i : ℕ) : ℕ := source / 2^(block*i) % 2^block
-
-private theorem split_rawDigit (source block i : ℕ) :
-    (if i%2=0 then rawDigit source (2*block) (i/2) % 2^block
-      else rawDigit source (2*block) (i/2) / 2^block) = rawDigit source block i := by
-  have address : block*i = 2*block*(i/2) + block*(i%2) := by
-    calc
-      block*i = block*(2*(i/2)+i%2) := congrArg (fun n => block*n) (by omega)
-      _ = _ := by ring
-  have splitPower : (2:ℕ)^(2*block) = 2^block*2^block := by rw [two_mul,pow_add]
-  by_cases even : i%2=0
-  · rw [if_pos even]
-    simp only [even,mul_zero,add_zero] at address
-    unfold rawDigit
-    rw [address,splitPower,Nat.mod_mod_of_dvd _ (dvd_mul_right _ _)]
-  · rw [if_neg even]
-    have odd : i%2=1 := by omega
-    simp only [odd,mul_one] at address
-    unfold rawDigit
-    rw [splitPower,Nat.mod_mul_right_div_self,Nat.div_div_eq_div_mul,← pow_add,address]
-
-private theorem guard_pack (lane block groups : ℕ) (positive : 0 < lane*(2*block)) :
-    (2^block-1) * repeatedBits (lane*(2*block)) groups =
-      pack (2^(lane*(2*block))) groups (fun _ => 2^block-1) := by
-  rw [repeatedBits_eq_sum positive,Finset.mul_sum]
-  unfold pack
-  simp only [pow_mul]
-
-private theorem spreadStep_eq (lane bits scale source : ℕ) (hlane : 0<lane) :
-    spreadStep lane bits scale
-      (pack (2^(lane*(2*2^scale))) (2^(bits-1-scale)) (rawDigit source (2*2^scale))) =
-      pack (2^(lane*2^scale)) (2*2^(bits-1-scale)) (rawDigit source (2^scale)) := by
-  unfold spreadStep
-  have powerShift (n : ℕ) : (1 : ℕ) <<< n = 2^n := by simp [Nat.shiftLeft_eq]
-  simp only [powerShift]
-  let block := (2:ℕ)^scale
-  let groups := (2:ℕ)^(bits-1-scale)
-  have hp : 0<block := Nat.two_pow_pos _
-  have hg := guard_pack lane block groups (by positivity)
-  have hf : ∀ i < groups, rawDigit source (2*block) i < 2^(2*block) :=
-    fun _ _ => Nat.mod_lt _ (Nat.two_pow_pos _)
-  change _ = pack (2^(lane*block)) (2*groups) (rawDigit source block)
-  refine (spreadStep_eq_of_mask (rawDigit source (2*block)) hlane hp hf hg).trans ?_
-  exact congrArg (pack (2^(lane*block)) (2*groups)) (funext (split_rawDigit source block))
-
-private theorem spread_fold (lane bits stages source : ℕ) (hlane : 0<lane) (hstages : stages≤bits) :
-    (List.range stages).reverse.foldl (fun word i => spreadStep lane bits i word)
-      (pack (2^(lane*2^stages)) (2^(bits-stages)) (rawDigit source (2^stages))) =
-      pack (2^lane) (2^bits) (rawDigit source 1) := by
-  induction stages with
-  | zero => simp
-  | succ i ih =>
-    rw [List.range_succ,List.reverse_append,List.reverse_singleton,List.singleton_append,List.foldl_cons]
-    have step : spreadStep lane bits i
-        (pack (2^(lane*2^(i+1))) (2^(bits-(i+1))) (rawDigit source (2^(i+1)))) =
-        pack (2^(lane*2^i)) (2^(bits-i)) (rawDigit source (2^i)) := by
-      rw [show (2:ℕ)^(i+1)=2*2^i by exact pow_succ' 2 i,
-        show bits-(i+1)=bits-1-i by omega, spreadStep_eq _ _ _ _ hlane]
-      rw [show bits-i=(bits-1-i)+1 by omega,pow_succ']
-    rw [step]
-    exact ih (by omega)
-
-theorem spread_eq_pack (lane bits source : ℕ) (hlane : 0<lane) (hsize : source < 2^(2^bits)) :
-    spread lane bits source = pack (2^lane) (2^bits) (fun i => source / 2^i % 2) := by
-  have start : source = pack (2^(lane*2^bits)) (2^(bits-bits)) (rawDigit source (2^bits)) := by
-    simp [pack,rawDigit,Nat.mod_eq_of_lt hsize]
-  unfold spread
-  calc
-    _ = (List.range bits).reverse.foldl (fun word i => spreadStep lane bits i word)
-        (pack (2^(lane*2^bits)) (2^(bits-bits)) (rawDigit source (2^bits))) :=
-      congrArg ((List.range bits).reverse.foldl (fun word i => spreadStep lane bits i word)) start
-    _ = pack (2^lane) (2^bits) (rawDigit source 1) := spread_fold lane bits bits source hlane le_rfl
-    _ = pack (2^lane) (2^bits) (fun i => source / 2^i % 2) :=
-      congrArg (pack (2^lane) (2^bits)) (funext (fun i => by simp [rawDigit]))
-
-end OMA.SquareCountPilot
-
-namespace OMA.PackedPrimeCensus
-
-open Finset OMA.PackedConvolution
-
-def bitValue (word i : ℕ) : ℕ := word / 2^i % 2
-
-theorem bitValue_le (word i : ℕ) : bitValue word i ≤ 1 := by
-  unfold bitValue
-  have := Nat.mod_lt (word / 2^i) (by decide : 0 < 2)
-  omega
-
-theorem bitValue_eq (word i : ℕ) : bitValue word i = (word.testBit i).toNat := by
-  rw [Nat.testBit_eq_decide_div_mod_eq]
-  have h := bitValue_le word i
-  unfold bitValue at *
-  rcases Nat.mod_two_eq_zero_or_one (word / 2^i) with h0 | h1
-  · simp [h0]
-  · simp [h1]
-
-private theorem convolve_ones (f : ℕ → ℕ) (m n k : ℕ) :
-    OMA.PackedConvolution.convolution m n f (fun _ => 1) k =
-      ∑ i ∈ range m, if i ≤ k ∧ k - i < n then f i else 0 := by
-  unfold OMA.PackedConvolution.convolution
-  apply Finset.sum_congr rfl
-  intro i _
-  by_cases hi : i ≤ k
-  · have eq (j : ℕ) : k = i+j ↔ j = k-i := by omega
-    simp_rw [eq, mul_one]
-    simp [Finset.sum_ite_eq', Finset.mem_range, hi]
-  · have neq (j : ℕ) : ¬ k = i+j := by omega
-    simp [hi, neq]
-
-private theorem convolve_ones_bound (word m n k : ℕ) :
-    OMA.PackedConvolution.convolution m n (bitValue word) (fun _ => 1) k ≤ m := by
-  rw [convolve_ones]
-  calc
-    _ ≤ ∑ i ∈ range m, (1 : ℕ) := by
-      apply Finset.sum_le_sum
-      intro i _
-      split
-      · exact bitValue_le word i
-      · exact Nat.zero_le _
-    _ = m := by simp
-
-private theorem convolve_ones_prefix {word m n k : ℕ} (hm : k < m) (hn : k < n) :
-    OMA.PackedConvolution.convolution m n (bitValue word) (fun _ => 1) k =
-      ∑ i ∈ range (k+1), bitValue word i := by
-  rw [convolve_ones]
-  calc
-    _ = ∑ i ∈ range (k+1), if i ≤ k ∧ k-i < n then bitValue word i else 0 := by
-      symm
-      apply Finset.sum_subset (Finset.range_mono (by omega))
-      intro i _ hi
-      rw [Finset.mem_range] at hi
-      have hn' : ¬ i ≤ k := by omega
-      simp [hn']
-    _ = _ := by
-      apply Finset.sum_congr rfl
-      intro i hi
-      have hi' : i ≤ k := by simpa [Finset.mem_range] using hi
-      have hb : k-i < n := (Nat.sub_le _ _).trans_lt hn
-      simp [hi',hb]
-
-def laneDigit (lane word k : ℕ) : ℕ := word / (2^lane)^k % 2^lane
-
-private theorem laneDigit_zero (lane word : ℕ) :
-    laneDigit lane (word <<< lane) 0 = 0 := by
-  simp [laneDigit, Nat.shiftLeft_eq]
-
-private theorem laneDigit_succ (lane word k : ℕ) :
-    laneDigit lane (word <<< lane) (k+1) = laneDigit lane word k := by
-  unfold laneDigit
-  rw [Nat.shiftLeft_eq, pow_succ' (2^lane) k, ← Nat.div_div_eq_div_mul,
-    Nat.mul_div_cancel _ (Nat.two_pow_pos lane)]
-
-theorem cumulative_digit {lane size width word k : ℕ}
-    (hbase : size < 2^lane) (hsize : width ≤ size) (hk : k ≤ width) :
-    laneDigit lane
-      ((pack (2^lane) size (bitValue word) * pack (2^lane) width (fun _ => 1)) <<< lane) k =
-      ∑ j ∈ range k, bitValue word j := by
-  cases k with
-  | zero => simp [laneDigit_zero]
-  | succ k =>
-    rw [laneDigit_succ]
-    unfold laneDigit
-    rw [digit_mul _ _ (Nat.two_pow_pos lane)
-      (fun j _ => (convolve_ones_bound word size width j).trans_lt hbase) (by omega)]
-    exact convolve_ones_prefix (by omega) (by omega)
-
-private theorem laneDigit_mask (lane word k : ℕ) :
-    laneDigit lane word k = (word >>> (lane*k)) &&& ((1 <<< lane)-1) := by
-  rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, Nat.one_mul,
-    Nat.and_two_pow_sub_one_eq_mod, Nat.pow_mul]
-  rfl
-
-theorem laneDigit_and (lane a b k : ℕ) :
-    laneDigit lane (a &&& b) k = laneDigit lane a k &&& laneDigit lane b k := by
-  simp only [laneDigit_mask]
-  apply Nat.eq_of_testBit_eq
-  intro i
-  simp only [Nat.testBit_and, Nat.testBit_shiftRight]
-  cases ha : a.testBit (lane*k+i) <;>
-    cases hb : b.testBit (lane*k+i) <;>
-    cases hc : (((1 : ℕ) <<< lane)-1).testBit i <;> simp
-
-theorem laneDigit_or (lane a b k : ℕ) :
-    laneDigit lane (a ||| b) k = laneDigit lane a k ||| laneDigit lane b k := by
-  simp only [laneDigit_mask]
-  apply Nat.eq_of_testBit_eq
-  intro i
-  simp only [Nat.testBit_and, Nat.testBit_or, Nat.testBit_shiftRight]
-  cases ha : a.testBit (lane*k+i) <;>
-    cases hb : b.testBit (lane*k+i) <;>
-    cases hc : (((1 : ℕ) <<< lane)-1).testBit i <;> simp
-
-theorem laneDigit_shift {lane value src dst : ℕ} (hval : value < 2^lane) :
-    laneDigit lane (value <<< (lane*src)) dst = if dst=src then value else 0 := by
-  rw [laneDigit_mask]
-  apply Nat.eq_of_testBit_eq
-  intro i
-  rw [Nat.testBit_and, Nat.testBit_shiftRight, Nat.testBit_shiftLeft,
-    Nat.shiftLeft_eq, Nat.one_mul, Nat.testBit_two_pow_sub_one]
-  by_cases hi : i < lane
-  · by_cases h : dst = src
-    · subst src
-      simp [hi, show lane*dst ≤ lane*dst+i by omega, show lane*dst+i-lane*dst=i by omega]
-    · rw [if_neg h]
-      simp only [hi, decide_true, Bool.and_true, Nat.zero_testBit]
-      rcases lt_or_gt_of_ne h with hlt|hgt
-      · have hm := Nat.mul_le_mul_left lane (show dst+1 ≤ src by omega)
-        rw [Nat.mul_succ] at hm
-        simp [show ¬ lane*src ≤ lane*dst+i by omega]
-      · have hm := Nat.mul_le_mul_left lane (show src+1 ≤ dst by omega)
-        rw [Nat.mul_succ] at hm
-        have hb : value < 2^(lane*dst+i-lane*src) :=
-          hval.trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) (by omega))
-        simp [Nat.testBit_lt_two_pow hb]
-  · have hv : value.testBit i = false := Nat.testBit_lt_two_pow
-      (hval.trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) (by omega)))
-    by_cases h : dst = src <;> simp [hi,h,hv]
-
-private theorem laneDigit_and_full (lane word k : ℕ) :
-    laneDigit lane word k &&& (2^lane-1) = laneDigit lane word k := by
-  rw [Nat.and_two_pow_sub_one_eq_mod]
-  exact Nat.mod_eq_of_lt (Nat.mod_lt _ (Nat.two_pow_pos lane))
-
-end OMA.PackedPrimeCensus
-
-namespace OMA.PackedPrimeCensus
-
-def selectLanes (lane : ℕ) (value : ℕ × ℕ → ℕ) : List (ℕ × ℕ) → ℕ
-  | [] => 0
-  | row :: rest => (value row <<< (lane * row.1)) ||| selectLanes lane value rest
-
-private theorem laneDigit_select_absent {lane index : ℕ} (value : ℕ × ℕ → ℕ)
-    {rows : List (ℕ × ℕ)} (bounds : ∀ row ∈ rows, value row < 2^lane)
-    (absent : index ∉ rows.map Prod.fst) :
-    laneDigit lane (selectLanes lane value rows) index = 0 := by
-  induction rows with
-  | nil => simp [selectLanes, laneDigit]
-  | cons head tail ih =>
-    have hhead : index ≠ head.1 := fun h => absent (by simp [h])
-    have htail : index ∉ tail.map Prod.fst := fun h => absent (by simp [h])
-    rw [selectLanes, laneDigit_or, laneDigit_shift (bounds head (by simp)), if_neg hhead,
-      ih (fun row hr => bounds row (List.mem_cons_of_mem _ hr)) htail]
-    simp
-
-private theorem laneDigit_select {lane : ℕ} (value : ℕ × ℕ → ℕ)
-    {rows : List (ℕ × ℕ)} {row : ℕ × ℕ} (member : row ∈ rows)
-    (unique : (rows.map Prod.fst).Nodup) (bounds : ∀ q ∈ rows, value q < 2^lane) :
-    laneDigit lane (selectLanes lane value rows) row.1 = value row := by
-  induction rows with
-  | nil => simp at member
-  | cons head tail ih =>
-    simp only [List.map_cons, List.nodup_cons] at unique
-    rw [selectLanes, laneDigit_or, laneDigit_shift (bounds head (by simp))]
-    rcases List.mem_cons.mp member with he|ht
-    · subst head
-      rw [if_pos rfl, laneDigit_select_absent value
-        (fun q hq => bounds q (List.mem_cons_of_mem _ hq)) unique.1]
-      simp
-    · have unequal : row.1 ≠ head.1 := fun ho =>
-        unique.1 (ho ▸ List.mem_map.mpr ⟨row,ht,rfl⟩)
-      rw [if_neg unequal, ih ht unique.2 (fun q hq => bounds q (List.mem_cons_of_mem _ hq))]
-      simp
-
-private def selectors (lane : ℕ) (rows : List (ℕ × ℕ)) : ℕ × ℕ :=
-  rows.foldl (fun acc row =>
-    let off := lane * row.1
-    (acc.1 ||| (((1 <<< lane)-1) <<< off), acc.2 ||| (row.2 <<< off))) (0,0)
-
-private theorem selectors_fold (lane : ℕ) (rows : List (ℕ × ℕ)) (a b : ℕ) :
-    rows.foldl (fun acc row =>
-      let off := lane * row.1
-      (acc.1 ||| (((1 <<< lane)-1) <<< off), acc.2 ||| (row.2 <<< off))) (a,b) =
-    (a ||| selectLanes lane (fun _ => (1 <<< lane)-1) rows,
-     b ||| selectLanes lane Prod.snd rows) := by
-  induction rows generalizing a b with
-  | nil => simp [selectLanes]
-  | cons row tail ih =>
-    rw [List.foldl_cons, ih]
-    simp [selectLanes, Nat.or_assoc]
-
-private theorem selectors_spec (lane : ℕ) (rows : List (ℕ × ℕ)) :
-    selectors lane rows =
-      (selectLanes lane (fun _ => (1 <<< lane)-1) rows, selectLanes lane Prod.snd rows) := by
-  unfold selectors
-  rw [selectors_fold]
-  simp
-
-def matchLanes (lane word : ℕ) (rows : List (ℕ × ℕ)) : Prop :=
-  let cuts := selectors lane rows
-  (word &&& cuts.1) = cuts.2
-
-instance (lane word : ℕ) (rows : List (ℕ × ℕ)) : Decidable (matchLanes lane word rows) := by
-  unfold matchLanes
-  infer_instance
-
-theorem matchLanes_sound {lane word : ℕ} {rows : List (ℕ × ℕ)} {row : ℕ × ℕ}
-    (member : row ∈ rows) (unique : (rows.map Prod.fst).Nodup)
-    (bounds : ∀ q ∈ rows, q.2 < 2^lane) (checked : matchLanes lane word rows) :
-    laneDigit lane word row.1 = row.2 := by
-  unfold matchLanes at checked
-  rw [selectors_spec] at checked
-  have eq := congrArg (fun x => laneDigit lane x row.1) checked
-  rw [laneDigit_and, laneDigit_select _ member unique (fun _ _ => by
-    rw [Nat.shiftLeft_eq, Nat.one_mul]
-    have := Nat.two_pow_pos lane
-    omega), laneDigit_select _ member unique bounds, Nat.shiftLeft_eq, Nat.one_mul,
-    laneDigit_and_full] at eq
-  exact eq
-
-end OMA.PackedPrimeCensus
-
-namespace OMA.PrimeDifference
-
-open OMA.PrimePopulation OMA.PrimeProgression
-
-def oddSlot (x : ℕ) : ℕ := (x+1)/2
-
-private theorem sieveDifference {ps : List ℕ} {bound depth base width a b : ℕ}
-    (primes : ∀ p ∈ ps, p.Prime ∧ p%2=1)
-    (complete : ∀ p ≤ bound, p.Prime → p%2=1 → p ∈ ps)
-    (hw : width < 2^depth) (cap : 2*(base+width) ≤ (bound+1)^2)
-    (lo : 2 ≤ a) (ord : a ≤ b) (ha : base ≤ oddSlot a) (hb : oddSlot b ≤ base+width) :
-    sliceOdd (composite ps depth base width) (oddSlot a-base) (oddSlot b-oddSlot a) =
-      b.primeCounting-a.primeCounting := by
-  have hslots : oddSlot a ≤ oddSlot b := by unfold oddSlot; omega
-  have inside : oddSlot a-base+(oddSlot b-oddSlot a) ≤ width := by omega
-  rw [sliceOdd_exact primes complete hw cap inside, from_two_endpoints lo ord]
-  rw [show base+(oddSlot a-base)=oddSlot a by omega]
-  rfl
-
-private def primeGate (q : ℕ) : Bool :=
-  if q ≤ 128 then decide q.Prime else decide (q ≤ 16384 ∧ q.Coprime (Nat.factorial 128))
-
-private theorem primeGate_sound {q : ℕ} (h : primeGate q = true) : q.Prime := by
-  unfold primeGate at h
-  split at h
-  · exact of_decide_eq_true h
-  · rename_i hsmall
-    obtain ⟨hu, hc⟩ := of_decide_eq_true h
-    by_contra hprime
-    let p := q.minFac
-    have hp : p.Prime := Nat.minFac_prime (by omega)
-    have hs : p^2 ≤ q := Nat.minFac_sq_le_self (by omega) hprime
-    have hlim : p ≤ 128 := by
-      by_contra! hgt
-      have hn : (129 : ℕ)^2 ≤ p^2 := Nat.pow_le_pow_left (by omega) 2
-      omega
-    have hcommon : p ∣ Nat.gcd q (Nat.factorial 128) :=
-      Nat.dvd_gcd (Nat.minFac_dvd _) (Nat.dvd_factorial hp.pos hlim)
-    have hg : Nat.gcd q (Nat.factorial 128) = 1 := hc
-    rw [hg] at hcommon
-    have := hp.two_le
-    have := Nat.dvd_one.mp hcommon
-    omega
-
-structure Row where
-  n : ℕ
-  k : ℕ
-  low : ℕ
-  high : ℕ
-
-private def startAt (row : Row) : ℕ := oddSlot (row.k*row.n)
-private def stopAt (row : Row) : ℕ := oddSlot (row.n^2)
-private def span (row : Row) : ℕ := stopAt row - startAt row
-
-def statementsAt (base : ℕ) (rows : List Row) : List (ℕ × ℕ) :=
-  (rows.flatMap fun r => [(startAt r-base,r.low),(stopAt r-base,r.high)]).eraseDups
-
-private theorem left_mem {base : ℕ} {rows : List Row} {r : Row} (hr : r ∈ rows) :
-    (startAt r-base,r.low) ∈ statementsAt base rows := by
-  unfold statementsAt
-  rw [List.mem_eraseDups]
-  exact List.mem_flatMap.mpr ⟨r,hr,by simp⟩
-
-private theorem right_mem {base : ℕ} {rows : List Row} {r : Row} (hr : r ∈ rows) :
-    (stopAt r-base,r.high) ∈ statementsAt base rows := by
-  unfold statementsAt
-  rw [List.mem_eraseDups]
-  exact List.mem_flatMap.mpr ⟨r,hr,by simp⟩
-
-def rowGate (base width : ℕ) (r : Row) : Bool :=
-  decide (2 < r.n ∧ 0 < r.k ∧ r.k < r.n ∧ base ≤ startAt r ∧ stopAt r ≤ base+width) &&
-  primeGate (span r-(r.high-r.low))
-
-def hasWitness (n : ℕ) : Prop :=
-  ∃ k : ℕ, 0 < k ∧ k < n ∧
-    Nat.Prime (Nat.primeCounting (n^2)-Nat.primeCounting (k*n))
-
-theorem rowGate_sound {ps : List ℕ} {bound depth base width : ℕ} {rows : List Row} {r : Row}
-    (primes : ∀ p ∈ ps, p.Prime ∧ p%2=1)
-    (complete : ∀ p ≤ bound, p.Prime → p%2=1 → p ∈ ps)
-    (hw : width < 2^depth) (cap : 2*(base+width) ≤ (bound+1)^2)
-    (hcount : ∀ q ∈ statementsAt base rows,
-      population q.1 (composite ps depth base width) = q.2)
-    (hr : r ∈ rows) (h : rowGate base width r = true) : hasWitness r.n := by
-  simp only [rowGate,Bool.and_eq_true,decide_eq_true_eq] at h
-  obtain ⟨⟨hn,hk,hkn,hlo,hhi⟩,hp⟩ := h
-  have hleft := hcount _ (left_mem hr)
-  have hright := hcount _ (right_mem hr)
-  let word := composite ps depth base width
-  change population (startAt r-base) word = r.low at hleft
-  change population (stopAt r-base) word = r.high at hright
-  have ha : 2 ≤ r.k*r.n := (by omega : 2 ≤ r.n).trans
-    (by simpa using Nat.mul_le_mul_right r.n (show 1 ≤ r.k by omega))
-  have hab : r.k*r.n ≤ r.n^2 := by
-    rw [pow_two]
-    exact Nat.mul_le_mul_right _ (by omega)
-  have hs : startAt r ≤ stopAt r := by
-    unfold startAt stopAt oddSlot
-    omega
-  have heq := sieveDifference primes complete hw cap ha hab hlo hhi
-  have hsame :
-      population (stopAt r-base) word =
-        population (startAt r-base) word + population (span r) (word >>> (startAt r-base)) := by
-    calc
-      _ = population ((startAt r-base)+span r) word := by
-        congr 1
-        unfold span
+  · intro h
+    change (if K ≤ start then 0 else ((repMask 1 q D) <<< start) &&& fullMask).testBit j = true at h
+    split_ifs at h with hKs
+    · simp at h
+    · simp only [Nat.testBit_land, Nat.testBit_shiftLeft, testBit_fullMask, Bool.and_eq_true,
+        decide_eq_true_eq] at h
+      rcases h with ⟨⟨hstj, hrep⟩, _⟩
+      rw [(repMask_spec 1 q (by omega) h1bit D (j - start)).1 (by omega) (by omega)] at hrep
+      have hmod0 : (j - start) % q = 0 := Nat.testBit_one_eq_true_iff_self_eq_zero.mp hrep
+      have hdvd_diff : q ∣ j - start := Nat.dvd_of_mod_eq_zero hmod0
+      have hge_sq : sqIdx ≤ base + j := by omega
+      have hsum : base + j - sqIdx = (base + start - sqIdx) + (j - start) := by omega
+      have hdvd_tot : q ∣ base + j - sqIdx := hsum ▸ dvd_add hstart_dvd hdvd_diff
+      refine ⟨by omega, ?_⟩
+      have hval : 2 * (base + j) + 1 = q * q + 2 * (base + j - sqIdx) := by omega
+      rw [hval]
+      exact dvd_add (dvd_mul_left q q) (dvd_mul_of_dvd_right hdvd_tot 2)
+  · rintro ⟨hge, hdvd⟩
+    have hge_sq : sqIdx ≤ base + j := by omega
+    have hval : 2 * (base + j) + 1 = q * q + 2 * (base + j - sqIdx) := by omega
+    rw [hval] at hdvd
+    have hdvd2 : q ∣ 2 * (base + j - sqIdx) := (Nat.dvd_add_right (dvd_mul_left q q)).mp hdvd
+    have hdvd_tot : q ∣ base + j - sqIdx := hcop2.dvd_of_dvd_mul_left hdvd2
+    have hst_le : start ≤ j := by
+      dsimp only [start]
+      split_ifs with h1 h2
+      · omega
+      · omega
+      · have hrne : (base - sqIdx) % q ≠ 0 := fun h => h2 (beq_iff_eq.mpr h)
+        have hrlt : (base - sqIdx) % q < q := Nat.mod_lt _ (by omega)
+        have hmod0 : (base + j - sqIdx) % q = 0 := Nat.mod_eq_zero_of_dvd hdvd_tot
+        have heq : base + j - sqIdx = (base - sqIdx) + j := by omega
+        rw [heq, Nat.add_mod] at hmod0
+        by_contra hlt
+        have hsum_lt : (base - sqIdx) % q + j < q := by omega
+        have hjmod : j % q = j := Nat.mod_eq_of_lt (by omega)
+        rw [hjmod, Nat.mod_eq_of_lt hsum_lt] at hmod0
         omega
-      _ = _ := divide _ _ _
-  have hpop : population (span r) (word >>> (startAt r-base)) = r.high-r.low := by
+    have hdvd_diff : q ∣ j - start := by
+      have hsum : (base + start - sqIdx) + (j - start) = base + j - sqIdx := by omega
+      rw [← hsum] at hdvd_tot
+      exact (Nat.dvd_add_right hstart_dvd).mp hdvd_tot
+    have hmod0 : (j - start) % q = 0 := Nat.mod_eq_zero_of_dvd hdvd_diff
+    change (if K ≤ start then 0 else ((repMask 1 q D) <<< start) &&& fullMask).testBit j = true
+    have hnotKs : ¬ K ≤ start := by omega
+    simp only [hnotKs, ↓reduceIte, Nat.testBit_land, Nat.testBit_shiftLeft, testBit_fullMask,
+      Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨⟨hst_le, ?_⟩, hj⟩
+    rw [(repMask_spec 1 q (by omega) h1bit D (j - start)).1 (by omega) (by omega), hmod0]
+    decide
+
+private def compChunkList (base : ℕ) : List ℕ → ℕ
+  | [] => 0
+  | q :: qs => compChunkOne base q ||| compChunkList base qs
+
+private lemma compChunkList_iff (base : ℕ) (qs : List ℕ) (hqs : ∀ q ∈ qs, 3 ≤ q ∧ q % 2 = 1)
+    {j : ℕ} (hj : j < K) :
+    (compChunkList base qs).testBit j = true ↔
+    ∃ q ∈ qs, q * q ≤ 2 * (base + j) + 1 ∧ q ∣ 2 * (base + j) + 1 := by
+  induction qs with
+  | nil => simp [compChunkList]
+  | cons q qs ih =>
+    simp only [compChunkList, Nat.testBit_lor, Bool.or_eq_true, List.mem_cons]
+    have hq := hqs q List.mem_cons_self
+    rw [compChunkOne_iff hq.1 hq.2 hj, ih (fun x hx => hqs x (List.mem_cons_of_mem _ hx))]
+    constructor
+    · rintro (h1 | ⟨r, hr, h2⟩)
+      · exact ⟨q, Or.inl rfl, h1⟩
+      · exact ⟨r, Or.inr hr, h2⟩
+    · rintro ⟨r, rfl | hr, h2⟩
+      · exact Or.inl h2
+      · exact Or.inr ⟨r, hr, h2⟩
+
+private def primeChunk (base : ℕ) : ℕ :=
+  let raw := fullMask ^^^ compChunkList base sievePrimes
+  if base == 0 then raw &&& (fullMask ^^^ 1) else raw
+
+private lemma primeChunk_lt (base : ℕ) : primeChunk base < 2 ^ K := by
+  apply Nat.lt_pow_two_of_testBit
+  intro b hb
+  have hcomp_ge : ∀ qs : List ℕ, (compChunkList base qs).testBit b = false := by
+    intro qs
+    induction qs with
+    | nil => simp [compChunkList]
+    | cons q qs ih =>
+      simp only [compChunkList, Nat.testBit_lor, ih, Bool.or_false]
+      unfold compChunkOne
+      dsimp only
+      split_ifs <;> simp [Nat.testBit_land, testBit_fullMask, decide_eq_false (by omega : ¬ b < K)]
+  have hraw : (fullMask ^^^ compChunkList base sievePrimes).testBit b = false := by
+    rw [Nat.testBit_xor, testBit_fullMask, decide_eq_false (by omega : ¬ b < K), hcomp_ge]
+    rfl
+  unfold primeChunk
+  split_ifs
+  · rw [Nat.testBit_land, hraw]; rfl
+  · exact hraw
+
+private lemma primeChunk_iff {base j : ℕ} (hj : j < K) (hbound : 2 * (base + j) + 1 ≤ S_bound * S_bound) :
+    (primeChunk base).testBit j = true ↔ (2 * (base + j) + 1).Prime := by
+  have hqs : ∀ q ∈ sievePrimes, 3 ≤ q ∧ q % 2 = 1 := by
+    intro q hq
+    have := List.all_eq_true.mp sievePrimes_odd_ge3 q hq
+    simpa [decide_eq_true_eq] using this
+  have hcomp_iff := compChunkList_iff base sievePrimes hqs hj
+  have hraw : (fullMask ^^^ compChunkList base sievePrimes).testBit j = !(compChunkList base sievePrimes).testBit j := by
+    rw [Nat.testBit_xor, testBit_fullMask, decide_eq_true hj]
+    cases (compChunkList base sievePrimes).testBit j <;> rfl
+  by_cases h0 : base = 0 ∧ j = 0
+  · rcases h0 with ⟨rfl, rfl⟩
+    unfold primeChunk
+    simp only [beq_self_eq_true, ↓reduceIte, Nat.testBit_land, Nat.testBit_xor, testBit_fullMask,
+      decide_eq_true hj]
+    have h10 : (1 : ℕ).testBit 0 = true := by decide
+    rw [h10]
+    simp [Nat.not_prime_one]
+  · have hpos : 1 ≤ base + j := by omega
+    have hbit : (primeChunk base).testBit j = !(compChunkList base sievePrimes).testBit j := by
+      unfold primeChunk
+      split_ifs with hb0
+      · have hbe : base = 0 := beq_iff_eq.mp hb0
+        have hjne : j ≠ 0 := by omega
+        rw [Nat.testBit_land, hraw, Nat.testBit_xor, testBit_fullMask, decide_eq_true hj]
+        have h1j : (1 : ℕ).testBit j = false := by
+          cases htb : (1 : ℕ).testBit j
+          · rfl
+          · have := Nat.testBit_one_eq_true_iff_self_eq_zero.mp htb; omega
+        rw [h1j]; simp
+      · exact hraw
+    rw [hbit, Bool.not_eq_true', Bool.eq_false_iff, ne_eq, hcomp_iff]
+    constructor
+    · intro hno
+      by_contra hnp
+      set n := 2 * (base + j) + 1
+      have hn3 : 3 ≤ n := by omega
+      set q := n.minFac
+      have hqP : q.Prime := Nat.minFac_prime (by omega)
+      have hqdvd : q ∣ n := Nat.minFac_dvd n
+      have hqsq : q * q ≤ n := by
+        have := Nat.minFac_sq_le_self (by omega : 0 < n) hnp
+        simpa [sq] using this
+      have hqne2 : q ≠ 2 := by
+        intro heq
+        rw [heq] at hqdvd
+        omega
+      have hq3 : 3 ≤ q := by have := hqP.two_le; omega
+      have hqle : q ≤ S_bound := by nlinarith
+      exact hno ⟨q, mem_sievePrimes_of_prime hqP hq3 hqle, hqsq, hqdvd⟩
+    · intro hp
+      rintro ⟨q, hqmem, hqsq, hqdvd⟩
+      have hq3 := (hqs q hqmem).1
+      rcases hp.eq_one_or_self_of_dvd q hqdvd with h1 | hself
+      · omega
+      · nlinarith
+
+-- SWAR parallel popcount over K = 2^D bits
+private def swarMask (k : ℕ) : ℕ :=
+  repMask ((1 <<< (2 ^ k)) - 1) (2 ^ (k + 1)) (D - k - 1)
+
+private def swarMasksFrom : ℕ → ℕ → List (ℕ × ℕ)
+  | _, 0 => []
+  | k, rem + 1 => (2 ^ k, swarMask k) :: swarMasksFrom (k + 1) rem
+
+private def swarStep (k x : ℕ) : ℕ :=
+  let m := swarMask k
+  (x &&& m) + ((x >>> (2 ^ k)) &&& m)
+
+private def swarPopLoop : ℕ → ℕ → ℕ → ℕ
+  | 0, _, x => x
+  | rem + 1, k, x => swarPopLoop rem (k + 1) (swarStep k x)
+
+private def swarPop (x : ℕ) : ℕ := swarPopLoop D 0 x
+
+private def swarPopWith : List (ℕ × ℕ) → ℕ → ℕ
+  | [], x => x
+  | (s, m) :: rest, x => swarPopWith rest ((x &&& m) + ((x >>> s) &&& m))
+
+private lemma swarPopWith_eq : ∀ (rem k x : ℕ),
+    swarPopWith (swarMasksFrom k rem) x = swarPopLoop rem k x
+  | 0, _, _ => rfl
+  | rem + 1, k, x => by
+    simp only [swarMasksFrom, swarPopWith, swarPopLoop, swarStep]
+    exact swarPopWith_eq rem (k + 1) _
+
+private def lane (w x i : ℕ) : ℕ := (x / 2 ^ (i * w)) % 2 ^ w
+
+private lemma testBit_add_mul_two_pow {a c t : ℕ} (ha : a < 2 ^ t) (b : ℕ) :
+    (a + c * 2 ^ t).testBit b = if b < t then a.testBit b else c.testBit (b - t) := by
+  rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
+  split_ifs with hbt
+  · have hpow : 2 ^ t = 2 ^ b * 2 ^ (t - b) := by rw [← pow_add, Nat.add_sub_cancel' (le_of_lt hbt)]
+    have hdiv : (a + c * 2 ^ t) / 2 ^ b = a / 2 ^ b + c * 2 ^ (t - b) := by
+      rw [hpow, show c * (2 ^ b * 2 ^ (t - b)) = (c * 2 ^ (t - b)) * 2 ^ b by ring,
+          Nat.add_mul_div_right _ _ (Nat.two_pow_pos b)]
+    have heven : 2 ∣ 2 ^ (t - b) := dvd_pow_self 2 (by omega)
+    rw [hdiv]
+    obtain ⟨u, hu⟩ := heven
+    have : (a / 2 ^ b + c * (2 * u)) % 2 = (a / 2 ^ b) % 2 := by
+      rw [show c * (2 * u) = (c * u) * 2 by ring, Nat.add_mul_mod_self_right]
+    rw [hu, this]
+  · have hpow : 2 ^ b = 2 ^ t * 2 ^ (b - t) := by rw [← pow_add, Nat.add_sub_cancel' (by omega)]
+    have hdiv1 : (a + c * 2 ^ t) / 2 ^ t = c := by
+      rw [Nat.add_mul_div_right _ _ (Nat.two_pow_pos t), Nat.div_eq_of_lt ha, zero_add]
+    rw [hpow, ← Nat.div_div_eq_div_mul, hdiv1]
+
+private lemma baseSum_spec (W : ℕ) (hW : 0 < W) :
+    ∀ (m : ℕ) (f : ℕ → ℕ), (∀ j < m, f j < 2 ^ W) →
+      (∑ j ∈ Finset.range m, f j * 2 ^ (j * W)) < 2 ^ (m * W) ∧
+      ∀ b, (∑ j ∈ Finset.range m, f j * 2 ^ (j * W)).testBit b =
+        if b < m * W then (f (b / W)).testBit (b % W) else false
+  | 0, f, _ => ⟨by simp, fun b => by simp⟩
+  | m + 1, f, hf => by
+    obtain ⟨ihlt, ihbit⟩ := baseSum_spec W hW m f (fun j hj => hf j (by omega))
+    rw [Finset.sum_range_succ]
+    have hfm : f m < 2 ^ W := hf m (by omega)
+    have hpow_step : 2 ^ ((m + 1) * W) = 2 ^ W * 2 ^ (m * W) := by
+      rw [← pow_add, Nat.add_mul, one_mul, add_comm]
+    have hlt : (∑ j ∈ Finset.range m, f j * 2 ^ (j * W)) + f m * 2 ^ (m * W) < 2 ^ ((m + 1) * W) := by
+      rw [hpow_step]
+      have h1 : f m + 1 ≤ 2 ^ W := hfm
+      have h2 : (f m + 1) * 2 ^ (m * W) ≤ 2 ^ W * 2 ^ (m * W) := Nat.mul_le_mul_right _ h1
+      nlinarith
+    refine ⟨hlt, fun b => ?_⟩
+    rw [testBit_add_mul_two_pow ihlt b, ihbit b]
+    by_cases hb1 : b < m * W
+    · have hb2 : b < (m + 1) * W := by nlinarith
+      simp [hb1, hb2]
+    · simp only [hb1, ↓reduceIte]
+      by_cases hb2 : b < (m + 1) * W
+      · simp only [hb2, ↓reduceIte]
+        have hltW : b - m * W < W := by
+          have : b < m * W + W := by nlinarith
+          omega
+        have hbm : b = W * m + (b - m * W) := by
+          have := mul_comm W m; omega
+        have hdiv : b / W = m := by
+          conv_lhs => rw [hbm]
+          rw [Nat.mul_add_div hW, Nat.div_eq_of_lt hltW, add_zero]
+        have hmod : b % W = b - m * W := by
+          conv_lhs => rw [hbm]
+          rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hltW]
+        rw [hdiv, hmod]
+      · simp only [hb2, ↓reduceIte]
+        have hge1 : m * W + W ≤ b := by nlinarith
+        have hge : W ≤ b - m * W := by omega
+        exact Nat.testBit_lt_two_pow (lt_of_lt_of_le hfm (Nat.pow_le_pow_right (by decide) hge))
+
+private lemma lane_baseSum {W m : ℕ} (hW : 0 < W) (f : ℕ → ℕ) (hf : ∀ j < m, f j < 2 ^ W)
+    {j : ℕ} (hj : j < m) :
+    lane W (∑ i ∈ Finset.range m, f i * 2 ^ (i * W)) j = f j := by
+  apply Nat.eq_of_testBit_eq
+  intro r
+  unfold lane
+  rw [Nat.testBit_mod_two_pow, Nat.testBit_div_two_pow]
+  by_cases hr : r < W
+  · simp only [decide_eq_true hr, Bool.true_and]
+    rw [(baseSum_spec W hW m f hf).2 (r + j * W)]
+    have hlt : r + j * W < m * W := by nlinarith
+    simp only [hlt, ↓reduceIte]
+    have hdiv : (r + j * W) / W = j := by
+      rw [add_comm, mul_comm j W, Nat.mul_add_div hW, Nat.div_eq_of_lt hr, add_zero]
+    have hmod : (r + j * W) % W = r := by
+      rw [add_comm, mul_comm j W, Nat.mul_add_mod, Nat.mod_eq_of_lt hr]
+    rw [hdiv, hmod]
+  · simp only [decide_eq_false hr, Bool.false_and]
+    exact (Nat.testBit_lt_two_pow (lt_of_lt_of_le (hf j hj) (Nat.pow_le_pow_right (by decide) (by omega)))).symm
+
+private lemma swarMask_testBit {k : ℕ} (hk : k < D) (b : ℕ) :
+    (swarMask k).testBit b = decide (b < K ∧ b % (2 ^ (k + 1)) < 2 ^ k) := by
+  unfold swarMask
+  have hper : 0 < 2 ^ (k + 1) := Nat.two_pow_pos _
+  have hpat : ∀ j, 2 ^ (k + 1) ≤ j → ((1 <<< (2 ^ k)) - 1).testBit j = false := by
+    intro j hj
+    rw [Nat.shiftLeft_eq, one_mul, Nat.testBit_two_pow_sub_one, decide_eq_false]
+    have : 2 ^ k < 2 ^ (k + 1) := Nat.pow_lt_pow_right (by decide) (by omega)
     omega
-  have hslice : sliceOdd word (startAt r-base) (span r) = span r-(r.high-r.low) := by
-    unfold sliceOdd
-    rw [prefixPop_exact (depth_bound _), hpop]
-  refine ⟨r.k,hk,hkn,?_⟩
-  change sliceOdd word (startAt r-base) (span r) =
-    (r.n^2).primeCounting-(r.k*r.n).primeCounting at heq
-  rw [← heq, hslice]
-  exact primeGate_sound hp
+  have hprod : 2 ^ (k + 1) * 2 ^ (D - k - 1) = K := by
+    rw [← pow_add, show k + 1 + (D - k - 1) = D by omega, ← hK_eq]
+  by_cases hb : b < K
+  · rw [(repMask_spec _ _ hper hpat (D - k - 1) b).1 hb (by omega)]
+    rw [Nat.shiftLeft_eq, one_mul, Nat.testBit_two_pow_sub_one]
+    simp [hb]
+  · rw [(repMask_spec _ _ hper hpat (D - k - 1) b).2 (by omega)]
+    simp [hb]
 
-def covers (lower upper : ℕ) : Prop := ∀ n, lower ≤ n → n ≤ upper → hasWitness n
+private lemma two_mul_lt_two_pow_two_mul : ∀ w : ℕ, 1 ≤ w → 2 * w < 2 ^ (2 * w)
+  | 0, h => by omega
+  | 1, _ => by decide
+  | w + 2, _ => by
+    have ih := two_mul_lt_two_pow_two_mul (w + 1) (by omega)
+    have hpow : 2 ^ (2 * (w + 2)) = 4 * 2 ^ (2 * (w + 1)) := by
+      rw [show 2 * (w + 2) = 2 * (w + 1) + 2 by omega, pow_add]; ring
+    omega
 
-theorem covers_from_rows {lower upper : ℕ} {rows : List Row}
-    (indices : rows.map Row.n = List.range' lower (upper+1-lower))
-    (good : ∀ r ∈ rows, hasWitness r.n) : covers lower upper := by
-  intro n hlo hhi
-  have hmem : n ∈ List.range' lower (upper+1-lower) :=
-    List.mem_range'.mpr ⟨n-lower, by omega, by omega⟩
-  rw [← indices] at hmem
-  obtain ⟨row,hrow,rfl⟩ := List.mem_map.mp hmem
-  exact good row hrow
+private lemma sum_range_two_mul (f : ℕ → ℕ) :
+    ∀ m, (∑ j ∈ Finset.range m, (f (2 * j) + f (2 * j + 1))) = ∑ i ∈ Finset.range (2 * m), f i
+  | 0 => by simp
+  | m + 1 => by
+    rw [Finset.sum_range_succ, sum_range_two_mul f m, show 2 * (m + 1) = 2 * m + 1 + 1 by omega,
+      Finset.sum_range_succ, Finset.sum_range_succ, add_assoc]
 
-theorem covers_join {lower mid upper : ℕ}
-    (left : covers lower mid) (right : covers (mid+1) upper) : covers lower upper := by
-  intro n ha hb
-  by_cases hm : n ≤ mid
-  · exact left n ha hm
-  · exact right n (by omega) hb
+private lemma swarStep_spec {k x : ℕ} (hk : k < D) (hx : x < 2 ^ K)
+    (hlane : ∀ i < 2 ^ (D - k), lane (2 ^ k) x i ≤ 2 ^ k) :
+    swarStep k x < 2 ^ K ∧
+    (∀ j < 2 ^ (D - (k + 1)), lane (2 ^ (k + 1)) (swarStep k x) j ≤ 2 ^ (k + 1)) ∧
+    (∑ j ∈ Finset.range (2 ^ (D - (k + 1))), lane (2 ^ (k + 1)) (swarStep k x) j) =
+    ∑ i ∈ Finset.range (2 ^ (D - k)), lane (2 ^ k) x i := by
+  set w := 2 ^ k
+  set W := 2 ^ (k + 1)
+  set m' := 2 ^ (D - (k + 1))
+  have hw_pos : 0 < w := Nat.two_pow_pos k
+  have hW_eq : W = 2 * w := by simp [w, W, pow_succ, mul_comm]
+  have hW_pos : 0 < W := by omega
+  have hm_eq : 2 ^ (D - k) = 2 * m' := by
+    dsimp only [m']
+    rw [show D - k = D - (k + 1) + 1 by omega, pow_succ, mul_comm]
+  have hmW : m' * W = K := by
+    dsimp only [m', W]
+    rw [← pow_add, show D - (k + 1) + (k + 1) = D by omega, ← hK_eq]
+  have hwltW : 2 ^ w < 2 ^ W := Nat.pow_lt_pow_right (by decide) (by omega)
+  have heven_eq : x &&& swarMask k = ∑ j ∈ Finset.range m', lane w x (2 * j) * 2 ^ (j * W) := by
+    apply Nat.eq_of_testBit_eq
+    intro b
+    have hf : ∀ j < m', lane w x (2 * j) < 2 ^ W := fun j _ =>
+      lt_trans (Nat.mod_lt _ (Nat.two_pow_pos w)) hwltW
+    rw [Nat.testBit_land, swarMask_testBit hk b, (baseSum_spec W hW_pos m' _ hf).2 b, hmW]
+    change (x.testBit b && decide (b < K ∧ b % W < w)) = _
+    by_cases hbK : b < K
+    · simp only [hbK, true_and, ↓reduceIte]
+      by_cases hbmod : b % W < w
+      · simp only [decide_eq_true hbmod, Bool.and_true]
+        unfold lane
+        rw [Nat.testBit_mod_two_pow, decide_eq_true hbmod, Bool.true_and, Nat.testBit_div_two_pow]
+        have hidx : b % W + 2 * (b / W) * w = b := by
+          have := Nat.div_add_mod b W
+          rw [hW_eq] at this ⊢; linarith
+        rw [hidx]
+      · simp only [decide_eq_false hbmod, Bool.and_false]
+        unfold lane
+        rw [Nat.testBit_mod_two_pow, decide_eq_false hbmod, Bool.false_and]
+    · simp [hbK]
+  have hodd_eq : (x >>> w) &&& swarMask k = ∑ j ∈ Finset.range m', lane w x (2 * j + 1) * 2 ^ (j * W) := by
+    apply Nat.eq_of_testBit_eq
+    intro b
+    have hf : ∀ j < m', lane w x (2 * j + 1) < 2 ^ W := fun j _ =>
+      lt_trans (Nat.mod_lt _ (Nat.two_pow_pos w)) hwltW
+    rw [Nat.testBit_land, Nat.testBit_shiftRight, swarMask_testBit hk b, (baseSum_spec W hW_pos m' _ hf).2 b, hmW]
+    change (x.testBit (w + b) && decide (b < K ∧ b % W < w)) = _
+    by_cases hbK : b < K
+    · simp only [hbK, true_and, ↓reduceIte]
+      by_cases hbmod : b % W < w
+      · simp only [decide_eq_true hbmod, Bool.and_true]
+        unfold lane
+        rw [Nat.testBit_mod_two_pow, decide_eq_true hbmod, Bool.true_and, Nat.testBit_div_two_pow]
+        have hidx : b % W + (2 * (b / W) + 1) * w = w + b := by
+          have := Nat.div_add_mod b W
+          rw [hW_eq] at this ⊢; linarith
+        rw [hidx]
+      · simp only [decide_eq_false hbmod, Bool.and_false]
+        unfold lane
+        rw [Nat.testBit_mod_two_pow, decide_eq_false hbmod, Bool.false_and]
+    · simp [hbK]
+  have hstep_eq : swarStep k x =
+      ∑ j ∈ Finset.range m', (lane w x (2 * j) + lane w x (2 * j + 1)) * 2 ^ (j * W) := by
+    unfold swarStep
+    dsimp only
+    change (x &&& swarMask k) + ((x >>> w) &&& swarMask k) = _
+    rw [heven_eq, hodd_eq, ← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro j _; ring
+  have hcbnd : ∀ j < m', lane w x (2 * j) + lane w x (2 * j + 1) ≤ W := by
+    intro j hj
+    have h1 := hlane (2 * j) (by rw [hm_eq]; omega)
+    have h2 := hlane (2 * j + 1) (by rw [hm_eq]; omega)
+    omega
+  have hclt : ∀ j < m', lane w x (2 * j) + lane w x (2 * j + 1) < 2 ^ W := by
+    intro j hj
+    have h1 := hcbnd j hj
+    have h2 := two_mul_lt_two_pow_two_mul w hw_pos
+    rw [← hW_eq] at h2
+    omega
+  have hlt_K : swarStep k x < 2 ^ K := by
+    rw [hstep_eq, ← hmW]
+    exact (baseSum_spec W hW_pos m' _ hclt).1
+  have hlane_eq : ∀ j < m', lane W (swarStep k x) j = lane w x (2 * j) + lane w x (2 * j + 1) := by
+    intro j hj
+    rw [hstep_eq]
+    exact lane_baseSum hW_pos _ hclt hj
+  refine ⟨hlt_K, fun j hj => by rw [hlane_eq j hj]; exact hcbnd j hj, ?_⟩
+  rw [Finset.sum_congr rfl (fun j hj => hlane_eq j (Finset.mem_range.mp hj)), hm_eq]
+  exact sum_range_two_mul (lane w x) m'
 
-end OMA.PrimeDifference
+private lemma swarPopLoop_spec : ∀ (rem k x : ℕ), k + rem = D → x < 2 ^ K →
+    (∀ i < 2 ^ rem, lane (2 ^ k) x i ≤ 2 ^ k) →
+    swarPopLoop rem k x = ∑ i ∈ Finset.range (2 ^ rem), lane (2 ^ k) x i
+  | 0, k, x, hkd, hx, _ => by
+    have hkD : k = D := by omega
+    subst hkD
+    simp only [swarPopLoop, pow_zero, Finset.range_one, Finset.sum_singleton, lane, zero_mul,
+      Nat.div_one, ← hK_eq]
+    exact (Nat.mod_eq_of_lt hx).symm
+  | rem + 1, k, x, hkd, hx, hlane => by
+    have hkD : k < D := by omega
+    have hsub1 : D - k = rem + 1 := by omega
+    have hsub2 : D - (k + 1) = rem := by omega
+    have hlane' : ∀ i < 2 ^ (D - k), lane (2 ^ k) x i ≤ 2 ^ k := by rwa [hsub1]
+    obtain ⟨hlt', hlane2, hsum⟩ := swarStep_spec hkD hx hlane'
+    rw [hsub2] at hlane2 hsum
+    rw [hsub1] at hsum
+    simp only [swarPopLoop]
+    rw [swarPopLoop_spec rem (k + 1) (swarStep k x) (by omega) hlt' hlane2, hsum]
 
-namespace OMA.PackedPrimeCensus
-
-open Finset
-open OMA.PackedConvolution OMA.SquareCountPilot
-open OMA.PrimePopulation OMA.PrimeProgression OMA.PrimeDifference
-
-def laneCounts (lane depth width word : ℕ) : ℕ :=
-  (spread lane depth (word &&& ((1 <<< width)-1)) * repeatedBits lane width) <<< lane
-
-private theorem repeatedBits_pack {lane : ℕ} (positive : 0 < lane) (width : ℕ) :
-    repeatedBits lane width = pack (2^lane) width (fun _ => 1) := by
-  rw [repeatedBits_eq_sum positive]
-  unfold pack
-  simp [Nat.pow_mul]
-
-theorem laneCounts_sound {lane depth width k : ℕ} (word : ℕ)
-    (hpos : 0 < lane) (hwidth : width ≤ 2^depth) (hcap : 2^depth < 2^lane)
-    (hk : k ≤ width) :
-    laneDigit lane (laneCounts lane depth width word) k = population k word := by
-  let cropped := word &&& ((1 <<< width)-1)
-  have hl : cropped < 2^(2^depth) := by
-    have hsmall : cropped < 2^width := by
-      unfold cropped
-      rw [Nat.shiftLeft_eq, Nat.one_mul, Nat.and_two_pow_sub_one_eq_mod]
-      exact Nat.mod_lt _ (Nat.two_pow_pos _)
-    exact hsmall.trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) hwidth)
-  unfold laneCounts
-  rw [spread_eq_pack lane depth cropped hpos hl, repeatedBits_pack hpos]
-  change laneDigit lane
-    ((pack (2^lane) (2^depth) (bitValue cropped) *
-      pack (2^lane) width (fun _ => 1)) <<< lane) k = _
-  rw [cumulative_digit (word := cropped) hcap hwidth hk]
-  unfold population
+private lemma swarPop_spec {x : ℕ} (hx : x < 2 ^ K) :
+    swarPop x = ((Finset.range K).filter (fun i => x.testBit i)).card := by
+  have hlane0 : ∀ i < 2 ^ D, lane (2 ^ 0) x i ≤ 2 ^ 0 := by
+    intro i _
+    unfold lane
+    simp only [pow_zero, mul_one, pow_one]
+    have := Nat.mod_lt (x / 2 ^ i) (by decide : 0 < 2)
+    omega
+  unfold swarPop
+  rw [swarPopLoop_spec D 0 x (by omega) hx hlane0, ← hK_eq, Finset.card_filter]
   apply Finset.sum_congr rfl
-  intro j hj
-  have hinside : j < width := (Finset.mem_range.mp hj).trans_le hk
-  rw [bitValue_eq]
-  simp [cropped, Nat.shiftLeft_eq, hinside]
-
-private def pointCover (base : ℕ) (points : List (ℕ × ℕ)) (r : OMA.PrimeDifference.Row) : Bool :=
-  points.contains (startAt r-base,r.low) && points.contains (stopAt r-base,r.high)
-
-private theorem pointCover_all {base : ℕ} {points : List (ℕ × ℕ)} {rows : List OMA.PrimeDifference.Row}
-    (h : rows.all (pointCover base points) = true) :
-    ∀ q ∈ statementsAt base rows, q ∈ points := by
-  intro q hq
-  unfold statementsAt at hq
-  rw [List.mem_eraseDups, List.mem_flatMap] at hq
-  obtain ⟨r, hr, hm⟩ := hq
-  have hs := List.all_eq_true.mp h r hr
-  simp only [pointCover, Bool.and_eq_true, List.contains_iff_mem] at hs
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
-  rcases hm with rfl|rfl
-  · exact hs.1
-  · exact hs.2
-
-private def groupData (base width first last : ℕ) (rows : List OMA.PrimeDifference.Row)
-    (points : List (ℕ × ℕ)) : Prop :=
-  rows.map OMA.PrimeDifference.Row.n = List.range' first (last+1-first) ∧
-  rows.all (rowGate base width) = true ∧
-  rows.all (pointCover base points) = true ∧
-  (points.map Prod.fst).Nodup ∧
-  points.all (fun pair => decide (pair.1 ≤ width ∧ pair.2 < 2^19)) = true
-
-instance (base width first last : ℕ) (rows : List OMA.PrimeDifference.Row)
-    (points : List (ℕ × ℕ)) : Decidable (groupData base width first last rows points) := by
-  unfold groupData
-  infer_instance
-
-private def compareNamed (ps : List ℕ) (lane depth base width : ℕ)
-    (points : List (ℕ × ℕ)) : Prop :=
-  let cuts := selectors lane points
-  (laneCounts lane depth width (fastComposite ps base width) &&& cuts.1) = cuts.2
-
-instance (ps : List ℕ) (lane depth base width : ℕ) (points : List (ℕ × ℕ)) :
-    Decidable (compareNamed ps lane depth base width points) := by
-  unfold compareNamed
-  infer_instance
-
-theorem groupChecked {ps : List ℕ} {bound depth base width first last : ℕ}
-    {rows : List OMA.PrimeDifference.Row} {points : List (ℕ × ℕ)}
-    (primes : ∀ p ∈ ps, p.Prime ∧ p%2=1)
-    (complete : ∀ p ≤ bound, p.Prime → p%2=1 → p ∈ ps)
-    (hw : width < 2^depth) (hdepth : 2^depth < 2^19) (hcap : 2*(base+width) ≤ (bound+1)^2)
-    (data : groupData base width first last rows points)
-    (counts : compareNamed ps 19 depth base width points) : covers first last := by
-  obtain ⟨indices, rowsGood, included, unique, inRange⟩ := data
-  let word := fastComposite ps base width
-  have numbers : matchLanes 19 (laneCounts 19 depth width word) points := counts
-  have exactCounts (q : ℕ × ℕ) (hq : q ∈ statementsAt base rows) :
-      population q.1 (composite ps depth base width) = q.2 := by
-    have hq' : q ∈ points := pointCover_all included q hq
-    have inBounds (r : ℕ × ℕ) (hr : r ∈ points) : r.1 ≤ width ∧ r.2 < 2^19 :=
-      of_decide_eq_true (List.all_eq_true.mp inRange r hr)
-    have hdigit := matchLanes_sound hq' unique (fun r hr => (inBounds r hr).2) numbers
-    have hrow := laneCounts_sound word (by decide : 0 < 19) hw.le hdepth (inBounds q hq').1
-    calc
-      population q.1 (composite ps depth base width) = population q.1 word := by
-        simp only [word,fastComposite_eq (fun p hp => (primes p hp).1.pos) depth base width]
-      _ = q.2 := hrow.symm.trans hdigit
-  apply covers_from_rows indices
-  intro r hr
-  exact rowGate_sound primes complete hw hcap exactCounts hr (List.all_eq_true.mp rowsGood r hr)
-
-end OMA.PackedPrimeCensus
-
-namespace OMA.PackedPrimeCensus
-
-open OMA.PrimeDifference
-
-private def primeRoster : List ℕ := [3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97,101,103,107,109,113,127,131,137,139,149,151,157,163,167,173,179,181,191,193,197,199,211,223,227,229,233,239,241,251,257,263,269,271,277,281,283,293,307,311,313,317,331,337,347,349,353,359,367,373,379,383,389,397,401,409,419,421,431,433,439,443,449,457,461,463,467,479,487,491,499,503,509,521,523,541,547,557,563,569,571,577,587,593,599,601,607,613,617,619,631,641,643,647,653,659,661,673,677,683,691,701,709,719,727,733,739,743,751,757,761,769,773,787,797,809,811,821,823,827,829,839,853,857,859,863,877,881,883,887,907,911,919,929,937,941,947,953,967,971,977,983,991,997,1009,1013,1019,1021,1031,1033,1039,1049,1051,1061,1063,1069,1087,1091,1093,1097,1103,1109,1117,1123,1129,1151,1153,1163,1171,1181,1187,1193,1201,1213,1217,1223,1229,1231,1237,1249,1259,1277,1279,1283,1289,1291,1297,1301,1303,1307,1319,1321,1327,1361,1367,1373,1381,1399,1409,1423,1427,1429,1433,1439,1447,1451,1453,1459,1471,1481,1483,1487,1489,1493,1499,1511,1523,1531,1543,1549,1553,1559,1567,1571,1579,1583,1597,1601,1607,1609,1613,1619,1621,1627,1637,1657,1663,1667,1669,1693,1697,1699,1709,1721,1723,1733,1741,1747,1753,1759,1777,1783,1787,1789,1801,1811,1823,1831,1847,1861,1867,1871,1873,1877,1879,1889,1901,1907,1913,1931,1933,1949,1951,1973,1979,1987,1993,1997,1999,2003,2011,2017,2027,2029,2039,2053,2063,2069,2081,2083,2087,2089,2099,2111,2113,2129,2131,2137,2141,2143,2153,2161,2179,2203,2207,2213,2221,2237,2239,2243,2251,2267,2269,2273,2281,2287,2293,2297,2309,2311,2333,2339,2341,2347,2351,2357,2371,2377,2381,2383,2389,2393,2399,2411,2417,2423,2437,2441,2447,2459,2467,2473,2477,2503,2521,2531,2539,2543,2549,2551,2557,2579,2591,2593,2609,2617,2621,2633,2647,2657,2659,2663,2671,2677,2683,2687,2689,2693,2699,2707,2711,2713,2719,2729,2731,2741,2749,2753,2767,2777,2789,2791,2797,2801,2803,2819,2833,2837,2843,2851,2857,2861,2879,2887,2897,2903,2909,2917,2927,2939,2953,2957,2963,2969,2971,2999,3001,3011,3019,3023,3037,3041,3049,3061,3067,3079,3083,3089,3109,3119,3121,3137,3163,3167,3169,3181,3187,3191,3203,3209,3217,3221,3229,3251,3253,3257,3259,3271,3299,3301,3307,3313,3319,3323,3329,3331,3343,3347,3359,3361,3371,3373,3389,3391,3407,3413,3433,3449,3457,3461,3463,3467,3469,3491,3499,3511,3517,3527,3529,3533,3539,3541,3547,3557,3559,3571,3581,3583,3593,3607,3613,3617,3623,3631,3637,3643,3659,3671,3673,3677,3691,3697,3701,3709,3719,3727,3733,3739,3761,3767,3769,3779,3793,3797,3803,3821,3823,3833,3847,3851,3853,3863,3877,3881,3889,3907,3911,3917,3919,3923,3929,3931,3943,3947,3967,3989,4001,4003,4007,4013,4019,4021,4027,4049,4051,4057,4073,4079,4091,4093,4099,4111,4127,4129,4133,4139,4153,4157,4159,4177,4201,4211,4217,4219,4229,4231,4241,4243,4253,4259,4261,4271,4273,4283,4289,4297,4327,4337,4339,4349,4357,4363,4373,4391,4397,4409,4421,4423,4441,4447,4451,4457,4463,4481,4483,4493,4507,4513,4517,4519,4523,4547,4549,4561,4567,4583,4591,4597,4603,4621,4637,4639,4643,4649,4651,4657,4663,4673,4679,4691,4703,4721,4723,4729,4733,4751,4759,4783,4787,4789,4793,4799,4801,4813,4817,4831,4861,4871,4877,4889,4903,4909,4919,4931,4933,4937,4943,4951,4957,4967,4969,4973,4987,4993,4999]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem roster_eq : primeRoster = OMA.PrimeSieveBase.smallPrimes 5000 70 := by
-  decide +kernel
-
-private theorem roster_prime : ∀ p ∈ primeRoster, p.Prime ∧ p%2=1 := by
-  intro p hm
-  rw [roster_eq] at hm
-  exact ⟨OMA.PrimeSieveBase.prime_of_mem_smallPrimes (by decide) hm,
-    by unfold OMA.PrimeSieveBase.smallPrimes OMA.PrimeSieveBase.checks at hm
-       simp only [List.mem_filter,Bool.and_eq_true,decide_eq_true_eq] at hm
-       exact hm.2.1.2⟩
-
-private theorem roster_complete : ∀ p ≤ 5000, p.Prime → p%2=1 → p ∈ primeRoster := by
-  rw [roster_eq]
-  intro p hp hprime hodd
-  exact OMA.PrimeSieveBase.mem_smallPrimes hp hprime hodd
-
-private def g000 : List Row :=
-  [⟨3,1,0,1⟩,
-  ⟨4,2,0,2⟩,
-  ⟨5,3,2,4⟩,
-  ⟨6,4,3,7⟩,
-  ⟨7,6,8,10⟩,
-  ⟨8,7,12,14⟩,
-  ⟨9,8,16,19⟩,
-  ⟨10,8,18,25⟩,
-  ⟨11,9,25,31⟩,
-  ⟨12,11,34,38⟩,
-  ⟨13,12,42,46⟩,
-  ⟨14,13,49,54⟩,
-  ⟨15,14,59,65⟩,
-  ⟨16,15,68,74⟩,
-  ⟨17,16,78,84⟩,
-  ⟨18,16,83,96⟩,
-  ⟨19,15,82,109⟩,
-  ⟨20,19,115,122⟩,
-  ⟨21,19,122,136⟩,
-  ⟨22,21,142,150⟩,
-  ⟨23,22,157,166⟩,
-  ⟨24,20,148,183⟩,
-  ⟨25,24,191,199⟩,
-  ⟨26,22,181,216⟩,
-  ⟨27,26,225,236⟩,
-  ⟨28,18,156,255⟩,
-  ⟨29,28,265,275⟩,
-  ⟨30,26,253,296⟩,
-  ⟨31,27,274,319⟩,
-  ⟨32,31,329,340⟩,
-  ⟨33,29,317,364⟩,
-  ⟨34,22,242,387⟩,
-  ⟨35,34,400,413⟩,
-  ⟨36,35,425,438⟩,
-  ⟨37,36,449,466⟩,
-  ⟨38,35,448,494⟩,
-  ⟨39,32,421,521⟩,
-  ⟨40,39,534,549⟩,
-  ⟨41,37,519,578⟩,
-  ⟨42,40,577,608⟩,
-  ⟨43,25,358,642⟩,
-  ⟨44,43,656,673⟩,
-  ⟨45,44,691,707⟩,
-  ⟨46,45,723,739⟩,
-  ⟨47,46,755,776⟩,
-  ⟨48,47,793,810⟩,
-  ⟨49,45,775,844⟩,
-  ⟨50,47,827,883⟩,
-  ⟨51,50,902,923⟩,
-  ⟨52,47,860,959⟩,
-  ⟨53,52,976,996⟩,
-  ⟨54,53,1015,1037⟩,
-  ⟨55,53,1037,1079⟩,
-  ⟨56,55,1100,1123⟩,
-  ⟨57,56,1144,1168⟩,
-  ⟨58,56,1167,1208⟩,
-  ⟨59,58,1231,1254⟩,
-  ⟨60,57,1230,1297⟩,
-  ⟨61,55,1206,1342⟩,
-  ⟨62,60,1341,1390⟩,
-  ⟨63,61,1390,1436⟩,
-  ⟨64,63,1459,1484⟩,
-  ⟨65,64,1507,1535⟩,
-  ⟨66,65,1556,1584⟩,
-  ⟨67,63,1533,1636⟩,
-  ⟨68,67,1661,1688⟩,
-  ⟨69,68,1712,1740⟩,
-  ⟨70,69,1766,1796⟩,
-  ⟨71,59,1521,1846⟩,
-  ⟨72,71,1873,1902⟩,
-  ⟨73,69,1845,1960⟩,
-  ⟨74,72,1959,2016⟩,
-  ⟨75,74,2043,2074⟩,
-  ⟨76,75,2100,2131⟩,
-  ⟨77,74,2099,2186⟩,
-  ⟨78,73,2097,2249⟩,
-  ⟨79,71,2067,2310⟩,
-  ⟨80,78,2309,2366⟩,
-  ⟨81,80,2400,2434⟩,
-  ⟨82,81,2465,2495⟩,
-  ⟨83,81,2495,2559⟩,
-  ⟨84,73,2267,2622⟩,
-  ⟨85,83,2622,2690⟩,
-  ⟨86,85,2723,2759⟩,
-  ⟨87,86,2794,2825⟩,
-  ⟨88,87,2857,2890⟩,
-  ⟨89,86,2856,2961⟩,
-  ⟨90,86,2889,3032⟩,
-  ⟨91,90,3068,3103⟩,
-  ⟨92,89,3067,3174⟩,
-  ⟨93,92,3212,3248⟩,
-  ⟨94,92,3247,3318⟩,
-  ⟨95,94,3355,3392⟩,
-  ⟨96,90,3245,3466⟩,
-  ⟨97,96,3504,3542⟩,
-  ⟨98,94,3464,3617⟩]
-
-private def points000 : List (ℕ × ℕ) := [(0,0),(2,0),(3,1),(6,2),(10,3),(11,4),(16,7),(19,8),(23,10),(26,12),(30,14),(34,16),(38,18),(39,19),(48,25),(59,31),(64,34),(70,38),(76,42),(83,46),(89,49),(96,54),(103,59),(111,65),(118,68),(126,74),(134,78),(141,82),(142,83),(143,84),(160,96),(179,109),(188,115),(198,122),(219,136),(229,142),(238,148),(240,150),(250,156),(251,157),(263,166),(284,181),(286,183),(298,191),(311,199),(336,216),(349,225),(363,236),(372,242),(388,253),(390,255),(404,265),(417,274),(419,275),(448,296),(477,317),(479,319),(494,329),(510,340),(536,358),(543,364),(576,387),(593,400),(611,413),(622,421),(628,425),(646,438),(663,448),(664,449),(683,466),(720,494),(757,519),(759,521),(778,534),(798,549),(838,577),(839,578),(880,608),(923,642),(944,656),(966,673),(988,691),(1011,707),(1033,723),(1056,739),(1079,755),(1101,775),(1103,776),(1126,793),(1150,810),(1173,827),(1199,844),(1220,860),(1248,883),(1273,902),(1299,923),(1350,959),(1376,976),(1403,996),(1429,1015),(1456,1037),(1511,1079),(1538,1100),(1566,1123),(1594,1144),(1622,1167),(1623,1168),(1676,1206),(1680,1208),(1708,1230),(1709,1231),(1739,1254),(1798,1297),(1858,1341),(1859,1342),(1920,1390),(1983,1436),(2014,1459),(2046,1484),(2078,1507),(2093,1521),(2109,1533),(2111,1535),(2143,1556),(2176,1584),(2243,1636),(2276,1661),(2310,1688),(2344,1712),(2379,1740),(2413,1766),(2448,1796),(2517,1845),(2519,1846),(2554,1873),(2590,1902),(2662,1959),(2663,1960),(2736,2016),(2773,2043),(2803,2067),(2811,2074),(2845,2097),(2847,2099),(2848,2100),(2886,2131),(2963,2186),(3040,2249),(3064,2267),(3118,2309),(3119,2310),(3198,2366),(3238,2400),(3279,2434),(3319,2465),(3360,2495),(3443,2559),(3526,2622),(3611,2690),(3653,2723),(3696,2759),(3739,2794),(3783,2825),(3825,2856),(3826,2857),(3868,2889),(3870,2890),(3959,2961),(4048,3032),(4092,3067),(4093,3068),(4139,3103),(4230,3174),(4276,3212),(4318,3245),(4322,3247),(4323,3248),(4416,3318),(4463,3355),(4511,3392),(4604,3464),(4606,3466),(4654,3504),(4703,3542),(4800,3617)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check000 :
-    PLift (groupData 2 4800 3 98 g000 points000) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts000 :
-    compareNamed primeRoster 19 13 2 4800 points000 := by
-  decide +kernel
-
-private theorem cover000 : covers 3 98 :=
-  @groupChecked primeRoster 5000 13 2 4800 3 98 g000 points000
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check000.down counts000
-
-private def g001 : List Row :=
-  [⟨99,98,286,325⟩,
-  ⟨100,94,170,403⟩,
-  ⟨101,99,403,481⟩,
-  ⟨102,101,520,560⟩,
-  ⟨103,87,0,643⟩,
-  ⟨104,100,558,725⟩,
-  ⟨105,102,682,809⟩,
-  ⟨106,101,681,893⟩,
-  ⟨107,106,933,976⟩,
-  ⟨108,106,975,1064⟩,
-  ⟨109,107,1064,1150⟩,
-  ⟨110,106,1062,1235⟩,
-  ⟨111,99,793,1322⟩,
-  ⟨112,107,1187,1406⟩,
-  ⟨113,112,1448,1494⟩,
-  ⟨114,107,1273,1583⟩,
-  ⟨115,110,1446,1673⟩,
-  ⟨116,112,1581,1766⟩,
-  ⟨117,115,1766,1860⟩,
-  ⟨118,116,1859,1948⟩,
-  ⟨119,118,1997,2046⟩,
-  ⟨120,119,2097,2146⟩,
-  ⟨121,119,2146,2238⟩,
-  ⟨122,113,1895,2331⟩,
-  ⟨123,121,2331,2431⟩,
-  ⟨124,123,2479,2524⟩,
-  ⟨125,124,2572,2624⟩,
-  ⟨126,125,2670,2722⟩,
-  ⟨127,125,2722,2820⟩,
-  ⟨128,127,2871,2924⟩,
-  ⟨129,122,2666,3029⟩,
-  ⟨130,117,2462,3134⟩,
-  ⟨131,124,2867,3237⟩,
-  ⟨132,131,3291,3340⟩,
-  ⟨133,120,2753,3445⟩,
-  ⟨134,130,3338,3553⟩,
-  ⟨135,133,3553,3657⟩,
-  ⟨136,132,3551,3762⟩,
-  ⟨137,135,3762,3876⟩,
-  ⟨138,137,3935,3991⟩,
-  ⟨139,134,3816,4103⟩,
-  ⟨140,139,4156,4209⟩,
-  ⟨141,137,4102,4325⟩,
-  ⟨142,141,4379,4433⟩,
-  ⟨143,142,4492,4547⟩,
-  ⟨144,143,4607,4666⟩,
-  ⟨145,140,4489,4779⟩,
-  ⟨146,141,4604,4898⟩,
-  ⟨147,144,4837,5011⟩,
-  ⟨148,138,4537,5128⟩,
-  ⟨149,144,4954,5244⟩,
-  ⟨150,149,5305,5367⟩,
-  ⟨151,150,5427,5486⟩,
-  ⟨152,147,5303,5604⟩,
-  ⟨153,150,5547,5730⟩,
-  ⟨154,153,5793,5853⟩,
-  ⟨155,152,5793,5973⟩,
-  ⟨156,155,6031,6098⟩,
-  ⟨157,148,5658,6228⟩,
-  ⟨158,153,6029,6357⟩,
-  ⟨159,157,6357,6485⟩,
-  ⟨160,156,6355,6614⟩,
-  ⟨161,154,6287,6742⟩,
-  ⟨162,161,6807,6871⟩,
-  ⟨163,157,6610,7002⟩,
-  ⟨164,155,6540,7129⟩,
-  ⟨165,163,7129,7265⟩,
-  ⟨166,165,7334,7400⟩,
-  ⟨167,154,6659,7534⟩,
-  ⟨168,163,7331,7668⟩,
-  ⟨169,168,7740,7806⟩,
-  ⟨170,164,7530,7937⟩,
-  ⟨171,170,8006,8075⟩,
-  ⟨172,164,7662,8213⟩,
-  ⟨173,166,7863,8356⟩,
-  ⟨174,169,8140,8496⟩,
-  ⟨175,159,7506,8643⟩,
-  ⟨176,175,8713,8782⟩,
-  ⟨177,169,8351,8920⟩,
-  ⟨178,175,8853,9067⟩,
-  ⟨179,178,9140,9217⟩,
-  ⟨180,177,9139,9356⟩,
-  ⟨181,169,8626,9501⟩,
-  ⟨182,173,8987,9643⟩,
-  ⟨183,179,9499,9792⟩,
-  ⟨184,178,9496,9935⟩,
-  ⟨185,183,9935,10089⟩,
-  ⟨186,185,10161,10235⟩,
-  ⟨187,181,9932,10386⟩,
-  ⟨188,183,10158,10539⟩,
-  ⟨189,176,9702,10698⟩,
-  ⟨190,180,10079,10848⟩,
-  ⟨191,187,10696,11005⟩,
-  ⟨192,186,10693,11156⟩,
-  ⟨193,191,11156,11312⟩,
-  ⟨194,193,11390,11464⟩]
-
-private def points001 : List (ℕ × ℕ) := [(0,0),(219,170),(370,286),(420,325),(519,403),(620,481),(670,520),(719,558),(721,560),(824,643),(872,681),(874,682),(927,725),(1014,793),(1032,809),(1137,893),(1190,933),(1243,975),(1244,976),(1349,1062),(1351,1064),(1460,1150),(1511,1187),(1569,1235),(1618,1273),(1680,1322),(1791,1406),(1844,1446),(1847,1448),(1904,1494),(2015,1581),(2017,1583),(2132,1673),(2247,1766),(2363,1859),(2364,1860),(2412,1895),(2481,1948),(2540,1997),(2600,2046),(2659,2097),(2719,2146),(2840,2238),(2961,2331),(3084,2431),(3124,2462),(3145,2479),(3207,2524),(3269,2572),(3332,2624),(3388,2666),(3394,2670),(3457,2722),(3499,2753),(3584,2820),(3641,2867),(3647,2871),(3711,2924),(3840,3029),(3969,3134),(4100,3237),(4165,3291),(4229,3338),(4231,3340),(4364,3445),(4495,3551),(4497,3553),(4632,3657),(4767,3762),(4832,3816),(4904,3876),(4972,3935),(5041,3991),(5178,4102),(5180,4103),(5249,4156),(5319,4209),(5460,4325),(5530,4379),(5601,4433),(5669,4489),(5672,4492),(5731,4537),(5744,4547),(5812,4604),(5815,4607),(5887,4666),(6032,4779),(6103,4837),(6177,4898),(6247,4954),(6324,5011),(6471,5128),(6620,5244),(6691,5303),(6694,5305),(6769,5367),(6844,5427),(6920,5486),(6994,5547),(7071,5604),(7137,5658),(7224,5730),(7299,5793),(7300,5793),(7377,5853),(7532,5973),(7606,6029),(7609,6031),(7687,6098),(7844,6228),(7916,6287),(7999,6355),(8001,6357),(8160,6485),(8229,6540),(8315,6610),(8319,6614),(8378,6659),(8480,6742),(8560,6807),(8641,6871),(8804,7002),(8967,7129),(9132,7265),(9211,7331),(9214,7334),(9297,7400),(9432,7506),(9459,7530),(9464,7534),(9623,7662),(9631,7668),(9715,7740),(9800,7806),(9878,7863),(9969,7937),(10054,8006),(10140,8075),(10222,8140),(10311,8213),(10476,8351),(10484,8356),(10657,8496),(10814,8626),(10832,8643),(10919,8713),(11007,8782),(11094,8853),(11184,8920),(11262,8987),(11361,9067),(11449,9139),(11450,9140),(11540,9217),(11719,9356),(11895,9496),(11898,9499),(11900,9501),(12081,9643),(12151,9702),(12264,9792),(12443,9932),(12447,9935),(12619,10079),(12632,10089),(12721,10158),(12724,10161),(12817,10235),(13004,10386),(13191,10539),(13375,10693),(13378,10696),(13380,10698),(13569,10848),(13760,11005),(13951,11156),(14144,11312),(14240,11390),(14337,11464)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check001 :
-    PLift (groupData 4481 14337 99 194 g001 points001) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts001 :
-    compareNamed primeRoster 19 14 4481 14337 points001 := by
-  decide +kernel
-
-private theorem cover001 : covers 99 194 :=
-  @groupChecked primeRoster 5000 14 4481 14337 99 194 g001 points001
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check001.down counts001
-
-private def g002 : List Row :=
-  [⟨195,191,482,799⟩,
-  ⟨196,192,635,960⟩,
-  ⟨197,195,960,1120⟩,
-  ⟨198,192,794,1279⟩,
-  ⟨199,197,1279,1441⟩,
-  ⟨200,192,952,1601⟩,
-  ⟨201,200,1681,1769⟩,
-  ⟨202,197,1519,1935⟩,
-  ⟨203,195,1433,2096⟩,
-  ⟨204,203,2177,2260⟩,
-  ⟨205,201,2094,2421⟩,
-  ⟨206,175,0,2586⟩,
-  ⟨207,197,1925,2749⟩,
-  ⟨208,195,1832,2921⟩,
-  ⟨209,205,2747,3094⟩,
-  ⟨210,200,2412,3265⟩,
-  ⟨211,208,3182,3438⟩,
-  ⟨212,207,3180,3607⟩,
-  ⟨213,205,3087,3782⟩,
-  ⟨214,213,3871,3959⟩,
-  ⟨215,209,3604,4136⟩,
-  ⟨216,215,4226,4311⟩,
-  ⟨217,209,3775,4492⟩,
-  ⟨218,208,3770,4667⟩,
-  ⟨219,217,4667,4843⟩,
-  ⟨220,215,4577,5026⟩,
-  ⟨221,197,3038,5203⟩,
-  ⟨222,220,5202,5381⟩,
-  ⟨223,221,5381,5563⟩,
-  ⟨224,223,5651,5740⟩,
-  ⟨225,224,5832,5926⟩,
-  ⟨226,209,4551,6113⟩,
-  ⟨227,224,6021,6295⟩,
-  ⟨228,227,6387,6478⟩,
-  ⟨229,226,6386,6669⟩,
-  ⟨230,228,6668,6857⟩,
-  ⟨231,192,3367,7043⟩,
-  ⟨232,230,7042,7233⟩,
-  ⟨233,232,7327,7427⟩,
-  ⟨234,218,6087,7612⟩,
-  ⟨235,233,7612,7806⟩,
-  ⟨236,234,7805,8000⟩,
-  ⟨237,226,7128,8191⟩,
-  ⟨238,226,7218,8383⟩,
-  ⟨239,232,7899,8573⟩,
-  ⟨240,239,8668,8769⟩,
-  ⟨241,239,8769,8963⟩,
-  ⟨242,239,8864,9160⟩,
-  ⟨243,238,8862,9361⟩,
-  ⟨244,243,9455,9554⟩,
-  ⟨245,243,9554,9758⟩,
-  ⟨246,245,9857,9961⟩,
-  ⟨247,239,9353,10162⟩,
-  ⟨248,239,9447,10370⟩,
-  ⟨249,248,10467,10573⟩,
-  ⟨250,249,10673,10779⟩,
-  ⟨251,250,10882,10985⟩,
-  ⟨252,247,10670,11191⟩,
-  ⟨253,241,10146,11395⟩,
-  ⟨254,251,11288,11608⟩,
-  ⟨255,253,11608,11822⟩,
-  ⟨256,254,11821,12030⟩,
-  ⟨257,256,12128,12234⟩,
-  ⟨258,257,12344,12450⟩,
-  ⟨259,256,12343,12661⟩,
-  ⟨260,249,11702,12869⟩,
-  ⟨261,253,12229,13082⟩,
-  ⟨262,261,13195,13303⟩,
-  ⟨263,256,12762,13520⟩,
-  ⟨264,262,13519,13742⟩,
-  ⟨265,260,13407,13957⟩,
-  ⟨266,264,13956,14175⟩,
-  ⟨267,266,14281,14392⟩,
-  ⟨268,262,13953,14608⟩,
-  ⟨269,267,14608,14824⟩,
-  ⟨270,263,14276,15048⟩,
-  ⟨271,268,14937,15273⟩,
-  ⟨272,261,14269,15496⟩,
-  ⟨273,265,14817,15718⟩,
-  ⟨274,273,15829,15943⟩,
-  ⟨275,267,15266,16167⟩,
-  ⟨276,267,15374,16393⟩,
-  ⟨277,262,14914,16625⟩,
-  ⟨278,260,14789,16852⟩,
-  ⟨279,278,16964,17075⟩,
-  ⟨280,277,16963,17310⟩,
-  ⟨281,278,17193,17542⟩,
-  ⟨282,281,17659,17777⟩,
-  ⟨283,281,17777,18007⟩,
-  ⟨284,277,17420,18241⟩,
-  ⟨285,283,18241,18467⟩,
-  ⟨286,280,18002,18703⟩,
-  ⟨287,284,18588,18936⟩,
-  ⟨288,287,19052,19173⟩,
-  ⟨289,280,18345,19413⟩,
-  ⟨290,289,19534,19656⟩]
-
-private def points002 : List (ℕ × ℕ) := [(0,0),(598,482),(791,635),(983,794),(988,799),(1175,952),(1183,960),(1380,1120),(1577,1279),(1768,1433),(1776,1441),(1872,1519),(1975,1601),(2075,1681),(2176,1769),(2255,1832),(2365,1925),(2377,1935),(2578,2094),(2580,2096),(2681,2177),(2783,2260),(2975,2412),(2988,2421),(3193,2586),(3398,2747),(3400,2749),(3607,2921),(3744,3038),(3808,3087),(3816,3094),(3917,3180),(3919,3182),(4025,3265),(4151,3367),(4236,3438),(4443,3604),(4447,3607),(4647,3770),(4652,3775),(4660,3782),(4766,3871),(4873,3959),(5088,4136),(5195,4226),(5303,4311),(5520,4492),(5592,4551),(5625,4577),(5737,4667),(5956,4843),(6175,5026),(6395,5202),(6396,5203),(6617,5381),(6840,5563),(6951,5651),(7063,5740),(7175,5832),(7288,5926),(7399,6021),(7481,6087),(7513,6113),(7740,6295),(7852,6386),(7853,6387),(7967,6478),(8195,6668),(8196,6669),(8425,6857),(8655,7042),(8656,7043),(8756,7128),(8869,7218),(8887,7233),(9003,7327),(9120,7427),(9353,7612),(9587,7805),(9588,7806),(9699,7899),(9823,8000),(10060,8191),(10297,8383),(10536,8573),(10655,8668),(10775,8769),(10892,8862),(10894,8864),(11016,8963),(11257,9160),(11492,9353),(11500,9361),(11611,9447),(11621,9455),(11743,9554),(11988,9758),(12110,9857),(12233,9961),(12462,10146),(12480,10162),(12727,10370),(12851,10467),(12976,10573),(13097,10670),(13100,10673),(13225,10779),(13350,10882),(13476,10985),(13727,11191),(13852,11288),(13980,11395),(14233,11608),(14345,11702),(14487,11821),(14488,11822),(14743,12030),(14871,12128),(14992,12229),(15000,12234),(15127,12343),(15128,12344),(15257,12450),(15516,12661),(15639,12762),(15775,12869),(16036,13082),(16166,13195),(16297,13303),(16425,13407),(16559,13519),(16560,13520),(16823,13742),(17083,13953),(17087,13956),(17088,13957),(17353,14175),(17471,14269),(17480,14276),(17486,14281),(17620,14392),(17887,14608),(18115,14789),(18148,14817),(18156,14824),(18262,14914),(18289,14937),(18425,15048),(18688,15266),(18696,15273),(18821,15374),(18967,15496),(19240,15718),(19376,15829),(19513,15943),(19788,16167),(20063,16393),(20340,16625),(20617,16852),(20755,16963),(20756,16964),(20896,17075),(21034,17193),(21175,17310),(21309,17420),(21456,17542),(21596,17659),(21737,17777),(22015,18002),(22020,18007),(22303,18241),(22435,18345),(22588,18467),(22729,18588),(22873,18703),(23160,18936),(23303,19052),(23447,19173),(23736,19413),(23880,19534),(24025,19656)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check002 :
-    PLift (groupData 18025 24025 195 290 g002 points002) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts002 :
-    compareNamed primeRoster 19 15 18025 24025 points002 := by
-  decide +kernel
-
-private theorem cover002 : covers 195 290 :=
-  @groupChecked primeRoster 5000 15 18025 24025 195 290 g002 points002
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check002.down counts002
-
-private def g003 : List Row :=
-  [⟨291,289,162,400⟩,
-  ⟨292,291,522,639⟩,
-  ⟨293,289,398,881⟩,
-  ⟨294,293,1007,1123⟩,
-  ⟨295,294,1246,1371⟩,
-  ⟨296,292,1121,1612⟩,
-  ⟨297,293,1369,1860⟩,
-  ⟨298,297,1986,2112⟩,
-  ⟨299,280,0,2354⟩,
-  ⟨300,297,2230,2597⟩,
-  ⟨301,297,2353,2842⟩,
-  ⟨302,295,2225,3091⟩,
-  ⟨303,297,2593,3345⟩,
-  ⟨304,300,3089,3590⟩,
-  ⟨305,300,3212,3838⟩,
-  ⟨306,300,3342,4087⟩,
-  ⟨307,297,3082,4346⟩,
-  ⟨308,301,3708,4595⟩,
-  ⟨309,296,3196,4846⟩,
-  ⟨310,306,4593,5100⟩,
-  ⟨311,304,4464,5362⟩,
-  ⟨312,306,4842,5621⟩,
-  ⟨313,309,5360,5879⟩,
-  ⟨314,313,6014,6142⟩,
-  ⟨315,313,6142,6398⟩,
-  ⟨316,309,5743,6658⟩,
-  ⟨317,313,6397,6924⟩,
-  ⟨318,308,5868,7187⟩,
-  ⟨319,318,7317,7446⟩,
-  ⟨320,310,6386,7705⟩,
-  ⟨321,318,7573,7976⟩,
-  ⟨322,319,7835,8245⟩,
-  ⟨323,319,7974,8511⟩,
-  ⟨324,318,7971,8776⟩,
-  ⟨325,322,8647,9046⟩,
-  ⟨326,321,8645,9321⟩,
-  ⟨327,319,8505,9584⟩,
-  ⟨328,327,9719,9864⟩,
-  ⟨329,328,9999,10133⟩,
-  ⟨330,324,9580,10407⟩,
-  ⟨331,330,10539,10676⟩,
-  ⟨332,328,10405,10956⟩,
-  ⟨333,332,11096,11232⟩,
-  ⟨334,326,10401,11508⟩,
-  ⟨335,333,11508,11784⟩,
-  ⟨336,333,11643,12068⟩,
-  ⟨337,321,10110,12339⟩,
-  ⟨338,337,12483,12621⟩,
-  ⟨339,330,11635,12904⟩,
-  ⟨340,331,11916,13189⟩,
-  ⟨341,333,12333,13464⟩,
-  ⟨342,341,13609,13751⟩,
-  ⟨343,318,10476,14037⟩,
-  ⟨344,342,14036,14319⟩,
-  ⟨345,331,12603,14609⟩,
-  ⟨346,329,12452,14894⟩,
-  ⟨347,346,15035,15180⟩,
-  ⟨348,339,14166,15463⟩,
-  ⟨349,347,15463,15751⟩,
-  ⟨350,349,15894,16038⟩,
-  ⟨351,346,15604,16333⟩,
-  ⟨352,346,15746,16621⟩,
-  ⟨353,348,16182,16914⟩,
-  ⟨354,352,16913,17206⟩,
-  ⟨355,353,17206,17500⟩,
-  ⟨356,355,17647,17796⟩,
-  ⟨357,356,17949,18099⟩,
-  ⟨358,349,17052,18394⟩,
-  ⟨359,358,18536,18687⟩,
-  ⟨360,358,18686,18979⟩,
-  ⟨361,348,17338,19284⟩,
-  ⟨362,360,19283,19584⟩,
-  ⟨363,361,19584,19888⟩,
-  ⟨364,362,19887,20192⟩,
-  ⟨365,364,20338,20490⟩,
-  ⟨366,363,20338,20798⟩,
-  ⟨367,364,20640,21102⟩,
-  ⟨368,367,21256,21409⟩,
-  ⟨369,357,19873,21714⟩,
-  ⟨370,359,20327,22009⟩,
-  ⟨371,366,21553,22318⟩,
-  ⟨372,371,22474,22629⟩,
-  ⟨373,371,22629,22941⟩,
-  ⟨374,373,23093,23251⟩,
-  ⟨375,367,22312,23561⟩,
-  ⟨376,374,23560,23869⟩,
-  ⟨377,375,23869,24179⟩,
-  ⟨378,376,24178,24497⟩,
-  ⟨379,377,24497,24817⟩,
-  ⟨380,371,23705,25138⟩,
-  ⟨381,380,25294,25456⟩,
-  ⟨382,378,25136,25773⟩,
-  ⟨383,381,25773,26089⟩,
-  ⟨384,381,25928,26407⟩,
-  ⟨385,383,26407,26731⟩,
-  ⟨386,378,25765,27052⟩]
-
-private def points003 : List (ℕ × ℕ) := [(0,0),(190,162),(479,398),(481,400),(626,522),(772,639),(1065,881),(1211,1007),(1356,1121),(1358,1123),(1505,1246),(1651,1369),(1653,1371),(1948,1612),(2245,1860),(2393,1986),(2542,2112),(2685,2225),(2690,2230),(2839,2353),(2841,2354),(3136,2593),(3140,2597),(3441,2842),(3730,3082),(3740,3089),(3742,3091),(3872,3196),(3890,3212),(4040,3342),(4045,3345),(4348,3590),(4494,3708),(4653,3838),(4958,4087),(5265,4346),(5412,4464),(5570,4593),(5572,4595),(5876,4842),(5881,4846),(6190,5100),(6499,5360),(6501,5362),(6812,5621),(6962,5743),(7112,5868),(7125,5879),(7281,6014),(7438,6142),(7740,6386),(7751,6397),(7753,6398),(8068,6658),(8385,6924),(8702,7187),(8861,7317),(9021,7446),(9179,7573),(9340,7705),(9499,7835),(9656,7971),(9659,7974),(9661,7976),(9982,8245),(10297,8505),(10305,8511),(10463,8645),(10465,8647),(10628,8776),(10953,9046),(11278,9321),(11600,9580),(11605,9584),(11768,9719),(11932,9864),(12096,9999),(12229,10110),(12261,10133),(12582,10401),(12588,10405),(12590,10407),(12677,10476),(12755,10539),(12921,10676),(13252,10956),(13418,11096),(13585,11232),(13918,11508),(14075,11635),(14084,11643),(14253,11784),(14410,11916),(14588,12068),(14917,12333),(14925,12339),(15057,12452),(15093,12483),(15238,12603),(15262,12621),(15601,12904),(15940,13189),(16281,13464),(16451,13609),(16622,13751),(16964,14036),(16965,14037),(17126,14166),(17308,14319),(17653,14609),(17998,14894),(18171,15035),(18345,15180),(18692,15463),(18863,15604),(19036,15746),(19041,15751),(19215,15894),(19390,16038),(19562,16182),(19741,16333),(20092,16621),(20444,16913),(20445,16914),(20611,17052),(20798,17206),(20954,17338),(21153,17500),(21330,17647),(21508,17796),(21686,17949),(21865,18099),(22222,18394),(22401,18536),(22580,18686),(22581,18687),(22940,18979),(23300,19283),(23301,19284),(23662,19584),(24007,19873),(24024,19887),(24025,19888),(24388,20192),(24555,20327),(24569,20338),(24570,20338),(24753,20490),(24934,20640),(25118,20798),(25485,21102),(25668,21256),(25852,21409),(26033,21553),(26221,21714),(26590,22009),(26953,22312),(26961,22318),(27146,22474),(27332,22629),(27705,22941),(27891,23093),(28078,23251),(28452,23560),(28453,23561),(28630,23705),(28828,23869),(29204,24178),(29205,24179),(29582,24497),(29961,24817),(30338,25136),(30340,25138),(30530,25294),(30721,25456),(31094,25765),(31102,25773),(31292,25928),(31485,26089),(31868,26407),(32253,26731),(32638,27052)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check003 :
-    PLift (groupData 41860 32638 291 386 g003 points003) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts003 :
-    compareNamed primeRoster 19 15 41860 32638 points003 := by
-  decide +kernel
-
-private theorem cover003 : covers 291 386 :=
-  @groupChecked primeRoster 5000 15 41860 32638 291 386 g003 points003
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check003.down counts003
-
-private def g004 : List Row :=
-  [⟨387,385,3937,4251⟩,
-  ⟨388,385,4091,4572⟩,
-  ⟨389,384,4090,4896⟩,
-  ⟨390,387,4733,5211⟩,
-  ⟨391,384,4406,5536⟩,
-  ⟨392,356,0,5863⟩,
-  ⟨393,392,6032,6192⟩,
-  ⟨394,389,5702,6520⟩,
-  ⟨395,393,6520,6848⟩,
-  ⟨396,392,6518,7183⟩,
-  ⟨397,396,7348,7510⟩,
-  ⟨398,392,6844,7845⟩,
-  ⟨399,391,6842,8181⟩,
-  ⟨400,396,7843,8512⟩,
-  ⟨401,396,8008,8844⟩,
-  ⟨402,390,7168,9179⟩,
-  ⟨403,401,9179,9523⟩,
-  ⟨404,399,9009,9852⟩,
-  ⟨405,404,10024,10190⟩,
-  ⟨406,405,10357,10529⟩,
-  ⟨407,399,9515,10874⟩,
-  ⟨408,407,11045,11218⟩,
-  ⟨409,408,11385,11553⟩,
-  ⟨410,407,11385,11899⟩,
-  ⟨411,410,12075,12250⟩,
-  ⟨412,410,12249,12594⟩,
-  ⟨413,408,12072,12932⟩,
-  ⟨414,413,13102,13280⟩,
-  ⟨415,412,13101,13621⟩,
-  ⟨416,414,13620,13965⟩,
-  ⟨417,413,13620,14317⟩,
-  ⟨418,416,14316,14663⟩,
-  ⟨419,417,14663,15023⟩,
-  ⟨420,419,15196,15365⟩,
-  ⟨421,420,15532,15712⟩,
-  ⟨422,420,15711,16072⟩,
-  ⟨423,419,15711,16418⟩,
-  ⟨424,423,16594,16765⟩,
-  ⟨425,421,16416,17115⟩,
-  ⟨426,425,17302,17484⟩,
-  ⟨427,425,17484,17838⟩,
-  ⟨428,421,16934,18193⟩,
-  ⟨429,428,18365,18549⟩,
-  ⟨430,418,16749,18910⟩,
-  ⟨431,428,18729,19263⟩,
-  ⟨432,431,19436,19621⟩,
-  ⟨433,429,19261,19976⟩,
-  ⟨434,433,20160,20346⟩,
-  ⟨435,422,18350,20711⟩,
-  ⟨436,433,20527,21068⟩,
-  ⟨437,432,20525,21437⟩,
-  ⟨438,435,21256,21800⟩,
-  ⟨439,437,21800,22168⟩,
-  ⟨440,430,20699,22532⟩,
-  ⟨441,440,22713,22905⟩,
-  ⟨442,437,22344,23270⟩,
-  ⟨443,441,23270,23642⟩,
-  ⟨444,440,23268,24017⟩,
-  ⟨445,438,23084,24385⟩,
-  ⟨446,442,24015,24756⟩,
-  ⟨447,441,24013,25131⟩,
-  ⟨448,440,24010,25509⟩,
-  ⟨449,446,25317,25888⟩,
-  ⟨450,447,25698,26260⟩,
-  ⟨451,442,24938,26637⟩,
-  ⟨452,448,26258,27023⟩,
-  ⟨453,450,26830,27401⟩,
-  ⟨454,433,23784,27778⟩,
-  ⟨455,449,27021,28159⟩,
-  ⟨456,450,27397,28536⟩,
-  ⟨457,416,21075,28913⟩,
-  ⟨458,457,29105,29293⟩,
-  ⟨459,454,28721,29670⟩,
-  ⟨460,455,29102,30053⟩,
-  ⟨461,453,28907,30444⟩,
-  ⟨462,452,28902,30833⟩,
-  ⟨463,461,30833,31223⟩,
-  ⟨464,463,31409,31612⟩,
-  ⟨465,464,31808,32004⟩,
-  ⟨466,457,30634,32400⟩,
-  ⟨467,457,30821,32789⟩,
-  ⟨468,466,32788,33177⟩,
-  ⟨469,464,32588,33562⟩,
-  ⟨470,452,30410,33957⟩,
-  ⟨471,470,34156,34351⟩,
-  ⟨472,470,34350,34751⟩,
-  ⟨473,466,33755,35142⟩,
-  ⟨474,471,34942,35540⟩,
-  ⟨475,469,34748,35934⟩,
-  ⟨476,475,36134,36335⟩,
-  ⟨477,472,35736,36736⟩,
-  ⟨478,477,36938,37136⟩,
-  ⟨479,468,35329,37531⟩,
-  ⟨480,471,36126,37919⟩,
-  ⟨481,477,37529,38328⟩,
-  ⟨482,480,38327,38736⟩]
-
-private def points004 : List (ℕ × ℕ) := [(0,0),(4722,3937),(4912,4090),(4914,4091),(5109,4251),(5296,4406),(5496,4572),(5689,4733),(5885,4896),(6274,5211),(6665,5536),(6857,5702),(7056,5863),(7252,6032),(7449,6192),(7840,6518),(7842,6520),(8229,6842),(8232,6844),(8237,6848),(8614,7168),(8632,7183),(8830,7348),(9029,7510),(9424,7843),(9426,7845),(9622,8008),(9825,8181),(10224,8512),(10625,8844),(10822,9009),(11026,9179),(11421,9515),(11429,9523),(11832,9852),(12034,10024),(12237,10190),(12439,10357),(12642,10529),(13049,10874),(13252,11045),(13456,11218),(13659,11385),(13660,11385),(13865,11553),(14274,11899),(14476,12072),(14479,12075),(14684,12249),(14685,12250),(15096,12594),(15509,12932),(15714,13101),(15715,13102),(15922,13280),(16335,13620),(16336,13620),(16337,13621),(16752,13965),(17168,14316),(17169,14317),(17586,14663),(18005,15023),(18214,15196),(18424,15365),(18634,15532),(18843,15711),(18844,15711),(18845,15712),(19266,16072),(19687,16416),(19689,16418),(19900,16594),(20094,16749),(20112,16765),(20318,16934),(20537,17115),(20749,17302),(20962,17484),(21389,17838),(21816,18193),(22009,18350),(22030,18365),(22245,18549),(22458,18729),(22674,18910),(23103,19261),(23105,19263),(23320,19436),(23536,19621),(23969,19976),(24185,20160),(24402,20346),(24616,20525),(24618,20527),(24824,20699),(24837,20711),(25272,21068),(25280,21075),(25489,21256),(25709,21437),(26146,21800),(26585,22168),(26801,22344),(27024,22532),(27244,22713),(27465,22905),(27679,23084),(27904,23268),(27906,23270),(28349,23642),(28515,23784),(28784,24010),(28788,24013),(28790,24015),(28792,24017),(29237,24385),(29682,24756),(29895,24938),(30129,25131),(30351,25317),(30576,25509),(30799,25698),(31025,25888),(31472,26258),(31474,26260),(31925,26637),(32149,26830),(32372,27021),(32376,27023),(32824,27397),(32829,27401),(33282,27778),(33737,28159),(34192,28536),(34417,28721),(34636,28902),(34641,28907),(34649,28913),(34874,29102),(34877,29105),(35106,29293),(35565,29670),(36024,30053),(36444,30410),(36485,30444),(36705,30634),(36934,30821),(36946,30833),(37409,31223),(37640,31409),(37872,31612),(38104,31808),(38337,32004),(38802,32400),(39032,32588),(39268,32788),(39269,32789),(39736,33177),(40205,33562),(40433,33755),(40674,33957),(40909,34156),(41144,34350),(41145,34351),(41612,34748),(41616,34751),(41851,34942),(42089,35142),(42310,35329),(42562,35540),(42796,35736),(43037,35934),(43264,36126),(43274,36134),(43512,36335),(43989,36736),(44227,36938),(44466,37136),(44943,37529),(44945,37531),(45424,37919),(45904,38327),(45905,38328),(46386,38736)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check004 :
-    PLift (groupData 69776 46386 387 482 g004 points004) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts004 :
-    compareNamed primeRoster 19 16 69776 46386 points004 := by
-  decide +kernel
-
-private theorem cover004 : covers 387 482 :=
-  @groupChecked primeRoster 5000 16 69776 46386 387 482 g004 points004
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check004.down counts004
-
-private def g005 : List Row :=
-  [⟨483,481,0,410⟩,
-  ⟨484,483,614,819⟩,
-  ⟨485,484,1021,1221⟩,
-  ⟨486,482,817,1638⟩,
-  ⟨487,481,815,2047⟩,
-  ⟨488,487,2260,2463⟩,
-  ⟨489,479,808,2870⟩,
-  ⟨490,489,3074,3278⟩,
-  ⟨491,489,3278,3690⟩,
-  ⟨492,481,1833,4096⟩,
-  ⟨493,487,3274,4514⟩,
-  ⟨494,492,4513,4928⟩,
-  ⟨495,494,5131,5338⟩,
-  ⟨496,485,3474,5753⟩,
-  ⟨497,496,5963,6165⟩,
-  ⟨498,487,4289,6585⟩,
-  ⟨499,493,5750,6996⟩,
-  ⟨500,492,5746,7415⟩,
-  ⟨501,499,7415,7845⟩,
-  ⟨502,501,8047,8257⟩,
-  ⟨503,499,7843,8682⟩,
-  ⟨504,503,8899,9104⟩,
-  ⟨505,494,7192,9531⟩,
-  ⟨506,505,9738,9948⟩,
-  ⟨507,504,9737,10385⟩,
-  ⟨508,507,10595,10812⟩,
-  ⟨509,508,11021,11235⟩,
-  ⟨510,506,10811,11664⟩,
-  ⟨511,510,11880,12095⟩,
-  ⟨512,507,11448,12531⟩,
-  ⟨513,512,12745,12965⟩,
-  ⟨514,513,13175,13389⟩,
-  ⟨515,513,13389,13825⟩,
-  ⟨516,515,14040,14255⟩,
-  ⟨517,515,14255,14689⟩,
-  ⟨518,514,14253,15110⟩,
-  ⟨519,517,15110,15546⟩,
-  ⟨520,519,15766,15983⟩,
-  ⟨521,520,16200,16420⟩,
-  ⟨522,520,16419,16852⟩,
-  ⟨523,522,17074,17299⟩,
-  ⟨524,520,16850,17747⟩,
-  ⟨525,521,17298,18181⟩,
-  ⟨526,522,17745,18618⟩,
-  ⟨527,525,18618,19066⟩,
-  ⟨528,526,19065,19510⟩,
-  ⟨529,528,19735,19959⟩,
-  ⟨530,519,17950,20402⟩,
-  ⟨531,507,15486,20839⟩,
-  ⟨532,531,21062,21287⟩,
-  ⟨533,532,21518,21744⟩,
-  ⟨534,531,21517,22181⟩,
-  ⟨535,531,21742,22639⟩,
-  ⟨536,535,22862,23089⟩,
-  ⟨537,535,23089,23555⟩,
-  ⟨538,537,23783,23999⟩,
-  ⟨539,528,21949,24453⟩,
-  ⟨540,539,24676,24903⟩,
-  ⟨541,540,25134,25362⟩,
-  ⟨542,531,23311,25825⟩,
-  ⟨543,542,26053,26282⟩,
-  ⟨544,535,24668,26743⟩,
-  ⟨545,541,26280,27197⟩,
-  ⟨546,541,26508,27662⟩,
-  ⟨547,538,26045,28128⟩,
-  ⟨548,538,26270,28591⟩,
-  ⟨549,548,28816,29048⟩,
-  ⟨550,544,28123,29516⟩,
-  ⟨551,550,29741,29970⟩,
-  ⟨552,541,27882,30431⟩,
-  ⟨553,552,30658,30888⟩,
-  ⟨554,552,30887,31352⟩,
-  ⟨555,554,31585,31826⟩,
-  ⟨556,555,32058,32293⟩,
-  ⟨557,552,31582,32764⟩,
-  ⟨558,548,30876,33235⟩,
-  ⟨559,551,31819,33708⟩,
-  ⟨560,554,32760,34177⟩,
-  ⟨561,558,33940,34643⟩,
-  ⟨562,559,34408,35120⟩,
-  ⟨563,551,32751,35588⟩,
-  ⟨564,562,35587,36062⟩,
-  ⟨565,552,33457,36529⟩,
-  ⟨566,556,34633,36996⟩,
-  ⟨567,566,37238,37475⟩,
-  ⟨568,567,37714,37951⟩,
-  ⟨569,567,37951,38437⟩,
-  ⟨570,557,35807,38913⟩,
-  ⟨571,570,39149,39388⟩,
-  ⟨572,571,39630,39875⟩,
-  ⟨573,568,39146,40350⟩,
-  ⟨574,573,40592,40836⟩,
-  ⟨575,548,34805,41319⟩,
-  ⟨576,573,41074,41801⟩,
-  ⟨577,570,40589,42292⟩,
-  ⟨578,574,41799,42776⟩]
-
-private def points005 : List (ℕ × ℕ) := [(0,0),(483,410),(724,614),(954,808),(962,815),(964,817),(966,819),(1208,1021),(1451,1221),(1936,1638),(2164,1833),(2423,2047),(2666,2260),(2910,2463),(3399,2870),(3643,3074),(3884,3274),(3888,3278),(4118,3474),(4379,3690),(4870,4096),(5101,4289),(5362,4513),(5363,4514),(5856,4928),(6103,5131),(6351,5338),(6838,5746),(6842,5750),(6846,5753),(7094,5963),(7343,6165),(7840,6585),(8339,6996),(8573,7192),(8838,7415),(9337,7843),(9339,7845),(9589,8047),(9840,8257),(10343,8682),(10594,8899),(10846,9104),(11351,9531),(11602,9737),(11603,9738),(11856,9948),(12363,10385),(12616,10595),(12868,10811),(12870,10812),(13124,11021),(13379,11235),(13630,11448),(13888,11664),(14143,11880),(14399,12095),(14910,12531),(15166,12745),(15423,12965),(15679,13175),(15936,13389),(16451,13825),(16708,14040),(16964,14253),(16966,14255),(17483,14689),(18000,15110),(18447,15486),(18519,15546),(18778,15766),(19038,15983),(19298,16200),(19558,16419),(19559,16420),(20078,16850),(20080,16852),(20341,17074),(20601,17298),(20603,17299),(21124,17745),(21126,17747),(21373,17950),(21651,18181),(22176,18618),(22702,19065),(22703,19066),(23230,19510),(23494,19735),(23759,19959),(24288,20402),(24819,20839),(25084,21062),(25350,21287),(25615,21517),(25616,21518),(25881,21742),(25883,21744),(26134,21949),(26416,22181),(26951,22639),(27218,22862),(27486,23089),(27739,23311),(28023,23555),(28291,23783),(28560,23999),(29099,24453),(29358,24668),(29368,24676),(29638,24903),(29908,25134),(30179,25362),(30720,25825),(30981,26045),(30991,26053),(31250,26270),(31261,26280),(31263,26282),(31531,26508),(31806,26743),(32351,27197),(32896,27662),(33154,27882),(33438,28123),(33443,28128),(33990,28591),(34264,28816),(34539,29048),(35088,29516),(35363,29741),(35639,29970),(36190,30431),(36466,30658),(36730,30876),(36742,30887),(36743,30888),(37296,31352),(37570,31582),(37573,31585),(37843,31819),(37851,31826),(38128,32058),(38406,32293),(38945,32751),(38958,32760),(38963,32764),(39520,33235),(39778,33457),(40079,33708),(40357,33940),(40638,34177),(40917,34408),(41186,34633),(41199,34643),(41388,34805),(41760,35120),(42322,35587),(42323,35588),(42583,35807),(42886,36062),(43451,36529),(44016,36996),(44299,37238),(44583,37475),(44866,37714),(45150,37951),(45719,38437),(46288,38913),(46570,39146),(46573,39149),(46859,39388),(47144,39630),(47430,39875),(48003,40350),(48283,40589),(48289,40592),(48576,40836),(48862,41074),(49151,41319),(49724,41799),(49726,41801),(50303,42292),(50880,42776)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check005 :
-    PLift (groupData 116162 50880 483 578 g005 points005) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts005 :
-    compareNamed primeRoster 19 16 116162 50880 points005 := by
-  decide +kernel
-
-private theorem cover005 : covers 483 578 :=
-  @groupChecked primeRoster 5000 16 116162 50880 483 578 g005 points005
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check005.down counts005
-
-private def g006 : List Row :=
-  [⟨579,571,6629,8578⟩,
-  ⟨580,579,8824,9071⟩,
-  ⟨581,580,9311,9555⟩,
-  ⟨582,581,9803,10041⟩,
-  ⟨583,540,0,10542⟩,
-  ⟨584,580,10039,11034⟩,
-  ⟨585,576,9303,11527⟩,
-  ⟨586,585,11773,12019⟩,
-  ⟨587,584,11772,12516⟩,
-  ⟨588,585,12266,13011⟩,
-  ⟨589,586,12760,13505⟩,
-  ⟨590,586,13009,13998⟩,
-  ⟨591,590,14247,14502⟩,
-  ⟨592,589,14246,14997⟩,
-  ⟨593,590,14746,15497⟩,
-  ⟨594,590,14995,15992⟩,
-  ⟨595,591,15495,16494⟩,
-  ⟨596,594,16493,16986⟩,
-  ⟨597,583,13978,17498⟩,
-  ⟨598,595,17239,18009⟩,
-  ⟨599,593,16983,18509⟩,
-  ⟨600,590,16485,19018⟩,
-  ⟨601,600,19277,19541⟩,
-  ⟨602,594,18002,20037⟩,
-  ⟨603,602,20298,20547⟩,
-  ⟨604,599,19786,21057⟩,
-  ⟨605,604,21311,21567⟩,
-  ⟨606,604,21566,22069⟩,
-  ⟨607,597,20027,22583⟩,
-  ⟨608,604,22067,23110⟩,
-  ⟨609,597,20532,23629⟩,
-  ⟨610,606,23109,24150⟩,
-  ⟨611,606,23363,24662⟩,
-  ⟨612,602,22572,25183⟩,
-  ⟨613,612,25433,25687⟩,
-  ⟨614,611,25432,26204⟩,
-  ⟨615,614,26466,26731⟩,
-  ⟨616,610,25683,27248⟩,
-  ⟨617,613,26730,27771⟩,
-  ⟨618,615,27507,28295⟩,
-  ⟨619,605,25162,28818⟩,
-  ⟨620,619,29081,29338⟩,
-  ⟨621,620,29602,29860⟩,
-  ⟨622,621,30123,30387⟩,
-  ⟨623,611,27754,30923⟩,
-  ⟨624,617,29597,31450⟩,
-  ⟨625,609,27743,31970⟩,
-  ⟨626,609,28003,32497⟩,
-  ⟨627,626,32753,33014⟩,
-  ⟨628,626,33013,33540⟩,
-  ⟨629,625,33012,34071⟩,
-  ⟨630,616,30903,34612⟩,
-  ⟨631,621,32487,35143⟩,
-  ⟨632,629,34877,35674⟩,
-  ⟨633,631,35674,36210⟩,
-  ⟨634,628,35138,36757⟩,
-  ⟨635,629,35670,37294⟩,
-  ⟨636,635,37565,37830⟩,
-  ⟨637,626,35393,38374⟩,
-  ⟨638,637,38646,38924⟩,
-  ⟨639,638,39191,39458⟩,
-  ⟨640,638,39457,39996⟩,
-  ⟨641,633,38368,40535⟩,
-  ⟨642,639,40265,41071⟩,
-  ⟨643,641,41071,41625⟩,
-  ⟨644,642,41624,42165⟩,
-  ⟨645,642,41900,42705⟩,
-  ⟨646,645,42979,43259⟩,
-  ⟨647,642,42435,43802⟩,
-  ⟨648,633,40241,44344⟩,
-  ⟨649,644,43527,44893⟩,
-  ⟨650,649,45169,45447⟩,
-  ⟨651,643,43797,45992⟩,
-  ⟨652,650,45991,46540⟩,
-  ⟨653,622,38545,47100⟩,
-  ⟨654,652,47099,47656⟩,
-  ⟨655,637,43225,48213⟩,
-  ⟨656,648,46533,48760⟩,
-  ⟨657,652,47927,49313⟩,
-  ⟨658,657,49583,49859⟩,
-  ⟨659,648,47365,50413⟩,
-  ⟨660,655,49581,50960⟩,
-  ⟨661,657,50411,51522⟩,
-  ⟨662,658,50958,52091⟩,
-  ⟨663,661,52091,52657⟩,
-  ⟨664,663,52933,53212⟩,
-  ⟨665,664,53493,53773⟩,
-  ⟨666,665,54052,54326⟩,
-  ⟨667,660,52929,54881⟩,
-  ⟨668,667,55170,55457⟩,
-  ⟨669,664,54599,56031⟩,
-  ⟨670,669,56314,56606⟩,
-  ⟨671,669,56606,57168⟩,
-  ⟨672,671,57441,57730⟩,
-  ⟨673,672,58011,58307⟩,
-  ⟨674,672,58306,58883⟩]
-
-private def points006 : List (ℕ × ℕ) := [(0,0),(7895,6629),(10211,8578),(10500,8824),(10790,9071),(11070,9303),(11080,9311),(11371,9555),(11661,9803),(11950,10039),(11952,10041),(12535,10542),(13118,11034),(13703,11527),(13994,11772),(13995,11773),(14288,12019),(14580,12266),(14875,12516),(15167,12760),(15460,13009),(15462,13011),(16051,13505),(16616,13978),(16640,13998),(16934,14246),(16935,14247),(17231,14502),(17525,14746),(17820,14995),(17822,14997),(18413,15495),(18415,15497),(19008,15992),(19590,16485),(19602,16493),(19603,16494),(20194,16983),(20198,16986),(20495,17239),(20795,17498),(21384,18002),(21392,18009),(21991,18509),(22590,19018),(22890,19277),(23191,19541),(23488,19786),(23780,20027),(23792,20037),(24093,20298),(24377,20532),(24395,20547),(24998,21057),(25300,21311),(25602,21566),(25603,21567),(26206,22067),(26208,22069),(26802,22572),(26815,22583),(27420,23109),(27422,23110),(27723,23363),(28031,23629),(28640,24150),(29251,24662),(29838,25162),(29862,25183),(30167,25432),(30168,25433),(30470,25683),(30475,25687),(31088,26204),(31395,26466),(31701,26730),(31703,26731),(32318,27248),(32625,27507),(32903,27743),(32917,27754),(32935,27771),(33207,28003),(33552,28295),(34171,28818),(34480,29081),(34790,29338),(35094,29597),(35100,29602),(35411,29860),(35721,30123),(36032,30387),(36630,30903),(36655,30923),(37278,31450),(37903,31970),(38516,32487),(38528,32497),(38841,32753),(39153,33012),(39154,33013),(39155,33014),(39782,33540),(40411,34071),(41040,34612),(41354,34877),(41666,35138),(41671,35143),(41971,35393),(42298,35670),(42302,35674),(42935,36210),(43568,36757),(44203,37294),(44520,37565),(44838,37830),(45467,38368),(45475,38374),(45673,38545),(45793,38646),(46112,38924),(46431,39191),(46750,39457),(46751,39458),(47390,39996),(47682,40241),(47709,40265),(48031,40535),(48672,41071),(49314,41624),(49315,41625),(49635,41900),(49958,42165),(50277,42435),(50603,42705),(50925,42979),(51208,43225),(51248,43259),(51568,43527),(51887,43797),(51895,43802),(52542,44344),(53191,44893),(53515,45169),(53840,45447),(54490,45991),(54491,45992),(55134,46533),(55142,46540),(55794,47099),(55795,47100),(56106,47365),(56448,47656),(56772,47927),(57103,48213),(57758,48760),(58415,49313),(58740,49581),(58743,49583),(59072,49859),(59729,50411),(59731,50413),(60388,50958),(60390,50960),(61051,51522),(61712,52091),(62375,52657),(62700,52929),(62706,52933),(63038,53212),(63370,53493),(63703,53773),(64035,54052),(64368,54326),(64698,54599),(65035,54881),(65368,55170),(65702,55457),(66371,56031),(66705,56314),(67040,56606),(67711,57168),(68046,57441),(68382,57730),(68718,58011),(69054,58306),(69055,58307),(69728,58883)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check006 :
-    PLift (groupData 157410 69728 579 674 g006 points006) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts006 :
-    compareNamed primeRoster 19 17 157410 69728 points006 := by
-  decide +kernel
-
-private theorem cover006 : covers 579 674 :=
-  @groupChecked primeRoster 5000 17 157410 69728 579 674 g006 points006
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check006.down counts006
-
-private def g007 : List Row :=
-  [⟨675,663,0,3437⟩,
-  ⟨676,673,3155,4012⟩,
-  ⟨677,675,4012,4588⟩,
-  ⟨678,675,4294,5160⟩,
-  ⟨679,678,5456,5743⟩,
-  ⟨680,675,4870,6331⟩,
-  ⟨681,680,6619,6907⟩,
-  ⟨682,671,4281,7469⟩,
-  ⟨683,681,7469,8055⟩,
-  ⟨684,682,8054,8635⟩,
-  ⟨685,680,7759,9209⟩,
-  ⟨686,670,5134,9783⟩,
-  ⟨687,683,9207,10358⟩,
-  ⟨688,684,9782,10947⟩,
-  ⟨689,681,9202,11525⟩,
-  ⟨690,679,8907,12095⟩,
-  ⟨691,690,12389,12692⟩,
-  ⟨692,691,12984,13271⟩,
-  ⟨693,687,12091,13859⟩,
-  ⟨694,687,12384,14446⟩,
-  ⟨695,694,14741,15030⟩,
-  ⟨696,686,12681,15620⟩,
-  ⟨697,696,15926,16232⟩,
-  ⟨698,696,16231,16820⟩,
-  ⟨699,693,15617,17407⟩,
-  ⟨700,695,16525,17994⟩,
-  ⟨701,694,16522,18587⟩,
-  ⟨702,701,18880,19184⟩,
-  ⟨703,702,19482,19781⟩,
-  ⟨704,703,20073,20366⟩,
-  ⟨705,702,20072,20967⟩,
-  ⟨706,702,20365,21566⟩,
-  ⟨707,702,20659,22158⟩,
-  ⟨708,700,20360,22749⟩,
-  ⟨709,708,23056,23364⟩,
-  ⟨710,709,23668,23970⟩,
-  ⟨711,706,23055,24564⟩,
-  ⟨712,711,24870,25167⟩,
-  ⟨713,710,24869,25776⟩,
-  ⟨714,710,25166,26383⟩,
-  ⟨715,710,25471,26988⟩,
-  ⟨716,714,26987,27602⟩,
-  ⟨717,716,27897,28203⟩,
-  ⟨718,717,28505,28821⟩,
-  ⟨719,701,23933,29421⟩,
-  ⟨720,719,29715,30022⟩,
-  ⟨721,718,29714,30633⟩,
-  ⟨722,720,30632,31245⟩,
-  ⟨723,720,30939,31851⟩,
-  ⟨724,719,30937,32470⟩,
-  ⟨725,723,32470,33082⟩,
-  ⟨726,716,30621,33688⟩,
-  ⟨727,724,33386,34310⟩,
-  ⟨728,719,32156,34929⟩,
-  ⟨729,721,33074,35547⟩,
-  ⟨730,726,34928,36165⟩,
-  ⟨731,730,36479,36786⟩,
-  ⟨732,731,37103,37416⟩,
-  ⟨733,715,32436,38024⟩,
-  ⟨734,730,37414,38655⟩,
-  ⟨735,732,38345,39285⟩,
-  ⟨736,714,33030,39909⟩,
-  ⟨737,731,38652,40532⟩,
-  ⟨738,734,39908,41161⟩,
-  ⟨739,737,41161,41791⟩,
-  ⟨740,738,41790,42423⟩,
-  ⟨741,726,38321,43050⟩,
-  ⟨742,741,43360,43678⟩,
-  ⟨743,730,40201,44304⟩,
-  ⟨744,734,41782,44939⟩,
-  ⟨745,742,44624,45569⟩,
-  ⟨746,744,45568,46213⟩,
-  ⟨747,744,45889,46843⟩,
-  ⟨748,747,47162,47483⟩,
-  ⟨749,733,43022,48103⟩,
-  ⟨750,745,47159,48753⟩,
-  ⟨751,750,49063,49392⟩,
-  ⟨752,751,49708,50025⟩,
-  ⟨753,752,50345,50669⟩,
-  ⟨754,753,50994,51312⟩,
-  ⟨755,717,39760,51952⟩,
-  ⟨756,749,50339,52588⟩,
-  ⟨757,750,50990,53221⟩,
-  ⟨758,756,53220,53869⟩,
-  ⟨759,752,52258,54514⟩,
-  ⟨760,756,53867,55154⟩,
-  ⟨761,760,55481,55801⟩,
-  ⟨762,757,54827,56451⟩,
-  ⟨763,762,56769,57092⟩,
-  ⟨764,731,47046,57739⟩,
-  ⟨765,763,57739,58391⟩,
-  ⟨766,760,57089,59038⟩,
-  ⟨767,766,59355,59672⟩,
-  ⟨768,766,59671,60332⟩,
-  ⟨769,764,59353,60995⟩,
-  ⟨770,763,59351,61649⟩]
-
-private def points007 : List (ℕ × ℕ) := [(0,0),(3711,3155),(4050,3437),(4725,4012),(5048,4281),(5062,4294),(5402,4588),(5737,4870),(6047,5134),(6079,5160),(6418,5456),(6758,5743),(7437,6331),(7777,6619),(8118,6907),(8799,7469),(9137,7759),(9481,8054),(9482,8055),(10165,8635),(10492,8907),(10842,9202),(10848,9207),(10850,9209),(11533,9782),(11535,9783),(12222,10358),(12909,10947),(13598,11525),(14283,12091),(14287,12095),(14626,12384),(14632,12389),(14965,12681),(14978,12692),(15323,12984),(15669,13271),(16362,13859),(17055,14446),(17402,14741),(17750,15030),(18441,15617),(18445,15620),(18793,15926),(19141,16231),(19142,16232),(19484,16522),(19487,16525),(19839,16820),(20538,17407),(21237,17994),(21938,18587),(22288,18880),(22639,19184),(22990,19482),(23342,19781),(23692,20072),(23693,20073),(24037,20360),(24043,20365),(24045,20366),(24394,20659),(24750,20967),(25455,21566),(26162,22158),(26869,22749),(27220,23055),(27223,23056),(27578,23364),(27932,23668),(28247,23933),(28287,23970),(28998,24564),(29352,24869),(29353,24870),(29707,25166),(29709,25167),(30062,25471),(30422,25776),(31135,26383),(31849,26987),(31850,26988),(32565,27602),(32923,27897),(33282,28203),(33640,28505),(33999,28821),(34718,29421),(35076,29714),(35077,29715),(35437,30022),(36145,30621),(36157,30632),(36158,30633),(36515,30937),(36517,30939),(36879,31245),(37602,31851),(37953,32156),(38285,32436),(38325,32470),(38989,33030),(39042,33074),(39050,33082),(39411,33386),(39775,33688),(40502,34310),(41227,34928),(41229,34929),(41958,35547),(42687,36165),(43052,36479),(43418,36786),(43783,37103),(44147,37414),(44149,37416),(44882,38024),(45220,38321),(45247,38345),(45611,38652),(45615,38655),(46350,39285),(46905,39760),(47083,39908),(47085,39909),(47432,40201),(47822,40532),(48559,41161),(49285,41782),(49297,41790),(49298,41791),(50037,42423),(50746,43022),(50778,43050),(51148,43360),(51519,43678),(52262,44304),(52632,44624),(53005,44939),(53749,45568),(53750,45569),(54121,45889),(54495,46213),(55242,46843),(55479,47046),(55612,47159),(55615,47162),(55989,47483),(56738,48103),(57487,48753),(57862,49063),(58238,49392),(58613,49708),(58989,50025),(59359,50339),(59365,50345),(59742,50669),(60112,50990),(60118,50994),(60495,51312),(61250,51952),(61621,52258),(62005,52588),(62761,53220),(62762,53221),(63517,53867),(63519,53869),(64278,54514),(64654,54827),(65037,55154),(65417,55481),(65798,55801),(66559,56451),(66940,56769),(67317,57089),(67322,57092),(68085,57739),(68850,58391),(69615,59038),(69992,59351),(69995,59353),(69998,59355),(70381,59671),(70382,59672),(71149,60332),(71918,60995),(72687,61649)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check007 :
-    PLift (groupData 223763 72687 675 770 g007 points007) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts007 :
-    compareNamed primeRoster 19 17 223763 72687 points007 := by
-  decide +kernel
-
-private theorem cover007 : covers 675 770 :=
-  @groupChecked primeRoster 5000 17 223763 72687 675 770 g007 points007
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check007.down counts007
-
-private def g008 : List Row :=
-  [⟨771,741,0,9812⟩,
-  ⟨772,769,9477,10462⟩,
-  ⟨773,766,8833,11120⟩,
-  ⟨774,753,4881,11779⟩,
-  ⟨775,774,12110,12439⟩,
-  ⟨776,755,6178,13097⟩,
-  ⟨777,773,12438,13759⟩,
-  ⟨778,774,13095,14412⟩,
-  ⟨779,778,14742,15079⟩,
-  ⟨780,779,15407,15738⟩,
-  ⟨781,768,12091,16395⟩,
-  ⟨782,775,14737,17065⟩,
-  ⟨783,779,16393,17730⟩,
-  ⟨784,774,15069,18396⟩,
-  ⟨785,781,17728,19057⟩,
-  ⟨786,785,19385,19711⟩,
-  ⟨787,776,16720,20388⟩,
-  ⟨788,784,19709,21058⟩,
-  ⟨789,782,19380,21733⟩,
-  ⟨790,784,20384,22405⟩,
-  ⟨791,780,19373,23077⟩,
-  ⟨792,780,19697,23758⟩,
-  ⟨793,790,23423,24440⟩,
-  ⟨794,791,24098,25122⟩,
-  ⟨795,791,24438,25795⟩,
-  ⟨796,786,23067,26470⟩,
-  ⟨797,793,25793,27146⟩,
-  ⟨798,791,25459,27819⟩,
-  ⟨799,797,27819,28505⟩,
-  ⟨800,798,28504,29197⟩,
-  ⟨801,792,26798,29880⟩,
-  ⟨802,798,29196,30567⟩,
-  ⟨803,802,30914,31245⟩,
-  ⟨804,803,31585,31926⟩,
-  ⟨805,794,28841,32608⟩,
-  ⟨806,801,31583,33291⟩,
-  ⟨807,777,23665,33983⟩,
-  ⟨808,799,31577,34666⟩,
-  ⟨809,795,30546,35356⟩,
-  ⟨810,802,33285,36046⟩,
-  ⟨811,807,35354,36735⟩,
-  ⟨812,811,37084,37429⟩,
-  ⟨813,812,37771,38111⟩,
-  ⟨814,805,35686,38808⟩,
-  ⟨815,811,38109,39498⟩,
-  ⟨816,814,39497,40186⟩,
-  ⟨817,814,39842,40887⟩,
-  ⟨818,806,37414,41589⟩,
-  ⟨819,815,40886,42285⟩,
-  ⟨820,815,41233,42976⟩,
-  ⟨821,820,43328,43678⟩,
-  ⟨822,821,44025,44375⟩,
-  ⟨823,822,44725,45078⟩,
-  ⟨824,823,45441,45780⟩,
-  ⟨825,824,46130,46470⟩,
-  ⟨826,823,46129,47175⟩,
-  ⟨827,826,47533,47880⟩,
-  ⟨828,820,45773,48586⟩,
-  ⟨829,824,47530,49290⟩,
-  ⟨830,829,49638,49992⟩,
-  ⟨831,826,48936,50701⟩,
-  ⟨832,825,48933,51414⟩,
-  ⟨833,831,51414,52116⟩,
-  ⟨834,833,52471,52827⟩,
-  ⟨835,826,50339,53534⟩,
-  ⟨836,833,53181,54254⟩,
-  ⟨837,829,52110,54971⟩,
-  ⟨838,835,54608,55686⟩,
-  ⟨839,836,55328,56396⟩,
-  ⟨840,831,53879,57102⟩,
-  ⟨841,838,56746,57815⟩,
-  ⟨842,839,57456,58528⟩,
-  ⟨843,841,58528,59240⟩,
-  ⟨844,840,58526,59957⟩,
-  ⟨845,844,60317,60679⟩,
-  ⟨846,837,58159,61403⟩,
-  ⟨847,846,61763,62128⟩,
-  ⟨848,847,62497,62860⟩,
-  ⟨849,847,62860,63582⟩,
-  ⟨850,846,62859,64296⟩,
-  ⟨851,848,63933,65017⟩,
-  ⟨852,851,65377,65744⟩,
-  ⟨853,847,64292,66468⟩,
-  ⟨854,849,65374,67196⟩,
-  ⟨855,852,66836,67926⟩,
-  ⟨856,848,65738,68653⟩,
-  ⟨857,855,68653,69383⟩,
-  ⟨858,855,69017,70105⟩,
-  ⟨859,852,68282,70840⟩,
-  ⟨860,859,71212,71569⟩,
-  ⟨861,860,71940,72310⟩,
-  ⟨862,857,71209,73047⟩,
-  ⟨863,860,72678,73794⟩,
-  ⟨864,858,72305,74538⟩,
-  ⟨865,859,73043,75279⟩,
-  ⟨866,864,75278,76013⟩]
-
-private def points008 : List (ℕ × ℕ) := [(0,0),(5755,4881),(7284,6178),(10403,8833),(11178,9477),(11565,9812),(12336,10462),(13109,11120),(13882,11779),(14248,12091),(14269,12110),(14655,12438),(14657,12439),(15430,13095),(15432,13097),(16209,13759),(16986,14412),(17369,14737),(17375,14742),(17752,15069),(17765,15079),(18154,15407),(18544,15738),(19323,16393),(19325,16395),(19700,16720),(20106,17065),(20887,17728),(20889,17730),(21672,18396),(22457,19057),(22834,19373),(22843,19380),(22849,19385),(23224,19697),(23240,19709),(23242,19711),(24024,20384),(24029,20388),(24816,21058),(25605,21733),(26394,22405),(27172,23067),(27185,23077),(27579,23423),(27864,23665),(27976,23758),(28371,24098),(28767,24438),(28769,24440),(29562,25122),(29953,25459),(30355,25793),(30357,25795),(31152,26470),(31540,26798),(31949,27146),(32746,27819),(33544,28504),(33545,28505),(33929,28841),(34342,29196),(34344,29197),(35145,29880),(35922,30546),(35946,30567),(36347,30914),(36749,31245),(37140,31577),(37147,31583),(37150,31585),(37552,31926),(38357,32608),(39154,33285),(39162,33291),(39969,33983),(40776,34666),(41583,35354),(41585,35356),(41979,35686),(42394,36046),(43205,36735),(43610,37084),(43998,37414),(44016,37429),(44422,37771),(44827,38109),(44829,38111),(45642,38808),(46456,39497),(46457,39498),(46863,39842),(47272,40186),(48087,40886),(48089,40887),(48494,41233),(48906,41589),(49725,42285),(50544,42976),(50954,43328),(51365,43678),(51775,44025),(52186,44375),(52597,44725),(53009,45078),(53420,45441),(53824,45773),(53832,45780),(54243,46129),(54244,46130),(54657,46470),(55482,47175),(55892,47530),(55895,47533),(56309,47880),(57136,48586),(57544,48933),(57547,48936),(57965,49290),(58379,49638),(58794,49992),(59199,50339),(59625,50701),(60456,51414),(61281,52110),(61289,52116),(61705,52471),(62122,52827),(62538,53181),(62957,53534),(63364,53879),(63792,54254),(64209,54608),(64629,54971),(65046,55328),(65466,55686),(66305,56396),(66723,56746),(67144,57102),(67563,57456),(67985,57815),(68395,58159),(68824,58526),(68826,58528),(69669,59240),(70512,59957),(70934,60317),(71357,60679),(72202,61403),(72625,61763),(73049,62128),(73472,62497),(73894,62859),(73896,62860),(74745,63582),(75168,63933),(75590,64292),(75594,64296),(76445,65017),(76867,65374),(76870,65377),(77288,65738),(77296,65744),(78149,66468),(78574,66836),(79002,67196),(79857,67926),(80278,68282),(80712,68653),(81139,69017),(81569,69383),(82426,70105),(83285,70840),(83711,71209),(83714,71212),(84144,71569),(84574,71940),(85000,72305),(85005,72310),(85434,72678),(85862,73043),(85866,73047),(86729,73794),(87592,74538),(88456,75278),(88457,75279),(89322,76013)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check008 :
-    PLift (groupData 285656 89322 771 866 g008 points008) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts008 :
-    compareNamed primeRoster 19 17 285656 89322 points008 := by
-  decide +kernel
-
-private theorem cover008 : covers 771 866 :=
-  @groupChecked primeRoster 5000 17 285656 89322 771 866 g008 points008
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check008.down counts008
-
-private def g009 : List Row :=
-  [⟨867,861,1874,4092⟩,
-  ⟨868,855,0,4833⟩,
-  ⟨869,867,4833,5563⟩,
-  ⟨870,869,5936,6312⟩,
-  ⟨871,865,4830,7060⟩,
-  ⟨872,871,7430,7795⟩,
-  ⟨873,871,7795,8531⟩,
-  ⟨874,866,6305,9280⟩,
-  ⟨875,874,9651,10016⟩,
-  ⟨876,874,10015,10760⟩,
-  ⟨877,876,11134,11506⟩,
-  ⟨878,875,11133,12251⟩,
-  ⟨879,878,12624,13003⟩,
-  ⟨880,877,12623,13750⟩,
-  ⟨881,866,8885,14510⟩,
-  ⟨882,880,14509,15260⟩,
-  ⟨883,881,15260,16012⟩,
-  ⟨884,878,14506,16761⟩,
-  ⟨885,883,16761,17519⟩,
-  ⟨886,885,17895,18271⟩,
-  ⟨887,886,18643,19028⟩,
-  ⟨888,886,19027,19778⟩,
-  ⟨889,879,16751,20543⟩,
-  ⟨890,872,14475,21298⟩,
-  ⟨891,888,20916,22054⟩,
-  ⟨892,889,21670,22811⟩,
-  ⟨893,876,17100,23568⟩,
-  ⟨894,890,22810,24335⟩,
-  ⟨895,886,21663,25084⟩,
-  ⟨896,875,17848,25857⟩,
-  ⟨897,896,26246,26628⟩,
-  ⟨898,895,26245,27381⟩,
-  ⟨899,891,25078,28165⟩,
-  ⟨900,896,27379,28928⟩,
-  ⟨901,899,28928,29692⟩,
-  ⟨902,901,30073,30463⟩,
-  ⟨903,901,30463,31239⟩,
-  ⟨904,889,26221,32004⟩,
-  ⟨905,890,26978,32789⟩,
-  ⟨906,897,30066,33550⟩,
-  ⟨907,905,33550,34320⟩,
-  ⟨908,906,34319,35088⟩,
-  ⟨909,900,32385,35857⟩,
-  ⟨910,908,35856,36629⟩,
-  ⟨911,901,33538,37416⟩,
-  ⟨912,911,37804,38187⟩,
-  ⟨913,903,35078,38960⟩,
-  ⟨914,911,38572,39752⟩,
-  ⟨915,912,39358,40532⟩,
-  ⟨916,915,40928,41315⟩,
-  ⟨917,910,39353,42106⟩,
-  ⟨918,917,42497,42883⟩,
-  ⟨919,912,40924,43662⟩,
-  ⟨920,919,44057,44458⟩,
-  ⟨921,897,35793,45244⟩,
-  ⟨922,916,43658,46027⟩,
-  ⟨923,917,44455,46815⟩,
-  ⟨924,923,47210,47613⟩,
-  ⟨925,921,46813,48406⟩,
-  ⟨926,925,48794,49186⟩,
-  ⟨927,925,49186,49982⟩,
-  ⟨928,927,50382,50767⟩,
-  ⟨929,924,49580,51554⟩,
-  ⟨930,926,50765,52354⟩,
-  ⟨931,924,50376,53144⟩,
-  ⟨932,925,51161,53932⟩,
-  ⟨933,930,53533,54722⟩,
-  ⟨934,898,41180,55525⟩,
-  ⟨935,928,53529,56335⟩,
-  ⟨936,928,53925,57122⟩,
-  ⟨937,928,54317,57927⟩,
-  ⟨938,937,58322,58720⟩,
-  ⟨939,938,59118,59515⟩,
-  ⟨940,935,58319,60322⟩,
-  ⟨941,936,59115,61131⟩,
-  ⟨942,930,57107,61932⟩,
-  ⟨943,942,62332,62733⟩,
-  ⟨944,932,58705,63546⟩,
-  ⟨945,924,55880,64350⟩,
-  ⟨946,945,64754,65156⟩,
-  ⟨947,945,65156,65964⟩,
-  ⟨948,947,66366,66769⟩,
-  ⟨949,944,65551,67593⟩,
-  ⟨950,949,67993,68407⟩,
-  ⟨951,945,66765,69229⟩,
-  ⟨952,946,67589,70036⟩,
-  ⟨953,948,68813,70837⟩,
-  ⟨954,949,69622,71634⟩,
-  ⟨955,952,71232,72454⟩,
-  ⟨956,953,72051,73288⟩,
-  ⟨957,947,70026,74110⟩,
-  ⟨958,957,74519,74925⟩,
-  ⟨959,955,74108,75743⟩,
-  ⟨960,959,76154,76563⟩,
-  ⟨961,949,72437,77380⟩,
-  ⟨962,959,76967,78187⟩]
-
-private def points009 : List (ℕ × ℕ) := [(0,0),(2174,1874),(4775,4092),(5638,4830),(5642,4833),(6511,5563),(6945,5936),(7372,6305),(7380,6312),(8251,7060),(8686,7430),(9122,7795),(9995,8531),(10403,8885),(10868,9280),(11305,9651),(11742,10015),(11743,10016),(12618,10760),(13055,11133),(13056,11134),(13495,11506),(14372,12251),(14810,12623),(14811,12624),(15251,13003),(16130,13750),(16970,14475),(17006,14506),(17010,14509),(17011,14510),(17892,15260),(18775,16012),(19646,16751),(19658,16761),(20064,17100),(20543,17519),(20930,17848),(20985,17895),(21428,18271),(21871,18643),(22314,19027),(22315,19028),(23202,19778),(24091,20543),(24534,20916),(24980,21298),(25415,21663),(25424,21670),(25871,22054),(26760,22810),(26762,22811),(27655,23568),(28548,24335),(29435,25078),(29443,25084),(30338,25857),(30758,26221),(30785,26245),(30786,26246),(31235,26628),(31655,26978),(32130,27379),(32132,27381),(33031,28165),(33930,28928),(34831,29692),(35271,30066),(35281,30073),(35732,30463),(36635,31239),(37538,32004),(37980,32385),(38443,32789),(39336,33538),(39348,33550),(40254,34319),(40255,34320),(41150,35078),(41162,35088),(41999,35793),(42070,35856),(42071,35857),(42980,36629),(43891,37416),(44346,37804),(44802,38187),(45257,38572),(45715,38960),(46165,39353),(46170,39358),(46628,39752),(47543,40532),(47994,40924),(48000,40928),(48296,41180),(48458,41315),(49375,42106),(49833,42497),(50292,42883),(51206,43658),(51211,43662),(51670,44057),(52126,44455),(52130,44458),(53051,45244),(53972,46027),(54893,46813),(54895,46815),(55356,47210),(55818,47613),(56743,48406),(57205,48794),(57668,49186),(58128,49580),(58595,49982),(59052,50376),(59058,50382),(59520,50765),(59522,50767),(59980,51161),(60451,51554),(61380,52354),(62311,53144),(62770,53529),(62775,53533),(63234,53925),(63242,53932),(63698,54317),(64175,54722),(65108,55525),(65520,55880),(66043,56335),(66960,57107),(66978,57122),(67915,57927),(68380,58319),(68383,58322),(68834,58705),(68852,58720),(69318,59115),(69321,59118),(69791,59515),(70730,60322),(71671,61131),(72612,61932),(73083,62332),(73555,62733),(74498,63546),(75443,64350),(75915,64754),(76388,65156),(76858,65551),(77335,65964),(77808,66366),(78278,66765),(78282,66769),(79226,67589),(79231,67593),(79705,67993),(80180,68407),(80652,68813),(81131,69229),(81603,69622),(82070,70026),(82082,70036),(83035,70837),(83510,71232),(83988,71634),(84464,72051),(84925,72437),(84943,72454),(85898,73288),(86853,74108),(86855,74110),(87333,74519),(87812,74925),(88771,75743),(89250,76154),(89730,76563),(90209,76967),(90691,77380),(91652,78187)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check009 :
-    PLift (groupData 371070 91652 867 962 g009 points009) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts009 :
-    compareNamed primeRoster 19 17 371070 91652 points009 := by
-  decide +kernel
-
-private theorem cover009 : covers 867 962 :=
-  @groupChecked primeRoster 5000 17 371070 91652 867 962 g009 points009
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check009.down counts009
-
-private def g010 : List Row :=
-  [⟨963,962,11565,11980⟩,
-  ⟨964,962,11979,12806⟩,
-  ⟨965,963,12806,13634⟩,
-  ⟨966,965,14049,14461⟩,
-  ⟨967,930,0,15281⟩,
-  ⟨968,967,15699,16112⟩,
-  ⟨969,968,16528,16946⟩,
-  ⟨970,969,17362,17776⟩,
-  ⟨971,966,16526,18601⟩,
-  ⟨972,971,19009,19424⟩,
-  ⟨973,969,18599,20268⟩,
-  ⟨974,973,20689,21105⟩,
-  ⟨975,964,17349,21939⟩,
-  ⟨976,975,22350,22771⟩,
-  ⟨977,973,21937,23608⟩,
-  ⟨978,970,21098,24447⟩,
-  ⟨979,976,24022,25294⟩,
-  ⟨980,969,21515,26132⟩,
-  ⟨981,974,24018,26965⟩,
-  ⟨982,972,23597,27798⟩,
-  ⟨983,981,27798,28642⟩,
-  ⟨984,979,27377,29484⟩,
-  ⟨985,984,29906,30326⟩,
-  ⟨986,968,23574,31157⟩,
-  ⟨987,984,30738,32008⟩,
-  ⟨988,987,32422,32845⟩,
-  ⟨989,985,32007,33702⟩,
-  ⟨990,989,34123,34557⟩,
-  ⟨991,990,34981,35406⟩,
-  ⟨992,991,35834,36257⟩,
-  ⟨993,989,35404,37107⟩,
-  ⟨994,990,36255,37960⟩,
-  ⟨995,994,38387,38812⟩,
-  ⟨996,995,39240,39659⟩,
-  ⟨997,994,39239,40524⟩,
-  ⟨998,993,39237,41373⟩,
-  ⟨999,997,41373,42221⟩,
-  ⟨1000,998,42220,43081⟩,
-  ⟨1001,995,41370,43930⟩,
-  ⟨1002,1001,44348,44778⟩,
-  ⟨1003,997,43077,45643⟩,
-  ⟨1004,1001,45215,46488⟩,
-  ⟨1005,999,44774,47340⟩,
-  ⟨1006,998,44770,48207⟩,
-  ⟨1007,999,45637,49064⟩,
-  ⟨1008,1006,49063,49922⟩,
-  ⟨1009,999,46478,50790⟩,
-  ⟨1010,1009,51222,51648⟩,
-  ⟨1011,1010,52076,52509⟩,
-  ⟨1012,1006,50785,53378⟩,
-  ⟨1013,1003,49912,54238⟩,
-  ⟨1014,1011,53806,55104⟩,
-  ⟨1015,1014,55542,55971⟩,
-  ⟨1016,1014,55970,56859⟩,
-  ⟨1017,1007,53366,57718⟩,
-  ⟨1018,1006,53360,58587⟩,
-  ⟨1019,1010,55535,59462⟩,
-  ⟨1020,1019,59903,60346⟩,
-  ⟨1021,998,51167,61212⟩,
-  ⟨1022,1020,61211,62084⟩,
-  ⟨1023,1022,62519,62964⟩,
-  ⟨1024,1016,60339,63842⟩,
-  ⟨1025,1023,63842,64718⟩,
-  ⟨1026,1012,59440,65603⟩,
-  ⟨1027,1021,63840,66482⟩,
-  ⟨1028,1014,61190,67365⟩,
-  ⟨1029,1027,67365,68245⟩,
-  ⟨1030,1029,68689,69133⟩,
-  ⟨1031,1030,69573,70030⟩,
-  ⟨1032,1020,65586,70901⟩,
-  ⟨1033,1026,68683,71790⟩,
-  ⟨1034,1032,71789,72674⟩,
-  ⟨1035,1029,70899,73555⟩,
-  ⟨1036,1035,73998,74445⟩,
-  ⟨1037,1036,74892,75328⟩,
-  ⟨1038,1037,75765,76217⟩,
-  ⟨1039,1034,74890,77109⟩,
-  ⟨1040,1039,77541,77988⟩,
-  ⟨1041,1039,77988,78880⟩,
-  ⟨1042,1037,77540,79778⟩,
-  ⟨1043,1042,80220,80669⟩,
-  ⟨1044,1043,81114,81575⟩,
-  ⟨1045,1032,76645,82461⟩,
-  ⟨1046,1038,79771,83342⟩,
-  ⟨1047,1039,80663,84234⟩,
-  ⟨1048,1047,84683,85134⟩,
-  ⟨1049,1046,84682,86033⟩,
-  ⟨1050,1045,84680,86932⟩,
-  ⟨1051,1044,84677,87833⟩,
-  ⟨1052,1048,86930,88723⟩,
-  ⟨1053,1040,83766,89614⟩,
-  ⟨1054,1049,88271,90523⟩,
-  ⟨1055,1051,89612,91409⟩,
-  ⟨1056,1047,88265,92316⟩,
-  ⟨1057,1053,91407,93228⟩,
-  ⟨1058,1053,91861,94133⟩]
-
-private def points010 : List (ℕ × ℕ) := [(0,0),(13548,11565),(14029,11979),(14030,11980),(14993,12806),(15958,13634),(16440,14049),(16923,14461),(17890,15281),(18373,15699),(18857,16112),(19338,16526),(19341,16528),(19826,16946),(20295,17349),(20310,17362),(20795,17776),(21764,18599),(21766,18601),(22251,19009),(22737,19424),(23710,20268),(24196,20689),(24675,21098),(24683,21105),(25155,21515),(25656,21937),(25658,21939),(26145,22350),(26633,22771),(27569,23574),(27597,23597),(27610,23608),(28092,24018),(28097,24022),(28587,24447),(29566,25294),(30545,26132),(31526,26965),(32013,27377),(32507,27798),(33490,28642),(34473,29484),(34965,29906),(35458,30326),(35949,30738),(36443,31157),(37428,32007),(37430,32008),(37923,32422),(38417,32845),(39406,33702),(39900,34123),(40395,34557),(40890,34981),(41384,35404),(41386,35406),(41881,35834),(42375,36255),(42377,36257),(43370,37107),(44363,37960),(44860,38387),(45358,38812),(45852,39237),(45854,39239),(45855,39240),(46353,39659),(47350,40524),(48343,41370),(48347,41373),(49345,42220),(49346,42221),(50341,43077),(50345,43081),(51346,43930),(51846,44348),(52339,44770),(52343,44774),(52347,44778),(52847,45215),(53342,45637),(53350,45643),(54341,46478),(54353,46488),(55358,47340),(56363,48207),(57369,49063),(57370,49064),(58365,49912),(58377,49922),(59381,50785),(59386,50790),(59824,51167),(59890,51222),(60395,51648),(60900,52076),(61406,52509),(62399,53360),(62405,53366),(62417,53378),(62922,53806),(63430,54238),(64443,55104),(64940,55535),(64950,55542),(65457,55970),(65458,55971),(66473,56859),(67490,57718),(68507,58587),(69501,59440),(69526,59462),(70035,59903),(70537,60339),(70545,60346),(71541,61190),(71565,61211),(71566,61212),(72587,62084),(73098,62519),(73610,62964),(74629,63840),(74633,63842),(75658,64718),(76665,65586),(76683,65603),(77710,66482),(78737,67365),(79766,68245),(80274,68683),(80280,68689),(80795,69133),(81310,69573),(81826,70030),(82853,70899),(82857,70901),(83889,71789),(83890,71790),(84923,72674),(85958,73555),(86475,73998),(86993,74445),(87508,74890),(87511,74892),(88030,75328),(88548,75765),(89067,76217),(89565,76645),(90106,77109),(90622,77540),(90625,77541),(91145,77988),(92186,78880),(93219,79771),(93227,79778),(93748,80220),(94262,80663),(94270,80669),(94791,81114),(95313,81575),(96358,82461),(97403,83342),(97905,83766),(98450,84234),(98967,84677),(98970,84680),(98972,84682),(98973,84683),(99497,85134),(100546,86033),(101593,86930),(101595,86932),(102646,87833),(103161,88265),(103168,88271),(103697,88723),(104748,89612),(104750,89614),(105803,90523),(106856,91407),(106858,91409),(107382,91861),(107913,92316),(108970,93228),(110027,94133)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check010 :
-    PLift (groupData 449655 110027 963 1058 g010 points010) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts010 :
-    compareNamed primeRoster 19 17 449655 110027 points010 := by
-  decide +kernel
-
-private theorem cover010 : covers 963 1058 :=
-  @groupChecked primeRoster 5000 17 449655 110027 963 1058 g010 points010
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check010.down counts010
-
-private def g011 : List Row :=
-  [⟨1059,1056,2724,4086⟩,
-  ⟨1060,1049,5,5012⟩,
-  ⟨1061,1048,0,5920⟩,
-  ⟨1062,1061,6377,6829⟩,
-  ⟨1063,1060,6377,7733⟩,
-  ⟨1064,1063,8192,8641⟩,
-  ⟨1065,1063,8641,9549⟩,
-  ⟨1066,1062,8639,10460⟩,
-  ⟨1067,1066,10919,11382⟩,
-  ⟨1068,1062,9544,12299⟩,
-  ⟨1069,1063,10456,13220⟩,
-  ⟨1070,1068,13219,14138⟩,
-  ⟨1071,1060,9989,15059⟩,
-  ⟨1072,1067,13675,15982⟩,
-  ⟨1073,1069,15058,16891⟩,
-  ⟨1074,1068,15055,17810⟩,
-  ⟨1075,1067,15052,18739⟩,
-  ⟨1076,1075,19191,19646⟩,
-  ⟨1077,1076,20103,20571⟩,
-  ⟨1078,1075,20102,21486⟩,
-  ⟨1079,1068,17339,22393⟩,
-  ⟨1080,1079,22854,23323⟩,
-  ⟨1081,1079,23323,24247⟩,
-  ⟨1082,1064,16855,25170⟩,
-  ⟨1083,1080,24708,26106⟩,
-  ⟨1084,1076,23316,27035⟩,
-  ⟨1085,1080,25638,27962⟩,
-  ⟨1086,1067,20065,28883⟩,
-  ⟨1087,1085,28883,29803⟩,
-  ⟨1088,1085,29343,30736⟩,
-  ⟨1089,1088,31198,31660⟩,
-  ⟨1090,1088,31659,32592⟩,
-  ⟨1091,1087,31658,33529⟩,
-  ⟨1092,1083,30264,34459⟩,
-  ⟨1093,1081,29788,35399⟩,
-  ⟨1094,1093,35866,36342⟩,
-  ⟨1095,1093,36342,37280⟩,
-  ⟨1096,1095,37748,38217⟩,
-  ⟨1097,1091,36338,39168⟩,
-  ⟨1098,1092,37275,40120⟩,
-  ⟨1099,1090,36801,41064⟩,
-  ⟨1100,1095,39634,42017⟩,
-  ⟨1101,1098,41542,42953⟩,
-  ⟨1102,1101,43417,43889⟩,
-  ⟨1103,1102,44355,44834⟩,
-  ⟨1104,1090,39144,45775⟩,
-  ⟨1105,1101,44832,46725⟩,
-  ⟨1106,1105,47202,47676⟩,
-  ⟨1107,1106,48149,48630⟩,
-  ⟨1108,1106,48629,49580⟩,
-  ⟨1109,1106,49099,50530⟩,
-  ⟨1110,1105,49097,51475⟩,
-  ⟨1111,1108,51010,52448⟩,
-  ⟨1112,1111,52924,53413⟩,
-  ⟨1113,1110,52924,54361⟩,
-  ⟨1114,1112,54360,55317⟩,
-  ⟨1115,1101,49560,56278⟩,
-  ⟨1116,1103,50992,57233⟩,
-  ⟨1117,1116,57701,58181⟩,
-  ⟨1118,1117,58657,59127⟩,
-  ⟨1119,1116,58656,60096⟩,
-  ⟨1120,1119,60582,61063⟩,
-  ⟨1121,1118,60582,62025⟩,
-  ⟨1122,1112,58168,62969⟩,
-  ⟨1123,1112,58644,63934⟩,
-  ⟨1124,1111,58638,64895⟩,
-  ⟨1125,1118,62490,65859⟩,
-  ⟨1126,1125,66335,66819⟩,
-  ⟨1127,1117,62959,67785⟩,
-  ⟨1128,1116,62953,68738⟩,
-  ⟨1129,1126,68259,69714⟩,
-  ⟨1130,1129,70210,70692⟩,
-  ⟨1131,1130,71181,71668⟩,
-  ⟨1132,1129,71181,72640⟩,
-  ⟨1133,1126,70204,73607⟩,
-  ⟨1134,1131,73116,74576⟩,
-  ⟨1135,1133,74576,75538⟩,
-  ⟨1136,1135,76024,76513⟩,
-  ⟨1137,1133,75536,77497⟩,
-  ⟨1138,1136,77496,78483⟩,
-  ⟨1139,1119,69672,79453⟩,
-  ⟨1140,1127,74078,80439⟩,
-  ⟨1141,1135,78479,81415⟩,
-  ⟨1142,1136,79449,82388⟩,
-  ⟨1143,1142,82885,83374⟩,
-  ⟨1144,1143,83866,84359⟩,
-  ⟨1145,1128,76973,85339⟩,
-  ⟨1146,1133,79925,86325⟩,
-  ⟨1147,1143,85337,87314⟩,
-  ⟨1148,1138,83364,88295⟩,
-  ⟨1149,1143,86322,89282⟩,
-  ⟨1150,1149,89782,90260⟩,
-  ⟨1151,1136,83841,91243⟩,
-  ⟨1152,1151,91743,92230⟩,
-  ⟨1153,1152,92735,93229⟩,
-  ⟨1154,1148,91238,94221⟩]
-
-private def points011 : List (ℕ × ℕ) := [(0,0),(6,5),(3188,2724),(4777,4086),(5836,5012),(6897,5920),(7426,6377),(7427,6377),(7958,6829),(9021,7733),(9552,8192),(10082,8639),(10084,8641),(11144,9544),(11149,9549),(11666,9989),(12210,10456),(12214,10460),(12747,10919),(13281,11382),(14348,12299),(15416,13219),(15417,13220),(15948,13675),(16486,14138),(17549,15052),(17552,15055),(17555,15058),(17557,15059),(18628,15982),(19660,16855),(19701,16891),(20222,17339),(20774,17810),(21849,18739),(22386,19191),(22924,19646),(23417,20065),(23461,20102),(23462,20103),(24001,20571),(25078,21486),(26157,22393),(26696,22854),(27228,23316),(27236,23323),(28317,24247),(28856,24708),(29398,25170),(29936,25638),(30481,26106),(31564,27035),(32649,27962),(33734,28883),(34276,29343),(34803,29788),(34821,29803),(35354,30264),(35908,30736),(36452,31198),(36995,31658),(36996,31659),(36997,31660),(38086,32592),(39177,33529),(40268,34459),(41361,35399),(41907,35866),(42450,36338),(42454,36342),(42991,36801),(43544,37275),(43549,37280),(44096,37748),(44644,38217),(45716,39144),(45741,39168),(46286,39634),(46838,40120),(47937,41064),(48485,41542),(49036,42017),(50137,42953),(50687,43417),(51238,43889),(51789,44355),(52339,44832),(52341,44834),(53444,45775),(54549,46725),(55101,47202),(55654,47676),(56207,48149),(56760,48629),(56761,48630),(57311,49097),(57313,49099),(57844,49560),(57868,49580),(58977,50530),(59510,50992),(59530,51010),(60086,51475),(61197,52448),(61751,52924),(61752,52924),(62308,53413),(63420,54360),(63421,54361),(64534,55317),(65649,56278),(66764,57233),(67322,57701),(67868,58168),(67881,58181),(68418,58638),(68424,58644),(68438,58656),(68439,58657),(68998,59127),(70117,60096),(70675,60582),(70676,60582),(71236,61063),(72357,62025),(72911,62490),(73460,62953),(73466,62959),(73478,62969),(74601,63934),(75724,64895),(76849,65859),(77411,66335),(77974,66819),(79101,67785),(79663,68259),(80228,68738),(81307,69672),(81357,69714),(81915,70204),(81921,70210),(82486,70692),(83050,71181),(83051,71181),(83617,71668),(84748,72640),(85313,73116),(85881,73607),(86426,74078),(87014,74576),(88147,75536),(88149,75538),(88716,76024),(89284,76513),(89816,76973),(90420,77496),(90421,77497),(91554,78479),(91558,78483),(92692,79449),(92697,79453),(93245,79925),(93836,80439),(94977,81415),(96118,82388),(96689,82885),(97248,83364),(97261,83374),(97804,83841),(97832,83866),(98404,84359),(99547,85337),(99549,85339),(100690,86322),(100694,86325),(101841,87314),(102988,88295),(104137,89282),(104711,89782),(105286,90260),(106432,91238),(106437,91243),(107012,91743),(107588,92230),(108164,92735),(108741,93229),(109894,94221)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check011 :
-    PLift (groupData 555964 109894 1059 1154 g011 points011) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts011 :
-    compareNamed primeRoster 19 17 555964 109894 points011 := by
-  decide +kernel
-
-private theorem cover011 : covers 1059 1154 :=
-  @groupChecked primeRoster 5000 17 555964 109894 1059 1154 g011 points011
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check011.down counts011
-
-private def g012 : List Row :=
-  [⟨1155,1153,67,1059⟩,
-  ⟨1156,1154,1058,2057⟩,
-  ⟨1157,1152,558,3050⟩,
-  ⟨1158,1157,3543,4033⟩,
-  ⟨1159,1154,2549,5026⟩,
-  ⟨1160,1154,3047,6024⟩,
-  ⟨1161,1150,1552,7027⟩,
-  ⟨1162,1149,1546,8038⟩,
-  ⟨1163,1155,5018,9029⟩,
-  ⟨1164,1159,7523,10032⟩,
-  ⟨1165,1157,7020,11019⟩,
-  ⟨1166,1142,10,12029⟩,
-  ⟨1167,1141,0,13028⟩,
-  ⟨1168,1167,13531,14026⟩,
-  ⟨1169,1168,14525,15039⟩,
-  ⟨1170,1160,11007,16036⟩,
-  ⟨1171,1164,13526,17038⟩,
-  ⟨1172,1166,15034,18051⟩,
-  ⟨1173,1172,18555,19059⟩,
-  ⟨1174,1173,19563,20053⟩,
-  ⟨1175,1170,18552,21057⟩,
-  ⟨1176,1175,21555,22072⟩,
-  ⟨1177,1175,22072,23086⟩,
-  ⟨1178,1177,23585,24095⟩,
-  ⟨1179,1170,20547,25110⟩,
-  ⟨1180,1173,22575,26128⟩,
-  ⟨1181,1179,26128,27136⟩,
-  ⟨1182,1180,27135,28136⟩,
-  ⟨1183,1182,28636,29139⟩,
-  ⟨1184,1174,25099,30156⟩,
-  ⟨1185,1182,29644,31183⟩,
-  ⟨1186,1184,31182,32211⟩,
-  ⟨1187,1184,31689,33229⟩,
-  ⟨1188,1187,33740,34245⟩,
-  ⟨1189,1188,34751,35257⟩,
-  ⟨1190,1180,31171,36300⟩,
-  ⟨1191,1184,33734,37332⟩,
-  ⟨1192,1187,35783,38362⟩,
-  ⟨1193,1188,36819,39393⟩,
-  ⟨1194,1193,39900,40408⟩,
-  ⟨1195,1193,40408,41424⟩,
-  ⟨1196,1191,39898,42457⟩,
-  ⟨1197,1189,39387,43474⟩,
-  ⟨1198,1191,40905,44491⟩,
-  ⟨1199,1187,39378,45521⟩,
-  ⟨1200,1192,42450,46549⟩,
-  ⟨1201,1197,45519,47584⟩,
-  ⟨1202,1200,47583,48622⟩,
-  ⟨1203,1194,44996,49649⟩,
-  ⟨1204,1203,50164,50683⟩,
-  ⟨1205,1203,50683,51721⟩,
-  ⟨1206,1193,46019,52755⟩,
-  ⟨1207,1206,53259,53780⟩,
-  ⟨1208,1206,53779,54824⟩,
-  ⟨1209,1207,54824,55860⟩,
-  ⟨1210,1208,55859,56896⟩,
-  ⟨1211,1209,56896,57928⟩,
-  ⟨1212,1207,56368,58979⟩,
-  ⟨1213,1207,56892,60032⟩,
-  ⟨1214,1212,60031,61066⟩,
-  ⟨1215,1209,58976,62122⟩,
-  ⟨1216,1206,57916,63157⟩,
-  ⟨1217,1215,63157,64193⟩,
-  ⟨1218,1213,62634,65236⟩,
-  ⟨1219,1217,65236,66292⟩,
-  ⟨1220,1205,59475,67342⟩,
-  ⟨1221,1203,58947,68377⟩,
-  ⟨1222,1219,67857,69427⟩,
-  ⟨1223,1218,67855,70470⟩,
-  ⟨1224,1220,69426,71525⟩,
-  ⟨1225,1194,56269,72586⟩,
-  ⟨1226,1214,67326,73633⟩,
-  ⟨1227,1226,74159,74670⟩,
-  ⟨1228,1226,74669,75730⟩,
-  ⟨1229,1228,76248,76774⟩,
-  ⟨1230,1229,77302,77834⟩,
-  ⟨1231,1217,71505,78893⟩,
-  ⟨1232,1231,79422,79949⟩,
-  ⟨1233,1225,76768,81017⟩,
-  ⟨1234,1233,81550,82084⟩,
-  ⟨1235,1227,78887,83136⟩,
-  ⟨1236,1223,77286,84211⟩,
-  ⟨1237,1232,82610,85270⟩,
-  ⟨1238,1226,79933,86352⟩,
-  ⟨1239,1233,84208,87422⟩,
-  ⟨1240,1238,87421,88482⟩,
-  ⟨1241,1229,83121,89546⟩,
-  ⟨1242,1238,88480,90611⟩,
-  ⟨1243,1239,89545,91700⟩,
-  ⟨1244,1241,91158,92761⟩,
-  ⟨1245,1243,92761,93827⟩,
-  ⟨1246,1242,92759,94902⟩,
-  ⟨1247,1237,90600,95978⟩,
-  ⟨1248,1245,95428,97031⟩,
-  ⟨1249,1233,89519,98102⟩,
-  ⟨1250,1248,98101,99188⟩]
-
-private def points012 : List (ℕ × ℕ) := [(0,0),(12,10),(84,67),(658,558),(1238,1058),(1239,1059),(1795,1546),(1801,1552),(2394,2057),(2969,2549),(3546,3047),(3551,3050),(4129,3543),(4708,4033),(5859,5018),(5867,5026),(7026,6024),(8179,7020),(8187,7027),(8764,7523),(9348,8038),(10511,9029),(11674,10032),(12826,11007),(12839,11019),(14004,12029),(15171,13028),(15748,13526),(15754,13531),(16338,14026),(16922,14525),(17502,15034),(17507,15039),(18676,16036),(19847,17038),(21018,18051),(21601,18552),(21604,18555),(22191,19059),(22777,19563),(23364,20053),(23941,20547),(24539,21057),(25126,21555),(25714,22072),(26296,22575),(26891,23086),(27479,23585),(28068,24095),(29234,25099),(29247,25110),(30426,26128),(31606,27135),(31607,27136),(32788,28136),(33379,28636),(33971,29139),(34561,29644),(35154,30156),(36326,31171),(36338,31182),(36339,31183),(36930,31689),(37524,32211),(38711,33229),(39298,33734),(39304,33740),(39898,34245),(40492,34751),(41087,35257),(41678,35783),(42276,36300),(42868,36819),(43467,37332),(44658,38362),(45833,39378),(45843,39387),(45851,39393),(46444,39898),(46447,39900),(47044,40408),(47635,40905),(48239,41424),(49426,42450),(49434,42457),(50631,43474),(51828,44491),(52417,44996),(53025,45519),(53027,45521),(53605,46019),(54226,46549),(55426,47583),(55427,47584),(56628,48622),(57831,49649),(58432,50164),(59034,50683),(60239,51721),(61444,52755),(62047,53259),(62650,53779),(62651,53780),(63858,54824),(65066,55859),(65067,55860),(65551,56269),(65668,56368),(66272,56892),(66276,56896),(67474,57916),(67487,57928),(68658,58947),(68694,58976),(68698,58979),(69276,59475),(69910,60031),(69911,60032),(71124,61066),(72339,62122),(72943,62634),(73554,63157),(74771,64193),(75988,65236),(77207,66292),(78408,67326),(78426,67342),(79033,67855),(79035,67857),(79647,68377),(80866,69426),(80868,69427),(82091,70470),(83290,71505),(83314,71525),(84539,72586),(85764,73633),(86377,74159),(86990,74669),(86991,74670),(88218,75730),(88832,76248),(89439,76768),(89447,76774),(90040,77286),(90061,77302),(90676,77834),(91899,78887),(91907,78893),(92522,79422),(93120,79933),(93138,79949),(94371,81017),(94987,81550),(95604,82084),(96218,82610),(96821,83121),(96839,83136),(98070,84208),(98074,84211),(99311,85270),(100548,86352),(101786,87421),(101787,87422),(103024,88480),(103026,88482),(104235,89519),(104265,89545),(104267,89546),(105496,90600),(105508,90611),(106128,91158),(106751,91700),(107992,92759),(107994,92761),(109239,93827),(110484,94902),(111106,95428),(111731,95978),(112978,97031),(114226,98101),(114227,98102),(115476,99188)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check012 :
-    PLift (groupData 665774 115476 1155 1250 g012 points012) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts012 :
-    compareNamed primeRoster 19 17 665774 115476 points012 := by
-  decide +kernel
-
-private theorem cover012 : covers 1155 1250 :=
-  @groupChecked primeRoster 5000 17 665774 115476 1155 1250 g012 points012
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check012.down counts012
-
-private def g013 : List Row :=
-  [⟨1251,1246,3780,6477⟩,
-  ⟨1252,1248,5396,7541⟩,
-  ⟨1253,1250,7005,8634⟩,
-  ⟨1254,1236,0,9703⟩,
-  ⟨1255,1253,9703,10785⟩,
-  ⟨1256,1251,9165,11862⟩,
-  ⟨1257,1253,10783,12950⟩,
-  ⟨1258,1255,12413,14037⟩,
-  ⟨1259,1257,14037,15117⟩,
-  ⟨1260,1255,13486,16217⟩,
-  ⟨1261,1259,16217,17287⟩,
-  ⟨1262,1249,11307,18393⟩,
-  ⟨1263,1248,11301,19473⟩,
-  ⟨1264,1259,17835,20562⟩,
-  ⟨1265,1264,21102,21656⟩,
-  ⟨1266,1263,21101,22731⟩,
-  ⟨1267,1263,21655,23806⟩,
-  ⟨1268,1263,22194,24897⟩,
-  ⟨1269,1260,21095,25997⟩,
-  ⟨1270,1256,19449,27090⟩,
-  ⟨1271,1267,25995,28190⟩,
-  ⟨1272,1269,27647,29286⟩,
-  ⟨1273,1272,29827,30375⟩,
-  ⟨1274,1272,30374,31469⟩,
-  ⟨1275,1272,30917,32573⟩,
-  ⟨1276,1273,32019,33650⟩,
-  ⟨1277,1276,34195,34751⟩,
-  ⟨1278,1275,34195,35841⟩,
-  ⟨1279,1274,34194,36935⟩,
-  ⟨1280,1276,35839,38046⟩,
-  ⟨1281,1273,34744,39159⟩,
-  ⟨1282,1247,20971,40269⟩,
-  ⟨1283,1277,38042,41368⟩,
-  ⟨1284,1269,34172,42475⟩,
-  ⟨1285,1281,41366,43577⟩,
-  ⟨1286,1283,43026,44678⟩,
-  ⟨1287,1283,43575,45776⟩,
-  ⟨1288,1251,26390,46895⟩,
-  ⟨1289,1272,38578,48012⟩,
-  ⟨1290,1289,48560,49116⟩,
-  ⟨1291,1284,46326,50232⟩,
-  ⟨1292,1290,50231,51324⟩,
-  ⟨1293,1290,50769,52440⟩,
-  ⟨1294,1293,53002,53560⟩,
-  ⟨1295,1293,53560,54664⟩,
-  ⟨1296,1293,54106,55769⟩,
-  ⟨1297,1295,55769,56887⟩,
-  ⟨1298,1281,48530,58020⟩,
-  ⟨1299,1278,47403,59130⟩,
-  ⟨1300,1281,49642,60259⟩,
-  ⟨1301,1288,54090,61376⟩,
-  ⟨1302,1300,61375,62498⟩,
-  ⟨1303,1294,58561,63614⟩,
-  ⟨1304,1302,63613,64726⟩,
-  ⟨1305,1304,65282,65838⟩,
-  ⟨1306,1301,64167,66975⟩,
-  ⟨1307,1302,65280,68099⟩,
-  ⟨1308,1303,66410,69219⟩,
-  ⟨1309,1270,48405,70360⟩,
-  ⟨1310,1306,69217,71484⟩,
-  ⟨1311,1303,68092,72609⟩,
-  ⟨1312,1280,55656,73745⟩,
-  ⟨1313,1309,72608,74887⟩,
-  ⟨1314,1310,73743,76012⟩,
-  ⟨1315,1310,74304,77143⟩,
-  ⟨1316,1300,69191,78286⟩,
-  ⟨1317,1314,77712,79417⟩,
-  ⟨1318,1310,76005,80550⟩,
-  ⟨1319,1318,81125,81684⟩,
-  ⟨1320,1317,81124,82827⟩,
-  ⟨1321,1318,82249,83968⟩,
-  ⟨1322,1321,84533,85093⟩,
-  ⟨1323,1305,75976,86220⟩,
-  ⟨1324,1316,82821,87348⟩,
-  ⟨1325,1324,87921,88495⟩,
-  ⟨1326,1315,83380,89642⟩,
-  ⟨1327,1323,88493,90800⟩,
-  ⟨1328,1325,90217,91958⟩,
-  ⟨1329,1324,90215,93099⟩,
-  ⟨1330,1325,91381,94239⟩,
-  ⟨1331,1328,93669,95385⟩,
-  ⟨1332,1325,92516,96531⟩,
-  ⟨1333,1310,84478,97679⟩,
-  ⟨1334,1331,97105,98823⟩,
-  ⟨1335,1334,99390,99969⟩,
-  ⟨1336,1335,100538,101117⟩,
-  ⟨1337,1334,100537,102266⟩,
-  ⟨1338,1326,96515,103434⟩,
-  ⟨1339,1329,98812,104578⟩,
-  ⟨1340,1338,104577,105726⟩,
-  ⟨1341,1338,105153,106884⟩,
-  ⟨1342,1341,107450,108024⟩,
-  ⟨1343,1333,103425,109187⟩,
-  ⟨1344,1337,106302,110345⟩,
-  ⟨1345,1328,101666,111502⟩,
-  ⟨1346,1344,111501,112654⟩]
-
-private def points013 : List (ℕ × ℕ) := [(0,0),(4401,3780),(6276,5396),(7529,6477),(8153,7005),(8780,7541),(10033,8634),(10656,9165),(11286,9703),(12539,10783),(12541,10785),(13140,11301),(13147,11307),(13796,11862),(14423,12413),(15053,12950),(15678,13486),(16310,14037),(17569,15117),(18828,16217),(20089,17287),(20716,17835),(21350,18393),(22588,19449),(22613,19473),(23876,20562),(24355,20971),(24498,21095),(24507,21101),(24508,21102),(25139,21655),(25141,21656),(25770,22194),(26406,22731),(27673,23806),(28940,24897),(30207,25995),(30209,25997),(30672,26390),(31478,27090),(32112,27647),(32749,28190),(34020,29286),(34656,29827),(35292,30374),(35293,30375),(35928,30917),(36566,31469),(37202,32019),(37841,32573),(39116,33650),(39726,34172),(39751,34194),(39753,34195),(39754,34195),(40385,34744),(40393,34751),(41668,35839),(41670,35841),(42949,36935),(44224,38042),(44228,38046),(44832,38578),(45509,39159),(46790,40269),(48071,41366),(48073,41368),(49356,42475),(49997,43026),(50639,43575),(50641,43577),(51926,44678),(53213,45776),(53850,46326),(54500,46895),(55089,47403),(55789,48012),(56243,48405),(56397,48530),(56433,48560),(57078,49116),(57678,49642),(58368,50231),(58369,50232),(59013,50769),(59660,51324),(60953,52440),(61599,53002),(62246,53560),(62872,54090),(62892,54106),(63541,54664),(64708,55656),(64836,55769),(66133,56887),(67430,58020),(68069,58561),(68729,59130),(70028,60259),(71328,61375),(71329,61376),(72630,62498),(73932,63613),(73933,63614),(74581,64167),(75236,64726),(75885,65280),(75888,65282),(76541,65838),(77190,66410),(77846,66975),(79145,68092),(79153,68099),(80428,69191),(80458,69217),(80460,69219),(81769,70360),(83078,71484),(84387,72608),(84389,72609),(85698,73743),(85700,73745),(86353,74304),(87013,74887),(88286,75976),(88318,76005),(88326,76012),(89641,77143),(90297,77712),(90956,78286),(92273,79417),(93590,80550),(94248,81124),(94249,81125),(94909,81684),(95567,82249),(96220,82821),(96228,82827),(96873,83380),(97549,83968),(98143,84478),(98209,84533),(98870,85093),(100193,86220),(101516,87348),(102178,87921),(102839,88493),(102841,88495),(104166,89642),(104826,90215),(104828,90217),(105493,90800),(106153,91381),(106820,91958),(107478,92516),(108149,93099),(108812,93669),(109478,94239),(110809,95385),(112122,96515),(112140,96531),(112805,97105),(113473,97679),(114794,98812),(114806,98823),(115473,99390),(116141,99969),(116807,100537),(116808,100538),(117476,101117),(118108,101666),(118813,102266),(120138,103425),(120150,103434),(121488,104577),(121489,104578),(122157,105153),(122828,105726),(123492,106302),(124169,106884),(124839,107450),(125510,108024),(126853,109187),(128196,110345),(129540,111501),(129541,111502),(130886,112654)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check013 :
-    PLift (groupData 774972 130886 1251 1346 g013 points013) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts013 :
-    compareNamed primeRoster 19 17 774972 130886 points013 := by
-  decide +kernel
-
-private theorem cover013 : covers 1251 1346 :=
-  @groupChecked primeRoster 5000 17 774972 130886 1251 1346 g013 points013
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check013.down counts013
-
-private def g014 : List Row :=
-  [⟨1347,1328,0,11010⟩,
-  ⟨1348,1343,9259,12168⟩,
-  ⟨1349,1347,12168,13344⟩,
-  ⟨1350,1345,11579,14505⟩,
-  ⟨1351,1350,15078,15653⟩,
-  ⟨1352,1350,15652,16811⟩,
-  ⟨1353,1351,16811,17971⟩,
-  ⟨1354,1337,9230,19138⟩,
-  ⟨1355,1351,17969,20306⟩,
-  ⟨1356,1349,17387,21492⟩,
-  ⟨1357,1356,22075,22665⟩,
-  ⟨1358,1357,23247,23825⟩,
-  ⟨1359,1353,21488,24994⟩,
-  ⟨1360,1359,25578,26161⟩,
-  ⟨1361,1353,22659,27330⟩,
-  ⟨1362,1356,24990,28499⟩,
-  ⟨1363,1362,29076,29669⟩,
-  ⟨1364,1342,17920,30843⟩,
-  ⟨1365,1364,31429,32023⟩,
-  ⟨1366,1362,30841,33184⟩,
-  ⟨1367,1365,33184,34352⟩,
-  ⟨1368,1331,13772,35541⟩,
-  ⟨1369,1363,33180,36724⟩,
-  ⟨1370,1362,33176,37899⟩,
-  ⟨1371,1365,35538,39080⟩,
-  ⟨1372,1370,39079,40254⟩,
-  ⟨1373,1363,35531,41449⟩,
-  ⟨1374,1373,42035,42625⟩,
-  ⟨1375,1368,39662,43802⟩,
-  ⟨1376,1374,43801,44984⟩,
-  ⟨1377,1370,42029,46176⟩,
-  ⟨1378,1373,44393,47359⟩,
-  ⟨1379,1378,47962,48563⟩,
-  ⟨1380,1379,49156,49757⟩,
-  ⟨1381,1378,49155,50950⟩,
-  ⟨1382,1381,51535,52129⟩,
-  ⟨1383,1381,52129,53313⟩,
-  ⟨1384,1377,50343,54504⟩,
-  ⟨1385,1384,55094,55686⟩,
-  ⟨1386,1381,53903,56889⟩,
-  ⟨1387,1378,52707,58090⟩,
-  ⟨1388,1386,58089,59278⟩,
-  ⟨1389,1388,59867,60465⟩,
-  ⟨1390,1387,59866,61658⟩,
-  ⟨1391,1388,61058,62864⟩,
-  ⟨1392,1389,62265,64070⟩,
-  ⟨1393,1384,59857,65263⟩,
-  ⟨1394,1389,63466,66464⟩,
-  ⟨1395,1391,65262,67655⟩,
-  ⟨1396,1394,67654,68851⟩,
-  ⟨1397,1394,68253,70072⟩,
-  ⟨1398,1395,69464,71268⟩,
-  ⟨1399,1397,71268,72476⟩,
-  ⟨1400,1394,70069,73692⟩,
-  ⟨1401,1400,74297,74897⟩,
-  ⟨1402,1366,54365,76110⟩,
-  ⟨1403,1396,73087,77321⟩,
-  ⟨1404,1398,74892,78547⟩,
-  ⟨1405,1402,77937,79764⟩,
-  ⟨1406,1395,74283,80985⟩,
-  ⟨1407,1406,81591,82194⟩,
-  ⟨1408,1403,80376,83405⟩,
-  ⟨1409,1408,84006,84614⟩,
-  ⟨1410,1408,84613,85832⟩,
-  ⟨1411,1393,76075,87051⟩,
-  ⟨1412,1404,83397,88258⟩,
-  ⟨1413,1412,88871,89475⟩,
-  ⟨1414,1408,87046,90681⟩,
-  ⟨1415,1404,85214,91910⟩,
-  ⟨1416,1403,85208,93123⟩,
-  ⟨1417,1384,74177,94337⟩,
-  ⟨1418,1412,91906,95553⟩,
-  ⟨1419,1410,91283,96782⟩,
-  ⟨1420,1419,97383,97992⟩,
-  ⟨1421,1416,96169,99219⟩,
-  ⟨1422,1409,92500,100440⟩,
-  ⟨1423,1416,97378,101676⟩,
-  ⟨1424,1413,96159,102904⟩,
-  ⟨1425,1418,99831,104128⟩,
-  ⟨1426,1415,98594,105346⟩,
-  ⟨1427,1425,105346,106580⟩,
-  ⟨1428,1391,85077,107818⟩,
-  ⟨1429,1420,103505,109055⟩,
-  ⟨1430,1423,105955,110283⟩,
-  ⟨1431,1430,110901,111520⟩,
-  ⟨1432,1430,111519,112760⟩,
-  ⟨1433,1429,111518,114005⟩,
-  ⟨1434,1428,111515,115246⟩,
-  ⟨1435,1434,115855,116472⟩,
-  ⟨1436,1431,114618,117709⟩,
-  ⟨1437,1433,116471,118936⟩,
-  ⟨1438,1437,119562,120184⟩,
-  ⟨1439,1438,120802,121419⟩,
-  ⟨1440,1438,121418,122665⟩,
-  ⟨1441,1439,122665,123913⟩,
-  ⟨1442,1438,122663,125158⟩]
-
-private def points014 : List (ℕ × ℕ) := [(0,0),(10741,9230),(10774,9259),(12797,11010),(13467,11579),(14144,12168),(15493,13344),(15996,13772),(16842,14505),(17517,15078),(18192,15652),(18193,15653),(19544,16811),(20214,17387),(20836,17920),(20895,17969),(20897,17971),(22250,19138),(23605,20306),(24956,21488),(24960,21492),(25638,22075),(26309,22659),(26317,22665),(26995,23247),(27674,23825),(29028,24990),(29033,24994),(29712,25578),(30392,26161),(31753,27330),(33114,28499),(33795,29076),(34477,29669),(35838,30841),(35840,30843),(36522,31429),(37205,32023),(38562,33176),(38566,33180),(38570,33184),(39937,34352),(41292,35531),(41300,35538),(41304,35541),(42673,36724),(44042,37899),(45412,39079),(45413,39080),(46092,39662),(46784,40254),(48157,41449),(48837,42029),(48843,42035),(49530,42625),(50904,43801),(50905,43802),(51589,44393),(52280,44984),(53657,46176),(55034,47359),(55723,47962),(56413,48563),(57101,49155),(57102,49156),(57792,49757),(58476,50343),(59173,50950),(59863,51535),(60554,52129),(61235,52707),(61937,53313),(62625,53903),(63158,54365),(63320,54504),(64012,55094),(64705,55686),(66090,56889),(67476,58089),(67477,58090),(68864,59278),(69548,59857),(69557,59866),(69558,59867),(70253,60465),(70946,61058),(71642,61658),(72336,62265),(73033,62864),(73725,63466),(74424,64070),(75815,65262),(75817,65263),(77210,66464),(78604,67654),(78605,67655),(79301,68253),(80000,68851),(80697,69464),(81392,70069),(81397,70072),(82794,71268),(84193,72476),(84886,73087),(85592,73692),(86156,74177),(86277,74283),(86292,74297),(86988,74892),(86993,74897),(88354,76075),(88394,76110),(89797,77321),(90497,77937),(91200,78547),(92605,79764),(93304,80376),(94010,80985),(94713,81591),(95417,82194),(96816,83397),(96824,83405),(97528,84006),(98232,84613),(98233,84614),(98766,85077),(98916,85208),(98922,85214),(99642,85832),(101048,87046),(101053,87051),(102464,88258),(103170,88871),(103877,89475),(105290,90681),(105987,91283),(106700,91906),(106705,91910),(107391,92500),(108120,93123),(109537,94337),(110954,95553),(111648,96159),(111660,96169),(112373,96782),(113076,97378),(113082,97383),(113792,97992),(114487,98594),(115213,99219),(115917,99831),(116634,100440),(118057,101676),(119480,102904),(120182,103505),(120905,104128),(122330,105346),(123037,105955),(123757,106580),(125184,107818),(126613,109055),(128042,110283),(128757,110901),(129468,111515),(129471,111518),(129472,111519),(129473,111520),(130904,112760),(132337,114005),(133050,114618),(133770,115246),(134487,115855),(135203,116471),(135205,116472),(136640,117709),(138077,118936),(138795,119562),(139514,120184),(140233,120802),(140952,121418),(140953,121419),(142390,122663),(142392,122665),(143833,123913),(145274,125158)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check014 :
-    PLift (groupData 894408 145274 1347 1442 g014 points014) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts014 :
-    compareNamed primeRoster 19 18 894408 145274 points014 := by
-  decide +kernel
-
-private theorem cover014 : covers 1347 1442 :=
-  @groupChecked primeRoster 5000 18 894408 145274 1347 1442 g014 points014
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check014.down counts014
-
-private def g015 : List Row :=
-  [⟨1443,1435,5594,10593⟩,
-  ⟨1444,1425,0,11841⟩,
-  ⟨1445,1426,1228,13079⟩,
-  ⟨1446,1444,13078,14325⟩,
-  ⟨1447,1446,14950,15571⟩,
-  ⟨1448,1443,13694,16835⟩,
-  ⟨1449,1444,14947,18083⟩,
-  ⟨1450,1441,13688,19326⟩,
-  ⟨1451,1438,12445,20576⟩,
-  ⟨1452,1445,17452,21825⟩,
-  ⟨1453,1452,22450,23076⟩,
-  ⟨1454,1453,23711,24335⟩,
-  ⟨1455,1446,19944,25581⟩,
-  ⟨1456,1454,25580,26845⟩,
-  ⟨1457,1455,26845,28103⟩,
-  ⟨1458,1455,27472,29366⟩,
-  ⟨1459,1442,19922,30615⟩,
-  ⟨1460,1458,30614,31875⟩,
-  ⟨1461,1459,31875,33139⟩,
-  ⟨1462,1455,29985,34393⟩,
-  ⟨1463,1461,34393,35659⟩,
-  ⟨1464,1463,36290,36919⟩,
-  ⟨1465,1462,36289,38174⟩,
-  ⟨1466,1465,38808,39438⟩,
-  ⟨1467,1464,38807,40715⟩,
-  ⟨1468,1467,41342,41975⟩,
-  ⟨1469,1466,41341,43228⟩,
-  ⟨1470,1467,42604,44492⟩,
-  ⟨1471,1470,45124,45757⟩,
-  ⟨1472,1467,43850,47043⟩,
-  ⟨1473,1469,45755,48312⟩,
-  ⟨1474,1461,41324,49584⟩,
-  ⟨1475,1464,43839,50861⟩,
-  ⟨1476,1475,51486,52121⟩,
-  ⟨1477,1472,50212,53402⟩,
-  ⟨1478,1467,47672,54684⟩,
-  ⟨1479,1473,52118,55962⟩,
-  ⟨1480,1471,51478,57231⟩,
-  ⟨1481,1478,56595,58510⟩,
-  ⟨1482,1468,50840,59791⟩,
-  ⟨1483,1481,59791,61083⟩,
-  ⟨1484,1480,59789,62374⟩,
-  ⟨1485,1484,63011,63647⟩,
-  ⟨1486,1482,62373,64924⟩,
-  ⟨1487,1477,59780,66194⟩,
-  ⟨1488,1481,63005,67494⟩,
-  ⟨1489,1485,66192,68781⟩,
-  ⟨1490,1481,64282,70080⟩,
-  ⟨1491,1475,61054,71373⟩,
-  ⟨1492,1484,67487,72658⟩,
-  ⟨1493,1452,47502,73932⟩,
-  ⟨1494,1482,67477,75224⟩,
-  ⟨1495,1485,70071,76513⟩,
-  ⟨1496,1475,64247,77802⟩,
-  ⟨1497,1496,78449,79097⟩,
-  ⟨1498,1497,79748,80394⟩,
-  ⟨1499,1489,75214,81688⟩,
-  ⟨1500,1494,79092,82979⟩,
-  ⟨1501,1488,75855,84293⟩,
-  ⟨1502,1501,84935,85577⟩,
-  ⟨1503,1501,85577,86857⟩,
-  ⟨1504,1490,79074,88155⟩,
-  ⟨1505,1504,88808,89448⟩,
-  ⟨1506,1488,79060,90747⟩,
-  ⟨1507,1494,83622,92037⟩,
-  ⟨1508,1507,92674,93325⟩,
-  ⟨1509,1505,92035,94632⟩,
-  ⟨1510,1503,91386,95938⟩,
-  ⟨1511,1492,84895,97257⟩,
-  ⟨1512,1510,97256,98571⟩,
-  ⟨1513,1510,97919,99876⟩,
-  ⟨1514,1509,97917,101181⟩,
-  ⟨1515,1489,85504,102492⟩,
-  ⟨1516,1514,102491,103796⟩,
-  ⟨1517,1480,80893,105095⟩,
-  ⟨1518,1517,105751,106407⟩,
-  ⟨1519,1517,106407,107735⟩,
-  ⟨1520,1504,98542,109035⟩,
-  ⟨1521,1515,106405,110355⟩,
-  ⟨1522,1521,111015,111673⟩,
-  ⟨1523,1520,111014,112992⟩,
-  ⟨1524,1523,113657,114318⟩,
-  ⟨1525,1501,99814,115647⟩,
-  ⟨1526,1524,115646,116949⟩,
-  ⟨1527,1521,114316,118284⟩,
-  ⟨1528,1525,117613,119594⟩,
-  ⟨1529,1524,117612,120914⟩,
-  ⟨1530,1521,116289,122237⟩,
-  ⟨1531,1522,117606,123559⟩,
-  ⟨1532,1525,120247,124900⟩,
-  ⟨1533,1528,122890,126224⟩,
-  ⟨1534,1531,125555,127549⟩,
-  ⟨1535,1523,120897,128878⟩,
-  ⟨1536,1535,129539,130194⟩,
-  ⟨1537,1519,119560,131522⟩,
-  ⟨1538,1495,104255,132839⟩]
-
-private def points015 : List (ℕ × ℕ) := [(0,0),(1435,1228),(6503,5594),(12275,10593),(13718,11841),(14419,12445),(15162,13078),(15163,13079),(15875,13688),(15882,13694),(16608,14325),(17328,14947),(17331,14950),(18055,15571),(19502,16835),(20220,17452),(20951,18083),(22400,19326),(23089,19922),(23115,19944),(23851,20576),(25302,21825),(26028,22450),(26755,23076),(27481,23711),(28208,24335),(29662,25580),(29663,25581),(31118,26845),(31845,27472),(32575,28103),(34032,29366),(34755,29985),(35490,30614),(35491,30615),(36950,31875),(38411,33139),(39872,34393),(41335,35659),(42065,36289),(42066,36290),(42798,36919),(44263,38174),(44994,38807),(44995,38808),(45728,39438),(47195,40715),(47907,41324),(47927,41341),(47928,41342),(48662,41975),(49395,42604),(50131,43228),(50850,43839),(50862,43850),(51600,44492),(52335,45124),(53069,45755),(53071,45757),(54542,47043),(55068,47502),(55263,47672),(56015,48312),(57488,49584),(58222,50212),(58938,50840),(58963,50861),(59690,51478),(59700,51486),(60434,52118),(60438,52121),(61915,53402),(63392,54684),(64871,55962),(65609,56595),(66350,57231),(67831,58510),(69300,59780),(69310,59789),(69312,59791),(70763,61054),(70795,61083),(72276,62373),(72278,62374),(73014,63005),(73020,63011),(73763,63647),(74450,64247),(74495,64282),(75248,64924),(76733,66192),(76735,66194),(78204,67477),(78214,67487),(78222,67494),(79711,68781),(81188,70071),(81200,70080),(82691,71373),(84182,72658),(85675,73932),(87156,75214),(87168,75224),(87894,75855),(88663,76513),(90158,77802),(90906,78449),(91614,79060),(91630,79074),(91650,79092),(91655,79097),(92403,79748),(93152,80394),(93730,80893),(94651,81688),(96150,82979),(96879,83622),(97651,84293),(98356,84895),(98401,84935),(99068,85504),(99152,85577),(100655,86857),(102158,88155),(102910,88808),(103663,89448),(105168,90747),(105915,91386),(106673,92035),(106675,92037),(107428,92674),(108182,93325),(109691,94632),(111200,95938),(112710,97256),(112711,97257),(113463,97917),(113465,97919),(114190,98542),(114222,98571),(115663,99814),(115735,99876),(117248,101181),(118762,102491),(118763,102492),(120278,103796),(120805,104255),(121795,105095),(122553,105751),(123308,106405),(123312,106407),(124831,107735),(126350,109035),(127871,110355),(128630,111014),(128631,111015),(129392,111673),(130915,112992),(131676,113657),(132434,114316),(132438,114318),(133962,115646),(133963,115647),(134715,116289),(135488,116949),(136241,117606),(136248,117612),(136250,117613),(137015,118284),(138502,119560),(138542,119594),(139300,120247),(140053,120897),(140071,120914),(141600,122237),(142362,122890),(143131,123559),(144662,124900),(145427,125555),(146195,126224),(147728,127549),(149263,128878),(150030,129539),(150798,130194),(152335,131522),(153872,132839)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check015 :
-    PLift (groupData 1028850 153872 1443 1538 g015 points015) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts015 :
-    compareNamed primeRoster 19 18 1028850 153872 points015 := by
-  decide +kernel
-
-private theorem cover015 : covers 1443 1538 :=
-  @groupChecked primeRoster 5000 18 1028850 153872 1443 1538 g015 points015
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check015.down counts015
-
-private def g016 : List Row :=
-  [⟨1539,1533,8,3984⟩,
-  ⟨1540,1538,3983,5326⟩,
-  ⟨1541,1531,0,6654⟩,
-  ⟨1542,1532,1329,7990⟩,
-  ⟨1543,1540,7326,9324⟩,
-  ⟨1544,1543,9983,10648⟩,
-  ⟨1545,1538,7321,11986⟩,
-  ⟨1546,1544,11985,13304⟩,
-  ⟨1547,1546,13974,14647⟩,
-  ⟨1548,1546,14646,16001⟩,
-  ⟨1549,1541,11980,17319⟩,
-  ⟨1550,1547,16660,18668⟩,
-  ⟨1551,1547,17318,20001⟩,
-  ⟨1552,1546,17315,21354⟩,
-  ⟨1553,1552,22032,22702⟩,
-  ⟨1554,1535,11285,24037⟩,
-  ⟨1555,1550,22029,25370⟩,
-  ⟨1556,1555,26049,26718⟩,
-  ⟨1557,1551,24034,28062⟩,
-  ⟨1558,1550,24030,29409⟩,
-  ⟨1559,1558,30081,30764⟩,
-  ⟨1560,1559,31437,32116⟩,
-  ⟨1561,1560,32786,33460⟩,
-  ⟨1562,1560,33459,34828⟩,
-  ⟨1563,1556,31431,36169⟩,
-  ⟨1564,1563,36840,37509⟩,
-  ⟨1565,1564,38192,38866⟩,
-  ⟨1566,1560,36165,40216⟩,
-  ⟨1567,1562,38189,41566⟩,
-  ⟨1568,1567,42243,42918⟩,
-  ⟨1569,1568,43591,44267⟩,
-  ⟨1570,1565,42240,45618⟩,
-  ⟨1571,1563,41560,46985⟩,
-  ⟨1572,1565,43587,48346⟩,
-  ⟨1573,1566,44946,49713⟩,
-  ⟨1574,1550,34763,51072⟩,
-  ⟨1575,1569,48343,52437⟩,
-  ⟨1576,1573,51757,53804⟩,
-  ⟨1577,1575,53804,55158⟩,
-  ⟨1578,1577,55827,56519⟩,
-  ⟨1579,1573,53800,57894⟩,
-  ⟨1580,1579,58570,59257⟩,
-  ⟨1581,1574,55821,60622⟩,
-  ⟨1582,1580,60621,61980⟩,
-  ⟨1583,1568,53094,63346⟩,
-  ⟨1584,1578,60617,64722⟩,
-  ⟨1585,1578,61300,66087⟩,
-  ⟨1586,1585,66767,67451⟩,
-  ⟨1587,1586,68147,68838⟩,
-  ⟨1588,1586,68837,70214⟩,
-  ⟨1589,1564,54416,71566⟩,
-  ⟨1590,1589,72252,72944⟩,
-  ⟨1591,1589,72944,74302⟩,
-  ⟨1592,1588,72942,75687⟩,
-  ⟨1593,1592,76378,77074⟩,
-  ⟨1594,1588,74297,78448⟩,
-  ⟨1595,1588,74987,79837⟩,
-  ⟨1596,1589,76372,81215⟩,
-  ⟨1597,1593,79835,82596⟩,
-  ⟨1598,1581,72222,83974⟩,
-  ⟨1599,1598,84659,85358⟩,
-  ⟨1600,1589,79131,86744⟩,
-  ⟨1601,1600,87432,88120⟩,
-  ⟨1602,1598,86742,89513⟩,
-  ⟨1603,1599,88119,90894⟩,
-  ⟨1604,1602,90893,92270⟩,
-  ⟨1605,1560,62449,93659⟩,
-  ⟨1606,1603,92972,95034⟩,
-  ⟨1607,1603,93657,96410⟩,
-  ⟨1608,1593,87407,97800⟩,
-  ⟨1609,1608,98493,99195⟩,
-  ⟨1610,1609,99885,100589⟩,
-  ⟨1611,1606,98491,101978⟩,
-  ⟨1612,1611,102673,103372⟩,
-  ⟨1613,1612,104068,104772⟩,
-  ⟨1614,1613,105472,106172⟩,
-  ⟨1615,1612,105471,107577⟩,
-  ⟨1616,1606,101967,108978⟩,
-  ⟨1617,1605,101963,110364⟩,
-  ⟨1618,1610,106164,111753⟩,
-  ⟨1619,1616,111055,113167⟩,
-  ⟨1620,1615,111053,114562⟩,
-  ⟨1621,1607,106150,115974⟩,
-  ⟨1622,1618,114560,117371⟩,
-  ⟨1623,1614,112451,118758⟩,
-  ⟨1624,1622,118757,120170⟩,
-  ⟨1625,1616,115258,121588⟩,
-  ⟨1626,1625,122278,122982⟩,
-  ⟨1627,1623,121586,124383⟩,
-  ⟨1628,1621,120875,125786⟩,
-  ⟨1629,1595,103244,127198⟩,
-  ⟨1630,1628,127197,128594⟩,
-  ⟨1631,1630,129294,129997⟩,
-  ⟨1632,1629,129293,131424⟩,
-  ⟨1633,1632,132112,132822⟩,
-  ⟨1634,1633,133530,134246⟩]
-
-private def points016 : List (ℕ × ℕ) := [(0,0),(8,8),(1536,1329),(4624,3983),(4625,3984),(6164,5326),(7705,6654),(8469,7321),(8474,7326),(9246,7990),(10789,9324),(11560,9983),(12332,10648),(13059,11285),(13869,11980),(13876,11985),(13877,11986),(15422,13304),(16195,13974),(16968,14646),(16969,14647),(18516,16001),(19289,16660),(20060,17315),(20063,17318),(20065,17319),(21614,18668),(23165,20001),(24716,21354),(25489,22029),(25492,22032),(26269,22702),(27814,24030),(27818,24034),(27822,24037),(29377,25370),(30154,26049),(30932,26718),(32489,28062),(34046,29409),(34825,30081),(35605,30764),(36378,31431),(36384,31437),(37164,32116),(37944,32786),(38724,33459),(38725,33460),(40214,34763),(40286,34828),(41844,36165),(41849,36169),(42630,36840),(43412,37509),(44191,38189),(44194,38192),(44977,38866),(46542,40216),(48101,41560),(48109,41566),(48889,42240),(48892,42243),(49676,42918),(50454,43587),(50460,43591),(51245,44267),(52023,44946),(52814,45618),(54385,46985),(55952,48343),(55956,48346),(57529,49713),(59102,51072),(59888,51757),(60677,52437),(61436,53094),(62248,53800),(62252,53804),(62962,54416),(63829,55158),(64611,55821),(64617,55827),(65406,56519),(66985,57894),(67774,58570),(68564,59257),(70140,60617),(70144,60621),(70145,60622),(70929,61300),(71726,61980),(72264,62449),(73309,63346),(74892,64722),(76477,66087),(77269,66767),(78062,67451),(78855,68147),(79648,68837),(79649,68838),(81236,70214),(82825,71566),(83583,72222),(83619,72252),(84412,72942),(84414,72944),(86000,74297),(86005,74302),(86794,74987),(87596,75687),(88386,76372),(88392,76378),(89189,77074),(90782,78448),(91564,79131),(92375,79835),(92377,79837),(93972,81215),(95569,82596),(97166,83974),(97965,84659),(98765,85358),(100362,86742),(100364,86744),(101136,87407),(101164,87432),(101963,88119),(101965,88120),(103566,89513),(105168,90893),(105169,90894),(106772,92270),(107573,92972),(108375,93657),(108377,93659),(109982,95034),(111589,96410),(113196,97800),(113997,98491),(114000,98493),(114805,99195),(115609,99885),(116414,100589),(118007,101963),(118012,101967),(118025,101978),(118830,102673),(119492,103244),(119636,103372),(120442,104068),(121249,104772),(122054,105471),(122055,105472),(122838,106150),(122854,106164),(122862,106172),(124477,107577),(126092,108978),(127709,110364),(128514,111053),(128516,111055),(129326,111753),(130125,112451),(130945,113167),(132562,114560),(132564,114562),(133364,115258),(134185,115974),(135806,117371),(137428,118757),(137429,118758),(139052,120170),(139858,120875),(140675,121586),(140677,121588),(141489,122278),(142302,122982),(143929,124383),(145556,125786),(147184,127197),(147185,127198),(148814,128594),(149628,129293),(149629,129294),(150445,129997),(152076,131424),(152892,132112),(153709,132822),(154525,133530),(155342,134246)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check016 :
-    PLift (groupData 1179636 155342 1539 1634 g016 points016) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts016 :
-    compareNamed primeRoster 19 18 1179636 155342 points016 := by
-  decide +kernel
-
-private theorem cover016 : covers 1539 1634 :=
-  @groupChecked primeRoster 5000 18 1179636 155342 1539 1634 g016 points016
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check016.down counts016
-
-private def g017 : List Row :=
-  [⟨1635,1634,8514,9225⟩,
-  ⟨1636,1634,9224,10627⟩,
-  ⟨1637,1620,0,12044⟩,
-  ⟨1638,1621,1412,13468⟩,
-  ⟨1639,1637,13468,14878⟩,
-  ⟨1640,1629,8504,16293⟩,
-  ⟨1641,1638,15583,17708⟩,
-  ⟨1642,1640,17707,19122⟩,
-  ⟨1643,1642,19832,20541⟩,
-  ⟨1644,1619,4185,21968⟩,
-  ⟨1645,1643,21968,23384⟩,
-  ⟨1646,1644,23383,24800⟩,
-  ⟨1647,1644,24092,26226⟩,
-  ⟨1648,1647,26938,27649⟩,
-  ⟨1649,1648,28359,29057⟩,
-  ⟨1650,1649,29778,30502⟩,
-  ⟨1651,1637,21947,31937⟩,
-  ⟨1652,1651,32650,33373⟩,
-  ⟨1653,1651,33373,34799⟩,
-  ⟨1654,1653,35519,36243⟩,
-  ⟨1655,1652,35518,37688⟩,
-  ⟨1656,1652,36242,39105⟩,
-  ⟨1657,1651,36240,40538⟩,
-  ⟨1658,1648,34787,41974⟩,
-  ⟨1659,1657,41974,43410⟩,
-  ⟨1660,1650,37677,44860⟩,
-  ⟨1661,1657,43408,46297⟩,
-  ⟨1662,1652,40527,47720⟩,
-  ⟨1663,1660,47011,49159⟩,
-  ⟨1664,1663,49875,50594⟩,
-  ⟨1665,1656,45563,52035⟩,
-  ⟨1666,1654,44843,53478⟩,
-  ⟨1667,1650,42669,54926⟩,
-  ⟨1668,1657,48422,56367⟩,
-  ⟨1669,1659,50584,57812⟩,
-  ⟨1670,1666,56365,59262⟩,
-  ⟨1671,1657,50573,60711⟩,
-  ⟨1672,1659,52739,62154⟩,
-  ⟨1673,1660,54187,63611⟩,
-  ⟨1674,1671,62892,65050⟩,
-  ⟨1675,1673,65050,66486⟩,
-  ⟨1676,1672,65048,67937⟩,
-  ⟨1677,1671,65046,69368⟩,
-  ⟨1678,1675,68651,70815⟩,
-  ⟨1679,1677,70815,72265⟩,
-  ⟨1680,1677,71541,73708⟩,
-  ⟨1681,1678,72986,75161⟩,
-  ⟨1682,1675,71536,76636⟩,
-  ⟨1683,1674,71532,78085⟩,
-  ⟨1684,1667,67179,79520⟩,
-  ⟨1685,1680,77356,80970⟩,
-  ⟨1686,1646,53305,82434⟩,
-  ⟨1687,1680,78792,83900⟩,
-  ⟨1688,1683,81702,85353⟩,
-  ⟨1689,1687,85353,86819⟩,
-  ⟨1690,1688,86818,88275⟩,
-  ⟨1691,1681,82427,89753⟩,
-  ⟨1692,1691,90486,91219⟩,
-  ⟨1693,1690,90485,92676⟩,
-  ⟨1694,1693,93404,94150⟩,
-  ⟨1695,1690,91946,95621⟩,
-  ⟨1696,1695,96351,97096⟩,
-  ⟨1697,1693,95620,98571⟩,
-  ⟨1698,1692,95617,100034⟩,
-  ⟨1699,1683,89724,101505⟩,
-  ⟨1700,1699,102239,102976⟩,
-  ⟨1701,1700,103710,104452⟩,
-  ⟨1702,1698,102974,105929⟩,
-  ⟨1703,1702,106677,107402⟩,
-  ⟨1704,1702,107401,108882⟩,
-  ⟨1705,1704,109615,110355⟩,
-  ⟨1706,1699,106673,111823⟩,
-  ⟨1707,1692,102215,113309⟩,
-  ⟨1708,1705,112567,114792⟩,
-  ⟨1709,1702,111084,116257⟩,
-  ⟨1710,1709,117001,117743⟩,
-  ⟨1711,1707,116255,119228⟩,
-  ⟨1712,1702,113296,120703⟩,
-  ⟨1713,1712,121451,122201⟩,
-  ⟨1714,1711,121450,123668⟩,
-  ⟨1715,1712,122938,125158⟩,
-  ⟨1716,1712,123667,126656⟩,
-  ⟨1717,1716,127396,128152⟩,
-  ⟨1718,1716,128151,129628⟩,
-  ⟨1719,1717,129628,131120⟩,
-  ⟨1720,1716,129626,132623⟩,
-  ⟨1721,1709,125144,134109⟩,
-  ⟨1722,1716,131115,135590⟩,
-  ⟨1723,1718,133367,137076⟩,
-  ⟨1724,1720,135588,138573⟩,
-  ⟨1725,1722,137815,140066⟩,
-  ⟨1726,1718,135582,141567⟩,
-  ⟨1727,1725,141567,143053⟩,
-  ⟨1728,1724,141566,144535⟩,
-  ⟨1729,1728,145289,146041⟩,
-  ⟨1730,1728,146040,147543⟩]
-
-private def points017 : List (ℕ × ℕ) := [(0,0),(1629,1412),(4848,4185),(9810,8504),(9825,8514),(10642,9224),(10643,9225),(12278,10627),(13915,12044),(15552,13468),(17191,14878),(18009,15583),(18830,16293),(20470,17707),(20471,17708),(22112,19122),(22933,19832),(23755,20541),(25374,21947),(25398,21968),(27042,23383),(27043,23384),(27864,24092),(28688,24800),(30335,26226),(31158,26938),(31982,27649),(32806,28359),(33631,29057),(34455,29778),(35280,30502),(36931,31937),(37756,32650),(38582,33373),(40222,34787),(40235,34799),(41060,35518),(41061,35519),(41884,36240),(41886,36242),(41888,36243),(43530,37677),(43543,37688),(45198,39105),(46842,40527),(46855,40538),(48512,41974),(49305,42669),(50169,43408),(50171,43410),(51812,44843),(51830,44860),(52650,45563),(53491,46297),(54320,47011),(55152,47720),(55968,48422),(56815,49159),(57646,49875),(58454,50573),(58466,50584),(58478,50594),(60143,52035),(60954,52739),(61608,53305),(61808,53478),(62620,54187),(63475,54926),(65140,56365),(65142,56367),(66811,57812),(68480,59262),(70151,60711),(71822,62154),(72657,62892),(73495,63611),(75164,65046),(75166,65048),(75168,65050),(76843,66486),(77644,67179),(78518,67937),(79355,68651),(80195,69368),(81872,70815),(82701,71532),(82705,71536),(82710,71541),(83551,72265),(84389,72986),(85230,73708),(86911,75161),(88592,76636),(89430,77356),(90275,78085),(91110,78792),(91958,79520),(93643,80970),(94482,81702),(95316,82427),(95328,82434),(97015,83900),(98702,85353),(100390,86818),(100391,86819),(102080,88275),(103739,89724),(103771,89753),(104615,90485),(104616,90486),(105462,91219),(106305,91946),(107155,92676),(108001,93404),(108848,94150),(110538,95617),(110541,95620),(110543,95621),(111390,96351),(112238,97096),(113935,98571),(115632,100034),(117331,101505),(118152,102215),(118180,102239),(119028,102974),(119030,102976),(119880,103710),(120731,104452),(122432,105929),(123277,106673),(123283,106677),(124134,107401),(124135,107402),(125838,108882),(126690,109615),(127543,110355),(128389,111084),(129248,111823),(130100,112567),(130942,113296),(130955,113309),(132662,114792),(134369,116255),(134371,116257),(135225,117001),(136080,117743),(137791,119228),(139502,120703),(140357,121450),(140358,121451),(141215,122201),(142070,122938),(142926,123667),(142928,123668),(144625,125144),(144643,125158),(146358,126656),(147216,127396),(148074,128151),(148075,128152),(149790,129626),(149792,129628),(151506,131115),(151511,131120),(153230,132623),(154087,133367),(154951,134109),(156664,135582),(156670,135588),(156672,135590),(158395,137076),(159255,137815),(160118,138573),(161843,140066),(163566,141566),(163568,141567),(165295,143053),(167022,144535),(167886,145289),(168750,146040),(168751,146041),(170480,147543)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check017 :
-    PLift (groupData 1325970 170480 1635 1730 g017 points017) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts017 :
-    compareNamed primeRoster 19 18 1325970 170480 points017 := by
-  decide +kernel
-
-private theorem cover017 : covers 1635 1730 :=
-  @groupChecked primeRoster 5000 18 1325970 170480 1635 1730 g017 points017
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check017.down counts017
-
-private def g018 : List Row :=
-  [⟨1731,1729,6820,8318⟩,
-  ⟨1732,1727,6074,9811⟩,
-  ⟨1733,1727,6816,11306⟩,
-  ⟨1734,1733,12054,12812⟩,
-  ⟨1735,1731,11304,14313⟩,
-  ⟨1736,1733,13555,15806⟩,
-  ⟨1737,1736,16562,17324⟩,
-  ⟨1738,1735,16561,18831⟩,
-  ⟨1739,1735,17323,20344⟩,
-  ⟨1740,1711,0,21841⟩,
-  ⟨1741,1734,18073,23356⟩,
-  ⟨1742,1735,19575,24863⟩,
-  ⟨1743,1725,12778,26382⟩,
-  ⟨1744,1737,22592,27899⟩,
-  ⟨1745,1737,23350,29401⟩,
-  ⟨1746,1741,27142,30920⟩,
-  ⟨1747,1746,31674,32441⟩,
-  ⟨1748,1744,30918,33951⟩,
-  ⟨1749,1745,32439,35470⟩,
-  ⟨1750,1739,28633,36979⟩,
-  ⟨1751,1742,31666,38515⟩,
-  ⟨1752,1733,25591,40028⟩,
-  ⟨1753,1746,36224,41537⟩,
-  ⟨1754,1736,29363,43038⟩,
-  ⟨1755,1753,43038,44560⟩,
-  ⟨1756,1755,45309,46078⟩,
-  ⟨1757,1753,44558,47605⟩,
-  ⟨1758,1756,47604,49105⟩,
-  ⟨1759,1756,48350,50622⟩,
-  ⟨1760,1750,44548,52155⟩,
-  ⟨1761,1753,47597,53712⟩,
-  ⟨1762,1759,52925,55221⟩,
-  ⟨1763,1761,55221,56745⟩,
-  ⟨1764,1757,52920,58265⟩,
-  ⟨1765,1762,57501,59802⟩,
-  ⟨1766,1765,60560,61312⟩,
-  ⟨1767,1752,51372,62848⟩,
-  ⟨1768,1767,63609,64384⟩,
-  ⟨1769,1765,62846,65917⟩,
-  ⟨1770,1768,65916,67445⟩,
-  ⟨1771,1764,63603,68979⟩,
-  ⟨1772,1770,68978,70517⟩,
-  ⟨1773,1770,69755,72062⟩,
-  ⟨1774,1771,71291,73603⟩,
-  ⟨1775,1768,69751,75135⟩,
-  ⟨1776,1775,75898,76659⟩,
-  ⟨1777,1776,77433,78191⟩,
-  ⟨1778,1767,71277,79749⟩,
-  ⟨1779,1777,79749,81295⟩,
-  ⟨1780,1775,78972,82821⟩,
-  ⟨1781,1770,75885,84362⟩,
-  ⟨1782,1770,76644,85907⟩,
-  ⟨1783,1773,79738,87452⟩,
-  ⟨1784,1782,87451,89002⟩,
-  ⟨1785,1781,87451,90542⟩,
-  ⟨1786,1772,81275,92078⟩,
-  ⟨1787,1785,92078,93626⟩,
-  ⟨1788,1776,85890,95171⟩,
-  ⟨1789,1775,85884,96708⟩,
-  ⟨1790,1768,81244,98247⟩,
-  ⟨1791,1786,95944,99803⟩,
-  ⟨1792,1775,88203,101348⟩,
-  ⟨1793,1791,101348,102902⟩,
-  ⟨1794,1791,102122,104446⟩,
-  ⟨1795,1790,102120,106007⟩,
-  ⟨1796,1794,106006,107561⟩,
-  ⟨1797,1785,99785,109114⟩,
-  ⟨1798,1795,108343,110673⟩,
-  ⟨1799,1798,111455,112224⟩,
-  ⟨1800,1798,112223,113772⟩,
-  ⟨1801,1799,113772,115350⟩,
-  ⟨1802,1790,107543,116908⟩,
-  ⟨1803,1801,116908,118470⟩,
-  ⟨1804,1802,118469,120040⟩,
-  ⟨1805,1800,117688,121608⟩,
-  ⟨1806,1804,121607,123156⟩,
-  ⟨1807,1805,123156,124730⟩,
-  ⟨1808,1800,120032,126287⟩,
-  ⟨1809,1804,123943,127865⟩,
-  ⟨1810,1795,117664,129428⟩,
-  ⟨1811,1791,115305,130992⟩,
-  ⟨1812,1809,130203,132568⟩,
-  ⟨1813,1811,132568,134140⟩,
-  ⟨1814,1812,134139,135702⟩,
-  ⟨1815,1803,127849,137286⟩,
-  ⟨1816,1815,138074,138855⟩,
-  ⟨1817,1816,139650,140452⟩,
-  ⟨1818,1817,141245,142027⟩,
-  ⟨1819,1816,141244,143600⟩,
-  ⟨1820,1766,102593,145164⟩,
-  ⟨1821,1818,144382,146747⟩,
-  ⟨1822,1820,146746,148329⟩,
-  ⟨1823,1822,149127,149908⟩,
-  ⟨1824,1820,148327,151484⟩,
-  ⟨1825,1823,151484,153068⟩,
-  ⟨1826,1807,139609,154659⟩]
-
-private def points018 : List (ℕ × ℕ) := [(0,0),(7012,6074),(7876,6816),(7880,6820),(9611,8318),(11342,9811),(13073,11304),(13075,11306),(13941,12054),(14768,12778),(14808,12812),(15674,13555),(16543,14313),(18278,15806),(19145,16561),(19146,16562),(20013,17323),(20015,17324),(20877,18073),(21752,18831),(22615,19575),(23491,20344),(25230,21841),(26094,22592),(26963,23350),(26971,23356),(28712,24863),(29538,25591),(30455,26382),(31323,27142),(32198,27899),(33055,28633),(33902,29363),(33943,29401),(35686,30918),(35688,30920),(36551,31666),(36561,31674),(37433,32439),(37435,32441),(39182,33951),(40931,35470),(41799,36224),(42680,36979),(44431,38515),(46182,40028),(47935,41537),(49688,43038),(51430,44548),(51441,44558),(51443,44560),(52320,45309),(53198,46078),(54947,47597),(54954,47604),(54955,47605),(55832,48350),(56712,49105),(58471,50622),(59322,51372),(60230,52155),(61104,52920),(61109,52925),(61991,53712),(63752,55221),(65515,56745),(66395,57501),(67278,58265),(69043,59802),(69925,60560),(70808,61312),(72573,62846),(72575,62848),(73452,63603),(73458,63609),(74342,64384),(76110,65916),(76111,65917),(77880,67445),(79650,68978),(79651,68979),(80530,69751),(80535,69755),(81422,70517),(82293,71277),(82307,71291),(83195,72062),(84968,73603),(86743,75135),(87615,75885),(87630,75898),(88500,76644),(88518,76659),(89406,77433),(90295,78191),(91180,78972),(92060,79738),(92072,79749),(93790,81244),(93826,81275),(93851,81295),(95630,82821),(97411,84362),(99168,85884),(99174,85890),(99192,85907),(100973,87451),(100974,87451),(100975,87452),(101830,88203),(102758,89002),(104543,90542),(106328,92078),(108115,93626),(109902,95171),(110793,95944),(111691,96708),(113480,98247),(115253,99785),(115271,99803),(117062,101348),(117955,102120),(117957,102122),(118490,102593),(118855,102902),(120648,104446),(122442,106006),(122443,106007),(124220,107543),(124238,107561),(125135,108343),(126035,109114),(127832,110673),(128731,111455),(129630,112223),(129631,112224),(131430,113772),(133181,115305),(133231,115350),(135032,116908),(135905,117664),(135930,117688),(136834,118469),(136835,118470),(138630,120032),(138638,120040),(140442,121607),(140443,121608),(142248,123156),(143148,123943),(144055,124730),(145862,126287),(147653,127849),(147671,127865),(149480,129428),(150384,130203),(151291,130992),(153102,132568),(154914,134139),(154915,134140),(156728,135702),(158543,137286),(159450,138074),(160358,138855),(161221,139609),(161266,139650),(162175,140452),(163082,141244),(163083,141245),(163992,142027),(165811,143600),(166719,144382),(167630,145164),(169450,146746),(169451,146747),(171270,148327),(171272,148329),(172183,149127),(173095,149908),(174918,151484),(176743,153068),(178568,154659)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check018 :
-    PLift (groupData 1488570 178568 1731 1826 g018 points018) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts018 :
-    compareNamed primeRoster 19 18 1488570 178568 points018 := by
-  decide +kernel
-
-private theorem cover018 : covers 1731 1826 :=
-  @groupChecked primeRoster 5000 18 1488570 178568 1731 1826 g018 points018
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check018.down counts018
-
-private def g019 : List Row :=
-  [⟨1827,1786,0,32485⟩,
-  ⟨1828,1826,32484,34055⟩,
-  ⟨1829,1827,34055,35643⟩,
-  ⟨1830,1824,32481,37232⟩,
-  ⟨1831,1826,34841,38826⟩,
-  ⟨1832,1819,30079,40420⟩,
-  ⟨1833,1828,38020,42034⟩,
-  ⟨1834,1833,42826,43636⟩,
-  ⟨1835,1832,42825,45199⟩,
-  ⟨1836,1826,38814,46781⟩,
-  ⟨1837,1833,45197,48384⟩,
-  ⟨1838,1828,42022,49963⟩,
-  ⟨1839,1831,45193,51566⟩,
-  ⟨1840,1832,46774,53157⟩,
-  ⟨1841,1837,51565,54748⟩,
-  ⟨1842,1841,55540,56352⟩,
-  ⟨1843,1839,54747,57942⟩,
-  ⟨1844,1837,53945,59540⟩,
-  ⟨1845,1842,58732,61127⟩,
-  ⟨1846,1843,60336,62732⟩,
-  ⟨1847,1846,63527,64320⟩,
-  ⟨1848,1844,62730,65917⟩,
-  ⟨1849,1837,57925,67526⟩,
-  ⟨1850,1843,63521,69133⟩,
-  ⟨1851,1847,67525,70736⟩,
-  ⟨1852,1847,68326,72337⟩,
-  ⟨1853,1851,72337,73939⟩,
-  ⟨1854,1853,74752,75540⟩,
-  ⟨1855,1844,68315,77145⟩,
-  ⟨1856,1854,77144,78743⟩,
-  ⟨1857,1856,79548,80364⟩,
-  ⟨1858,1854,78741,81966⟩,
-  ⟨1859,1831,61047,83582⟩,
-  ⟨1860,1858,83581,85202⟩,
-  ⟨1861,1845,73912,86827⟩,
-  ⟨1862,1860,86826,88447⟩,
-  ⟨1863,1835,67444,90063⟩,
-  ⟨1864,1863,90877,91678⟩,
-  ⟨1865,1863,91678,93316⟩,
-  ⟨1866,1861,90875,94939⟩,
-  ⟨1867,1855,86812,96575⟩,
-  ⟨1868,1866,96574,98203⟩,
-  ⟨1869,1867,98203,99815⟩,
-  ⟨1870,1864,96572,101439⟩,
-  ⟨1871,1848,84332,103072⟩,
-  ⟨1872,1871,103893,104690⟩,
-  ⟨1873,1865,99808,106323⟩,
-  ⟨1874,1868,103067,107946⟩,
-  ⟨1875,1856,94089,109563⟩,
-  ⟨1876,1871,107133,111206⟩,
-  ⟨1877,1873,109562,112837⟩,
-  ⟨1878,1873,110384,114486⟩,
-  ⟨1879,1874,112010,116121⟩,
-  ⟨1880,1867,107117,117740⟩,
-  ⟨1881,1879,117740,119370⟩,
-  ⟨1882,1878,117739,121016⟩,
-  ⟨1883,1880,120198,122656⟩,
-  ⟨1884,1880,121015,124284⟩,
-  ⟨1885,1877,119364,125927⟩,
-  ⟨1886,1885,126743,127555⟩,
-  ⟨1887,1885,127555,129191⟩,
-  ⟨1888,1881,125103,130834⟩,
-  ⟨1889,1881,125921,132456⟩,
-  ⟨1890,1885,130017,134095⟩,
-  ⟨1891,1888,133274,135752⟩,
-  ⟨1892,1879,126726,137397⟩,
-  ⟨1893,1890,136571,139038⟩,
-  ⟨1894,1893,139858,140674⟩,
-  ⟨1895,1894,141494,142315⟩,
-  ⟨1896,1889,138217,143972⟩,
-  ⟨1897,1893,142314,145605⟩,
-  ⟨1898,1895,144788,147246⟩,
-  ⟨1899,1893,143968,148892⟩,
-  ⟨1900,1895,146426,150517⟩,
-  ⟨1901,1864,121691,152157⟩,
-  ⟨1902,1859,118346,153802⟩,
-  ⟨1903,1900,152984,155456⟩,
-  ⟨1904,1900,153800,157087⟩,
-  ⟨1905,1890,146408,158745⟩,
-  ⟨1906,1903,157913,160389⟩,
-  ⟨1907,1900,156263,162051⟩,
-  ⟨1908,1892,150490,163715⟩,
-  ⟨1909,1906,162881,165372⟩,
-  ⟨1910,1905,162879,167037⟩,
-  ⟨1911,1909,167037,168721⟩,
-  ⟨1912,1902,162039,170382⟩,
-  ⟨1913,1907,167033,172029⟩,
-  ⟨1914,1901,162863,173695⟩,
-  ⟨1915,1914,174524,175355⟩,
-  ⟨1916,1911,172870,177017⟩,
-  ⟨1917,1906,169540,178675⟩,
-  ⟨1918,1915,177837,180317⟩,
-  ⟨1919,1916,179497,181987⟩,
-  ⟨1920,1916,180315,183656⟩,
-  ⟨1921,1916,181139,185325⟩,
-  ⟨1922,1916,181982,186991⟩]
-
-private def points019 : List (ℕ × ℕ) := [(0,0),(34693,30079),(37449,32481),(37453,32484),(37454,32485),(39281,34055),(40192,34841),(41110,35643),(42939,37232),(43851,38020),(44757,38814),(44770,38826),(46601,40420),(48421,42022),(48434,42034),(49349,42825),(49350,42826),(50267,43636),(52094,45193),(52100,45197),(52102,45199),(53929,46774),(53937,46781),(55774,48384),(57611,49963),(59448,51565),(59450,51566),(61289,53157),(62203,53945),(63128,54747),(63130,54748),(64050,55540),(64971,56352),(66796,57925),(66814,57942),(67734,58732),(68657,59540),(69578,60336),(70404,61047),(70502,61127),(72345,62730),(72347,62732),(73264,63521),(73270,63527),(74194,64320),(76041,65917),(77792,67444),(77888,67525),(77890,67526),(78799,68315),(78811,68326),(79739,69133),(81590,70736),(83441,72337),(85262,73912),(85294,73939),(86220,74752),(87147,75540),(89001,77144),(89002,77145),(90855,78741),(90857,78743),(91785,79548),(92714,80364),(94571,81966),(96429,83581),(96430,83582),(97293,84332),(98289,85202),(100132,86812),(100149,86826),(100150,86827),(102011,88447),(103874,90063),(104802,90875),(104805,90877),(105737,91678),(107602,93316),(108489,94089),(109467,94939),(111329,96572),(111333,96574),(111334,96575),(113201,98203),(115062,99808),(115070,99815),(116939,101439),(118805,103067),(118810,103072),(119745,103893),(120681,104690),(122554,106323),(123469,107117),(123487,107133),(124427,107946),(126300,109562),(126302,109563),(127236,110384),(128177,111206),(129112,112010),(130054,112837),(131931,114486),(133810,116121),(135687,117739),(135689,117740),(136398,118346),(137562,119364),(137570,119370),(138509,120198),(139449,121015),(139451,121016),(140221,121691),(141334,122656),(143217,124284),(144153,125103),(145094,125921),(145102,125927),(146023,126726),(146044,126743),(146987,127555),(148874,129191),(149814,130017),(150761,130834),(152650,132456),(153593,133274),(154539,134095),(156430,135752),(157374,136571),(158321,137397),(159261,138217),(160214,139038),(161160,139858),(162107,140674),(163054,141494),(164000,142314),(164002,142315),(165893,143968),(165897,143972),(166844,144788),(167794,145605),(168714,146408),(168739,146426),(169691,147246),(171590,148892),(173457,150490),(173489,150517),(175390,152157),(176339,152984),(177289,153800),(177291,153802),(179194,155456),(180139,156263),(181097,157087),(182048,157913),(183002,158745),(184907,160389),(186801,162039),(186814,162051),(187746,162863),(187764,162879),(187766,162881),(188721,163715),(190630,165372),(192535,167033),(192539,167037),(194450,168721),(195390,169540),(196361,170382),(198274,172029),(199227,172870),(200187,173695),(201144,174524),(202102,175355),(204017,177017),(204974,177837),(205934,178675),(206891,179497),(207849,180315),(207851,180317),(208807,181139),(209765,181982),(209770,181987),(211689,183656),(213610,185325),(215531,186991)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check019 :
-    PLift (groupData 1631511 215531 1827 1922 g019 points019) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts019 :
-    compareNamed primeRoster 19 18 1631511 215531 points019 := by
-  decide +kernel
-
-private theorem cover019 : covers 1827 1922 :=
-  @groupChecked primeRoster 5000 18 1631511 215531 1827 1922 g019 points019
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check019.down counts019
-
-private def g020 : List Row :=
-  [⟨1923,1913,0,8338⟩,
-  ⟨1924,1923,9165,10000⟩,
-  ⟨1925,1923,10000,11668⟩,
-  ⟨1926,1920,8335,13344⟩,
-  ⟨1927,1920,9161,15019⟩,
-  ⟨1928,1926,15018,16695⟩,
-  ⟨1929,1927,16695,18361⟩,
-  ⟨1930,1928,18360,20033⟩,
-  ⟨1931,1929,20033,21693⟩,
-  ⟨1932,1930,21692,23353⟩,
-  ⟨1933,1909,4956,25033⟩,
-  ⟨1934,1931,24200,26718⟩,
-  ⟨1935,1928,22516,28406⟩,
-  ⟨1936,1923,19178,30099⟩,
-  ⟨1937,1920,17496,31758⟩,
-  ⟨1938,1936,31757,33438⟩,
-  ⟨1939,1918,17480,35127⟩,
-  ⟨1940,1937,34277,36838⟩,
-  ⟨1941,1939,36838,38522⟩,
-  ⟨1942,1938,36836,40211⟩,
-  ⟨1943,1936,35980,41900⟩,
-  ⟨1944,1928,30072,43585⟩,
-  ⟨1945,1923,26666,45270⟩,
-  ⟨1946,1939,41058,46950⟩,
-  ⟨1947,1944,46112,48654⟩,
-  ⟨1948,1933,37656,50359⟩,
-  ⟨1949,1947,50359,52037⟩,
-  ⟨1950,1945,49496,53730⟩,
-  ⟨1951,1946,51198,55415⟩,
-  ⟨1952,1942,48643,57114⟩,
-  ⟨1953,1948,54571,58811⟩,
-  ⟨1954,1943,51186,60482⟩,
-  ⟨1955,1954,61333,62174⟩,
-  ⟨1956,1955,63014,63861⟩,
-  ⟨1957,1955,63861,65567⟩,
-  ⟨1958,1946,57100,67269⟩,
-  ⟨1959,1946,57939,68976⟩,
-  ⟨1960,1954,65563,70670⟩,
-  ⟨1961,1956,68123,72367⟩,
-  ⟨1962,1961,73220,74064⟩,
-  ⟨1963,1958,71516,75783⟩,
-  ⟨1964,1961,74924,77487⟩,
-  ⟨1965,1962,76633,79192⟩,
-  ⟨1966,1963,78330,80896⟩,
-  ⟨1967,1953,70650,82608⟩,
-  ⟨1968,1962,79188,84331⟩,
-  ⟨1969,1965,82606,86041⟩,
-  ⟨1970,1966,84329,87748⟩,
-  ⟨1971,1928,52680,89466⟩,
-  ⟨1972,1967,86894,91171⟩,
-  ⟨1973,1965,86035,92878⟩,
-  ⟨1974,1973,93711,94571⟩,
-  ⟨1975,1967,89460,96297⟩,
-  ⟨1976,1973,95429,98026⟩,
-  ⟨1977,1975,98026,99732⟩,
-  ⟨1978,1970,94563,101444⟩,
-  ⟨1979,1973,98022,103162⟩,
-  ⟨1980,1969,95418,104881⟩,
-  ⟨1981,1979,104881,106599⟩,
-  ⟨1982,1981,107460,108314⟩,
-  ⟨1983,1978,105745,110030⟩,
-  ⟨1984,1978,106595,111760⟩,
-  ⟨1985,1977,106592,113483⟩,
-  ⟨1986,1984,113482,115197⟩,
-  ⟨1987,1985,115197,116921⟩,
-  ⟨1988,1981,112614,118635⟩,
-  ⟨1989,1988,119513,120377⟩,
-  ⟨1990,1986,118633,122110⟩,
-  ⟨1991,1985,118631,123853⟩,
-  ⟨1992,1975,110865,125590⟩,
-  ⟨1993,1989,123851,127316⟩,
-  ⟨1994,1988,123848,129043⟩,
-  ⟨1995,1982,119495,130770⟩,
-  ⟨1996,1978,116886,132511⟩,
-  ⟨1997,1991,129040,134258⟩,
-  ⟨1998,1996,134257,136004⟩,
-  ⟨1999,1997,136004,137732⟩,
-  ⟨2000,1983,124690,139483⟩,
-  ⟨2001,1996,136857,141217⟩,
-  ⟨2002,1995,136855,142951⟩,
-  ⟨2003,2002,143826,144689⟩,
-  ⟨2004,2003,145565,146428⟩,
-  ⟨2005,2003,146428,148176⟩,
-  ⟨2006,1986,132468,149907⟩,
-  ⟨2007,1997,142942,151650⟩,
-  ⟨2008,2003,149045,153392⟩,
-  ⟨2009,2008,154260,155126⟩,
-  ⟨2010,2001,149040,156862⟩,
-  ⟨2011,2008,155992,158600⟩,
-  ⟨2012,1996,146400,160335⟩,
-  ⟨2013,2012,161207,162087⟩,
-  ⟨2014,2011,161206,163844⟩,
-  ⟨2015,2011,162085,165594⟩,
-  ⟨2016,2013,164715,167342⟩,
-  ⟨2017,2016,168225,169103⟩,
-  ⟨2018,2013,166467,170859⟩]
-
-private def points020 : List (ℕ × ℕ) := [(0,0),(5699,4956),(9610,8335),(9615,8338),(10570,9161),(10576,9165),(11538,10000),(13463,11668),(15388,13344),(17314,15018),(17315,15019),(19242,16695),(20151,17480),(20170,17496),(21170,18360),(21171,18361),(22114,19178),(23100,20033),(25030,21692),(25031,21693),(25990,22516),(26962,23353),(27927,24200),(28895,25033),(30768,26666),(30828,26718),(32763,28406),(34666,30072),(34698,30099),(36634,31757),(36635,31758),(38572,33438),(39540,34277),(40511,35127),(41474,35980),(42448,36836),(42450,36838),(43392,37656),(44391,38522),(46332,40211),(47297,41058),(48275,41900),(50218,43585),(52163,45270),(53134,46112),(54108,46950),(56042,48643),(56055,48654),(57025,49496),(58002,50359),(58961,51186),(58973,51198),(59951,52037),(60694,52680),(61900,53730),(62872,54571),(63851,55415),(65784,57100),(65802,57114),(66757,57939),(67755,58811),(69708,60482),(70685,61333),(71663,62174),(72640,63014),(73618,63861),(75570,65563),(75575,65567),(77532,67269),(78508,68123),(79491,68976),(81426,70650),(81450,70670),(82427,71516),(83411,72367),(84391,73220),(85372,74064),(86352,74924),(87335,75783),(88315,76633),(89298,77487),(90279,78330),(91258,79188),(91263,79192),(93228,80896),(95193,82606),(95195,82608),(97160,84329),(97162,84331),(99123,86035),(99131,86041),(100112,86894),(101100,87748),(103063,89460),(103071,89466),(105042,91171),(107015,92878),(108001,93711),(108980,94563),(108988,94571),(109960,95418),(109974,95429),(110963,96297),(112934,98022),(112938,98026),(114915,99732),(116892,101444),(118871,103162),(120850,104881),(121837,105745),(122823,106592),(122826,106595),(122831,106599),(123821,107460),(124812,108314),(126795,110030),(127750,110865),(128778,111760),(129764,112614),(130762,113482),(130763,113483),(132748,115197),(134694,116886),(134735,116921),(136718,118631),(136720,118633),(136722,118635),(137695,119495),(137716,119513),(138711,120377),(140700,122110),(142686,123848),(142689,123851),(142691,123853),(143650,124690),(144682,125590),(146675,127316),(148664,129040),(148668,129043),(150663,130770),(152608,132468),(152658,132511),(154654,134257),(154655,134258),(156652,136004),(157645,136855),(157648,136857),(158651,137732),(160650,139483),(162651,141217),(164640,142942),(164652,142951),(165653,143826),(166655,144689),(167656,145565),(168626,146400),(168658,146428),(170663,148176),(171655,149040),(171662,149045),(172668,149907),(174675,151650),(176682,153392),(177686,154260),(178691,155126),(179694,155992),(180700,156862),(182711,158600),(184722,160335),(185727,161206),(185728,161207),(186733,162085),(186735,162087),(188748,163844),(189754,164715),(190763,165594),(191767,166467),(192778,167342),(193786,168225),(194795,169103),(196812,170859)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check020 :
-    PLift (groupData 1839350 196812 1923 2018 g020 points020) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts020 :
-    compareNamed primeRoster 19 18 1839350 196812 points020 := by
-  decide +kernel
-
-private theorem cover020 : covers 1923 2018 :=
-  @groupChecked primeRoster 5000 18 1839350 196812 1923 2018 g020 points020
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check020.down counts020
-
-private def g021 : List Row :=
-  [⟨2019,2017,0,1742⟩,
-  ⟨2020,2019,2614,3485⟩,
-  ⟨2021,2020,4371,5251⟩,
-  ⟨2022,2019,4370,6994⟩,
-  ⟨2023,2015,1735,8758⟩,
-  ⟨2024,2022,8757,10510⟩,
-  ⟨2025,2024,11385,12271⟩,
-  ⟨2026,2023,11384,14040⟩,
-  ⟨2027,2024,13160,15792⟩,
-  ⟨2028,2023,13158,17545⟩,
-  ⟨2029,2028,18438,19316⟩,
-  ⟨2030,2016,8735,21098⟩,
-  ⟨2031,2030,21986,22863⟩,
-  ⟨2032,2018,12249,24626⟩,
-  ⟨2033,2005,1657,26410⟩,
-  ⟨2034,2031,25515,28187⟩,
-  ⟨2035,2032,27298,29954⟩,
-  ⟨2036,2035,30839,31718⟩,
-  ⟨2037,2034,30838,33493⟩,
-  ⟨2038,2033,30836,35258⟩,
-  ⟨2039,2037,35258,37020⟩,
-  ⟨2040,2038,37019,38788⟩,
-  ⟨2041,2036,36138,40540⟩,
-  ⟨2042,2032,33483,42320⟩,
-  ⟨2043,2042,43214,44105⟩,
-  ⟨2044,2041,43213,45890⟩,
-  ⟨2045,2042,44993,47660⟩,
-  ⟨2046,2040,44101,49418⟩,
-  ⟨2047,2038,43207,51190⟩,
-  ⟨2048,2037,43204,52975⟩,
-  ⟨2049,2041,47654,54759⟩,
-  ⟨2050,2048,54758,56531⟩,
-  ⟨2051,2049,56531,58305⟩,
-  ⟨2052,2046,54754,60089⟩,
-  ⟨2053,2042,52067,61878⟩,
-  ⟨2054,2045,55639,63665⟩,
-  ⟨2055,2054,64557,65446⟩,
-  ⟨2056,2050,61874,67233⟩,
-  ⟨2057,2046,59188,69031⟩,
-  ⟨2058,2056,69030,70817⟩,
-  ⟨2059,2054,68125,72626⟩,
-  ⟨2060,2057,71729,74400⟩,
-  ⟨2061,2053,69024,76205⟩,
-  ⟨2062,2058,74399,77982⟩,
-  ⟨2063,2058,75295,79770⟩,
-  ⟨2064,2060,77980,81567⟩,
-  ⟨2065,2054,73499,83358⟩,
-  ⟨2066,2056,76193,85162⟩,
-  ⟨2067,2065,85162,86960⟩,
-  ⟨2068,2062,83354,88761⟩,
-  ⟨2069,2068,89662,90558⟩,
-  ⟨2070,2068,90557,92370⟩,
-  ⟨2071,2068,91455,94179⟩,
-  ⟨2072,2063,87844,95975⟩,
-  ⟨2073,2072,96883,97789⟩,
-  ⟨2074,2072,97788,99581⟩,
-  ⟨2075,2072,98690,101382⟩,
-  ⟨2076,2068,95968,103185⟩,
-  ⟨2077,2070,98687,104980⟩,
-  ⟨2078,2076,104979,106794⟩,
-  ⟨2079,2072,102275,108611⟩,
-  ⟨2080,2079,109522,110425⟩,
-  ⟨2081,2078,109521,112224⟩,
-  ⟨2082,2073,105893,114039⟩,
-  ⟨2083,2081,114039,115845⟩,
-  ⟨2084,2083,116746,117657⟩,
-  ⟨2085,2084,118565,119481⟩,
-  ⟨2086,2066,103141,121294⟩,
-  ⟨2087,2084,120379,123109⟩,
-  ⟨2088,2086,123108,124933⟩,
-  ⟨2089,2083,121290,126746⟩,
-  ⟨2090,2078,117640,128573⟩,
-  ⟨2091,2089,128573,130381⟩,
-  ⟨2092,2086,126741,132190⟩,
-  ⟨2093,2085,126738,134007⟩,
-  ⟨2094,2086,128565,135824⟩,
-  ⟨2095,2094,136735,137656⟩,
-  ⟨2096,2086,130372,139471⟩,
-  ⟨2097,2090,134908,141301⟩,
-  ⟨2098,2097,142227,143137⟩,
-  ⟨2099,2098,144041,144952⟩,
-  ⟨2100,2098,144951,146794⟩,
-  ⟨2101,2096,144039,148601⟩,
-  ⟨2102,2097,145874,150428⟩,
-  ⟨2103,2102,151342,152243⟩,
-  ⟨2104,2103,153152,154067⟩,
-  ⟨2105,2104,154967,155881⟩,
-  ⟨2106,2105,156801,157723⟩,
-  ⟨2107,2105,157723,159537⟩,
-  ⟨2108,2104,157721,161350⟩,
-  ⟨2109,2107,161350,163188⟩,
-  ⟨2110,2109,164100,165018⟩,
-  ⟨2111,2110,165932,166857⟩,
-  ⟨2112,2108,165016,168683⟩,
-  ⟨2113,2112,169599,170525⟩,
-  ⟨2114,2099,158612,172354⟩]
-
-private def points021 : List (ℕ × ℕ) := [(0,0),(1921,1657),(2011,1735),(2019,1742),(3028,2614),(4038,3485),(5047,4370),(5048,4371),(6059,5251),(8080,6994),(10078,8735),(10102,8757),(10103,8758),(12126,10510),(13137,11384),(13138,11385),(14126,12249),(14151,12271),(15160,13158),(15162,13160),(16176,14040),(18203,15792),(20230,17545),(21244,18438),(22259,19316),(24288,21098),(25303,21986),(26319,22863),(28350,24626),(29365,25515),(30383,26410),(31398,27298),(32416,28187),(34451,29954),(35465,30836),(35467,30838),(35468,30839),(36486,31718),(38510,33483),(38523,33493),(40560,35258),(41576,36138),(42598,37019),(42599,37020),(44638,38788),(46679,40540),(48720,42320),(49726,43204),(49731,43207),(49740,43213),(49741,43214),(50758,44101),(50763,44105),(51783,44993),(52806,45890),(54843,47654),(54851,47660),(56896,49418),(58943,51190),(59951,52067),(60990,52975),(63034,54754),(63038,54758),(63039,54759),(64053,55639),(65088,56531),(67139,58305),(68149,59188),(69190,60089),(71238,61874),(71243,61878),(73296,63665),(74323,64557),(75351,65446),(77406,67233),(78431,68125),(79455,69024),(79462,69030),(79463,69031),(81520,70817),(82548,71729),(83579,72626),(84593,73499),(85636,74399),(85638,74400),(86665,75295),(87686,76193),(87699,76205),(89758,77980),(89760,77982),(91823,79770),(93886,81567),(95946,83354),(95951,83358),(98016,85162),(100083,86960),(101106,87844),(102150,88761),(103184,89662),(104218,90557),(104219,90558),(105252,91455),(106288,92370),(108359,94179),(110422,95968),(110430,95975),(111466,96883),(112502,97788),(112503,97789),(113533,98687),(113538,98690),(114576,99581),(116651,101382),(117682,102275),(118676,103141),(118726,103185),(120802,104979),(120803,104980),(121831,105893),(122880,106794),(124959,108611),(125997,109521),(125998,109522),(127038,110425),(129119,112224),(131200,114039),(133283,115845),(134324,116746),(135348,117640),(135366,117657),(136408,118565),(137451,119481),(138492,120379),(139532,121290),(139536,121294),(141622,123108),(141623,123109),(143710,124933),(145791,126738),(145794,126741),(145799,126746),(147880,128565),(147888,128573),(149966,130372),(149979,130381),(152070,132190),(154163,134007),(155203,134908),(156256,135824),(157303,136735),(158351,137656),(160446,139471),(162543,141301),(163591,142227),(164640,143137),(165686,144039),(165689,144041),(166738,144951),(166739,144952),(167785,145874),(168838,146794),(170939,148601),(173040,150428),(174091,151342),(175143,152243),(176194,153152),(177246,154067),(178298,154967),(179351,155881),(180403,156801),(181454,157721),(181456,157723),(182481,158612),(183563,159537),(185670,161350),(187779,163188),(188833,164100),(189886,165016),(189888,165018),(190943,165932),(191999,166857),(194110,168683),(195166,169599),(196223,170525),(198336,172354)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check021 :
-    PLift (groupData 2036162 198336 2019 2114 g021 points021) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts021 :
-    compareNamed primeRoster 19 18 2036162 198336 points021 := by
-  decide +kernel
-
-private theorem cover021 : covers 2019 2114 :=
-  @groupChecked primeRoster 5000 18 2036162 198336 2019 2114 g021 points021
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check021.down counts021
-
-private def g022 : List Row :=
-  [⟨2115,2096,979,18415⟩,
-  ⟨2116,2114,18414,20247⟩,
-  ⟨2117,2112,17484,22086⟩,
-  ⟨2118,2113,19330,23916⟩,
-  ⟨2119,2113,20244,25748⟩,
-  ⟨2120,2090,0,27599⟩,
-  ⟨2121,2112,21159,29445⟩,
-  ⟨2122,2117,26670,31292⟩,
-  ⟨2123,2122,32203,33126⟩,
-  ⟨2124,2123,34058,34983⟩,
-  ⟨2125,2123,34983,36845⟩,
-  ⟨2126,2109,22981,38695⟩,
-  ⟨2127,2125,38695,40551⟩,
-  ⟨2128,2126,40550,42401⟩,
-  ⟨2129,2127,42401,44259⟩,
-  ⟨2130,2124,40546,46115⟩,
-  ⟨2131,2125,42397,47967⟩,
-  ⟨2132,2130,47966,49827⟩,
-  ⟨2133,2131,49827,51689⟩,
-  ⟨2134,2126,46108,53527⟩,
-  ⟨2135,2133,53527,55385⟩,
-  ⟨2136,2134,55384,57251⟩,
-  ⟨2137,2133,55383,59094⟩,
-  ⟨2138,2128,51678,60945⟩,
-  ⟨2139,2137,60945,62815⟩,
-  ⟨2140,2138,62814,64671⟩,
-  ⟨2141,2139,64671,66529⟩,
-  ⟨2142,2136,62810,68397⟩,
-  ⟨2143,2136,63740,70258⟩,
-  ⟨2144,2141,69332,72109⟩,
-  ⟨2145,2142,71181,73990⟩,
-  ⟨2146,2145,74923,75857⟩,
-  ⟨2147,2141,72106,77708⟩,
-  ⟨2148,2145,76790,79573⟩,
-  ⟨2149,2138,71169,81458⟩,
-  ⟨2150,2143,76785,83327⟩,
-  ⟨2151,2145,79569,85183⟩,
-  ⟨2152,2151,86133,87060⟩,
-  ⟨2153,2133,70211,88938⟩,
-  ⟨2154,2148,85179,90812⟩,
-  ⟨2155,2151,88936,92689⟩,
-  ⟨2156,2155,93631,94558⟩,
-  ⟨2157,2154,93631,96448⟩,
-  ⟨2158,2142,83300,98343⟩,
-  ⟨2159,2156,97380,100218⟩,
-  ⟨2160,2156,98341,102092⟩,
-  ⟨2161,2158,101155,103964⟩,
-  ⟨2162,2160,103963,105842⟩,
-  ⟨2163,2161,105842,107724⟩,
-  ⟨2164,2163,108657,109590⟩,
-  ⟨2165,2159,105839,111453⟩,
-  ⟨2166,2155,103022,113352⟩,
-  ⟨2167,2165,113352,115236⟩,
-  ⟨2168,2163,112395,117114⟩,
-  ⟨2169,2166,116162,118995⟩,
-  ⟨2170,2156,107704,120891⟩,
-  ⟨2171,2164,116158,122786⟩,
-  ⟨2172,2169,121841,124666⟩,
-  ⟨2173,2162,116149,126552⟩,
-  ⟨2174,2173,127509,128447⟩,
-  ⟨2175,2174,129392,130349⟩,
-  ⟨2176,2174,130348,132217⟩,
-  ⟨2177,2173,130347,134108⟩,
-  ⟨2178,2173,131276,136012⟩,
-  ⟨2179,2172,131273,137909⟩,
-  ⟨2180,2175,135065,139814⟩,
-  ⟨2181,2174,135062,141719⟩,
-  ⟨2182,2175,136956,143610⟩,
-  ⟨2183,2176,138855,145513⟩,
-  ⟨2184,2158,122711,147412⟩,
-  ⟨2185,2178,142661,149332⟩,
-  ⟨2186,2159,125533,151223⟩,
-  ⟨2187,2180,146450,153122⟩,
-  ⟨2188,2186,153121,155032⟩,
-  ⟨2189,2185,153120,156951⟩,
-  ⟨2190,2186,155030,158853⟩,
-  ⟨2191,2184,154079,160757⟩,
-  ⟨2192,2186,156946,162645⟩,
-  ⟨2193,2185,156943,164562⟩,
-  ⟨2194,2188,160752,166471⟩,
-  ⟨2195,2191,164560,168381⟩,
-  ⟨2196,2190,164557,170282⟩,
-  ⟨2197,2195,170282,172216⟩,
-  ⟨2198,2197,173171,174133⟩,
-  ⟨2199,2196,173170,176036⟩,
-  ⟨2200,2181,159767,177926⟩,
-  ⟨2201,2195,174129,179855⟩,
-  ⟨2202,2198,177925,181772⟩,
-  ⟨2203,2196,176964,183678⟩,
-  ⟨2204,2197,178885,185608⟩,
-  ⟨2205,2196,178882,187522⟩,
-  ⟨2206,2200,183674,189439⟩,
-  ⟨2207,2206,190387,191352⟩,
-  ⟨2208,2207,192304,193271⟩,
-  ⟨2209,2204,190384,195206⟩,
-  ⟨2210,2209,196153,197119⟩]
-
-private def points022 : List (ℕ × ℕ) := [(0,0),(1120,979),(20152,17484),(21212,18414),(21213,18415),(22267,19330),(23324,20244),(23328,20247),(24376,21159),(25445,22086),(26467,22981),(27562,23916),(29681,25748),(30737,26670),(31800,27599),(33921,29445),(36042,31292),(37103,32203),(38165,33126),(39226,34058),(40288,34983),(42413,36845),(44538,38695),(46660,40546),(46664,40550),(46665,40551),(48788,42397),(48792,42401),(50921,44259),(53042,46108),(53050,46115),(55180,47966),(55181,47967),(57312,49827),(59432,51678),(59445,51689),(61578,53527),(63711,55383),(63712,55384),(63713,55385),(65848,57251),(67985,59094),(70122,60945),(72256,62810),(72260,62814),(72261,62815),(73324,63740),(74400,64671),(76541,66529),(78682,68397),(79752,69332),(80775,70211),(80825,70258),(81881,71169),(81895,71181),(82964,72106),(82968,72109),(85113,73990),(86185,74923),(87258,75857),(88325,76785),(88330,76790),(89405,77708),(91548,79569),(91552,79573),(93701,81458),(95818,83300),(95850,83327),(97996,85179),(98001,85183),(99076,86133),(100152,87060),(102303,88936),(102305,88938),(104458,90812),(106613,92689),(107689,93631),(107690,93631),(108768,94558),(110925,96448),(112002,97380),(113080,98341),(113082,98343),(115241,100218),(116319,101155),(117400,102092),(118465,103022),(119560,103963),(119561,103964),(121718,105839),(121722,105842),(123860,107704),(123885,107724),(124966,108657),(126048,109590),(128213,111453),(129292,112395),(130378,113352),(132545,115236),(133613,116149),(133622,116158),(133627,116162),(134712,117114),(136881,118995),(139050,120891),(140134,121841),(141136,122711),(141221,122786),(143392,124666),(144387,125533),(145565,126552),(146651,127509),(147738,128447),(148825,129392),(149911,130347),(149912,130348),(149913,130349),(150994,131273),(150997,131276),(152088,132217),(154265,134108),(155347,135062),(155350,135065),(156442,136012),(157525,136956),(158621,137909),(159704,138855),(160800,139814),(162981,141719),(164065,142661),(165162,143610),(167345,145513),(168430,146450),(169528,147412),(171713,149332),(173898,151223),(176083,153120),(176084,153121),(176085,153122),(177172,154079),(178270,155030),(178272,155032),(180453,156943),(180456,156946),(180461,156951),(182650,158853),(183700,159767),(184836,160752),(184841,160757),(187032,162645),(189220,164557),(189223,164560),(189225,164562),(191418,166471),(193613,168381),(195808,170282),(198005,172216),(199102,173170),(199103,173171),(200198,174129),(200202,174133),(202401,176036),(203494,176964),(204598,177925),(204600,177926),(205690,178882),(205694,178885),(206801,179855),(209002,181772),(211200,183674),(211205,183678),(213408,185608),(215613,187522),(217818,189439),(218918,190384),(218921,190387),(220025,191352),(221128,192304),(222232,193271),(224441,195206),(225545,196153),(226650,197119)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check022 :
-    PLift (groupData 2215400 226650 2115 2210 g022 points022) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts022 :
-    compareNamed primeRoster 19 18 2215400 226650 points022 := by
-  decide +kernel
-
-private theorem cover022 : covers 2115 2210 :=
-  @groupChecked primeRoster 5000 18 2215400 226650 2115 2210 g022 points022
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check022.down counts022
-
-private def g023 : List Row :=
-  [⟨2211,2208,0,2884⟩,
-  ⟨2212,2209,1920,4795⟩,
-  ⟨2213,2210,3830,6707⟩,
-  ⟨2214,2212,6706,8607⟩,
-  ⟨2215,2210,5745,10556⟩,
-  ⟨2216,2214,10555,12478⟩,
-  ⟨2217,2214,11503,14410⟩,
-  ⟨2218,2214,12476,16349⟩,
-  ⟨2219,2216,15384,18270⟩,
-  ⟨2220,2217,17306,20205⟩,
-  ⟨2221,2219,20205,22133⟩,
-  ⟨2222,2220,22132,24071⟩,
-  ⟨2223,2219,22131,26006⟩,
-  ⟨2224,2221,25035,27928⟩,
-  ⟨2225,2203,8556,29868⟩,
-  ⟨2226,2223,28904,31804⟩,
-  ⟨2227,2218,25026,33747⟩,
-  ⟨2228,2224,31802,35671⟩,
-  ⟨2229,2225,33746,37597⟩,
-  ⟨2230,2223,32760,39546⟩,
-  ⟨2231,2225,35667,41483⟩,
-  ⟨2232,2229,40521,43420⟩,
-  ⟨2233,2230,42444,45355⟩,
-  ⟨2234,2231,44392,47286⟩,
-  ⟨2235,2230,44390,49239⟩,
-  ⟨2236,2225,40511,51190⟩,
-  ⟨2237,2235,51190,53134⟩,
-  ⟨2238,2237,54123,55091⟩,
-  ⟨2239,2237,55091,57047⟩,
-  ⟨2240,2233,52156,58999⟩,
-  ⟨2241,2240,59974,60944⟩,
-  ⟨2242,2238,58997,62894⟩,
-  ⟨2243,2241,62894,64844⟩,
-  ⟨2244,2236,58992,66797⟩,
-  ⟨2245,2238,61921,68760⟩,
-  ⟨2246,2245,69739,70713⟩,
-  ⟨2247,2243,68758,72681⟩,
-  ⟨2248,2247,73664,74639⟩,
-  ⟨2249,2246,73663,76580⟩,
-  ⟨2250,2237,65807,78543⟩,
-  ⟨2251,2244,73659,80507⟩,
-  ⟨2252,2244,74633,82460⟩,
-  ⟨2253,2252,83453,84429⟩,
-  ⟨2254,2253,85412,86388⟩,
-  ⟨2255,2251,84427,88344⟩,
-  ⟨2256,2250,84424,90309⟩,
-  ⟨2257,2247,82451,92265⟩,
-  ⟨2258,2246,82446,94235⟩,
-  ⟨2259,2257,94235,96213⟩,
-  ⟨2260,2259,97193,98192⟩,
-  ⟨2261,2255,94232,100152⟩,
-  ⟨2262,2259,99168,102128⟩,
-  ⟨2263,2230,71582,104105⟩,
-  ⟨2264,2262,104104,106055⟩,
-  ⟨2265,2259,102124,108036⟩,
-  ⟨2266,2264,108035,109994⟩,
-  ⟨2267,2264,109016,111974⟩,
-  ⟨2268,2247,93213,113938⟩,
-  ⟨2269,2268,114925,115921⟩,
-  ⟨2270,2265,112946,117894⟩,
-  ⟨2271,2264,112943,119883⟩,
-  ⟨2272,2271,120867,121852⟩,
-  ⟨2273,2248,99100,123836⟩,
-  ⟨2274,2273,124831,125817⟩,
-  ⟨2275,2272,124830,127794⟩,
-  ⟨2276,2272,125815,129790⟩,
-  ⟨2277,2274,128796,131779⟩,
-  ⟨2278,2277,132762,133764⟩,
-  ⟨2279,2278,134750,135751⟩,
-  ⟨2280,2270,127781,137734⟩,
-  ⟨2281,2277,135749,139710⟩,
-  ⟨2282,2280,139709,141678⟩,
-  ⟨2283,2278,138725,143682⟩,
-  ⟨2284,2283,144667,145660⟩,
-  ⟨2285,2282,144666,147645⟩,
-  ⟨2286,2283,146654,149634⟩,
-  ⟨2287,2272,136719,151629⟩,
-  ⟨2288,2284,149632,153621⟩,
-  ⟨2289,2279,145648,155610⟩,
-  ⟨2290,2285,152626,157594⟩,
-  ⟨2291,2276,144644,159584⟩,
-  ⟨2292,2288,157592,161563⟩,
-  ⟨2293,2291,161563,163579⟩,
-  ⟨2294,2283,154616,165576⟩,
-  ⟨2295,2285,157583,167571⟩,
-  ⟨2296,2292,165574,169565⟩,
-  ⟨2297,2287,161551,171565⟩,
-  ⟨2298,2295,170558,173566⟩,
-  ⟨2299,2297,173566,175588⟩,
-  ⟨2300,2291,168565,177588⟩,
-  ⟨2301,2298,176592,179577⟩,
-  ⟨2302,2299,178580,181584⟩,
-  ⟨2303,2293,173556,183584⟩,
-  ⟨2304,2294,175577,185586⟩,
-  ⟨2305,2298,180572,187609⟩,
-  ⟨2306,2298,181577,189614⟩]
-
-private def points023 : List (ℕ × ℕ) := [(0,0),(2210,1920),(3317,2884),(4421,3830),(5528,4795),(6631,5745),(7740,6706),(7741,6707),(9894,8556),(9954,8607),(12168,10555),(12169,10556),(13275,11503),(14382,12476),(14384,12478),(16601,14410),(17708,15384),(18818,16349),(19926,17306),(21037,18270),(23256,20205),(25475,22131),(25476,22132),(25477,22133),(27698,24071),(28799,25026),(28808,25035),(29921,26006),(32144,27928),(33255,28904),(34369,29868),(36592,31802),(36594,31804),(37701,32760),(38819,33746),(38821,33747),(41044,35667),(41048,35671),(43277,37597),(45506,39546),(46606,40511),(46620,40521),(47737,41483),(48851,42444),(49968,43420),(51081,44390),(51083,44392),(52201,45355),(54434,47286),(56669,49239),(58904,51190),(60016,52156),(61141,53134),(62259,54123),(63378,55091),(65617,57047),(67848,58992),(67854,58997),(67856,58999),(68976,59974),(70097,60944),(71211,61921),(72338,62894),(74581,64844),(75681,65807),(76824,66797),(79067,68758),(79069,68760),(80191,69739),(81314,70713),(82301,71582),(83561,72681),(84678,73659),(84683,73663),(84684,73664),(85800,74633),(85808,74639),(88057,76580),(90306,78543),(92557,80507),(94790,82446),(94796,82451),(94808,82460),(95934,83453),(97056,84424),(97059,84427),(97061,84429),(98187,85412),(99314,86388),(101569,88344),(103824,90309),(106081,92265),(107154,93213),(108334,94232),(108338,94235),(110597,96213),(111726,97193),(112856,98192),(113908,99100),(113985,99168),(115117,100152),(117374,102124),(117378,102128),(119640,104104),(119641,104105),(121904,106055),(124168,108035),(124169,108036),(125300,109016),(126434,109994),(128701,111974),(129828,112943),(129831,112946),(130968,113938),(132102,114925),(133237,115921),(135506,117894),(137777,119883),(138912,120867),(140048,121852),(142321,123836),(143456,124830),(143457,124831),(144592,125815),(144594,125817),(146856,127781),(146869,127794),(148005,128796),(149144,129790),(151421,131779),(152559,132762),(153698,133764),(154837,134750),(155975,135749),(155977,135751),(157088,136719),(158256,137734),(159393,138725),(160536,139709),(160537,139710),(162818,141678),(165101,143682),(166214,144644),(166241,144666),(166242,144667),(167372,145648),(167384,145660),(168525,146654),(169669,147645),(171952,149632),(171954,149634),(174241,151629),(175381,152626),(176528,153621),(177657,154616),(178817,155610),(181094,157583),(181104,157592),(181106,157594),(183397,159584),(185676,161551),(185688,161563),(187981,163579),(190272,165574),(190274,165576),(192569,167571),(193706,168565),(194864,169565),(196011,170558),(197161,171565),(199446,173556),(199458,173566),(201744,175577),(201757,175588),(202905,176592),(204056,177588),(205205,178580),(206357,179577),(207501,180572),(208650,181577),(208658,181584),(210961,183584),(213264,185586),(215569,187609),(217874,189614)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check023 :
-    PLift (groupData 2440944 217874 2211 2306 g023 points023) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts023 :
-    compareNamed primeRoster 19 18 2440944 217874 points023 := by
-  decide +kernel
-
-private theorem cover023 : covers 2211 2306 :=
-  @groupChecked primeRoster 5000 18 2440944 217874 2211 2306 g023 points023
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check023.down counts023
-
-private def g024 : List Row :=
-  [⟨2307,2304,15132,18150⟩,
-  ⟨2308,2307,19152,20155⟩,
-  ⟨2309,2301,14119,22162⟩,
-  ⟨2310,2306,20153,24166⟩,
-  ⟨2311,2306,21158,26179⟩,
-  ⟨2312,2284,0,28191⟩,
-  ⟨2313,2309,26177,30210⟩,
-  ⟨2314,2307,25168,32228⟩,
-  ⟨2315,2284,3012,34244⟩,
-  ⟨2316,2304,24148,36255⟩,
-  ⟨2317,2303,24144,38274⟩,
-  ⟨2318,2294,16066,40311⟩,
-  ⟨2319,2316,39293,42309⟩,
-  ⟨2320,2318,42308,44321⟩,
-  ⟨2321,2314,39290,46345⟩,
-  ⟨2322,2317,43317,48361⟩,
-  ⟨2323,2317,44317,50399⟩,
-  ⟨2324,2314,42297,52418⟩,
-  ⟨2325,2322,51402,54457⟩,
-  ⟨2326,2317,47340,56486⟩,
-  ⟨2327,2320,51397,58503⟩,
-  ⟨2328,2324,56484,60541⟩,
-  ⟨2329,2320,53435,62555⟩,
-  ⟨2330,2323,57485,64579⟩,
-  ⟨2331,2311,46306,66615⟩,
-  ⟨2332,2331,67637,68640⟩,
-  ⟨2333,2332,69653,70681⟩,
-  ⟨2334,2321,59496,72716⟩,
-  ⟨2335,2334,73730,74731⟩,
-  ⟨2336,2335,75754,76773⟩,
-  ⟨2337,2330,71689,78800⟩,
-  ⟨2338,2335,77784,80834⟩,
-  ⟨2339,2329,72705,82889⟩,
-  ⟨2340,2332,76765,84924⟩,
-  ⟨2341,2313,58417,86974⟩,
-  ⟨2342,2332,78788,89009⟩,
-  ⟨2343,2342,90030,91053⟩,
-  ⟨2344,2343,92078,93093⟩,
-  ⟨2345,2338,87978,95135⟩,
-  ⟨2346,2338,89003,97174⟩,
-  ⟨2347,2343,95134,99211⟩,
-  ⟨2348,2347,100241,101276⟩,
-  ⟨2349,2342,96152,103313⟩,
-  ⟨2350,2344,99207,105374⟩,
-  ⟨2351,2339,95120,107437⟩,
-  ⟨2352,2335,92049,109492⟩,
-  ⟨2353,2338,96132,111513⟩,
-  ⟨2354,2350,109490,113567⟩,
-  ⟨2355,2343,103297,115638⟩,
-  ⟨2356,2355,116671,117692⟩,
-  ⟨2357,2356,118727,119757⟩,
-  ⟨2358,2357,120785,121807⟩,
-  ⟨2359,2358,122827,123868⟩,
-  ⟨2360,2357,122826,125905⟩,
-  ⟨2361,2359,125905,127955⟩,
-  ⟨2362,2351,118714,130042⟩,
-  ⟨2363,2362,131054,132087⟩,
-  ⟨2364,2359,128987,134140⟩,
-  ⟨2365,2349,119727,136210⟩,
-  ⟨2366,2364,136209,138268⟩,
-  ⟨2367,2365,138268,140328⟩,
-  ⟨2368,2367,141370,142403⟩,
-  ⟨2369,2363,138265,144453⟩,
-  ⟨2370,2369,145492,146526⟩,
-  ⟨2371,2367,144451,148600⟩,
-  ⟨2372,2363,141363,150670⟩,
-  ⟨2373,2371,150670,152730⟩,
-  ⟨2374,2359,139265,154789⟩,
-  ⟨2375,2374,155824,156873⟩,
-  ⟨2376,2373,155823,158948⟩,
-  ⟨2377,2376,159989,161029⟩,
-  ⟨2378,2376,161028,163099⟩,
-  ⟨2379,2376,162059,165179⟩,
-  ⟨2380,2378,165178,167247⟩,
-  ⟨2381,2377,165177,169338⟩,
-  ⟨2382,2380,169337,171408⟩,
-  ⟨2383,2382,172444,173487⟩,
-  ⟨2384,2373,164129,175574⟩,
-  ⟨2385,2384,176604,177648⟩,
-  ⟨2386,2385,178687,179713⟩,
-  ⟨2387,2380,174526,181784⟩,
-  ⟨2388,2375,170358,183851⟩,
-  ⟨2389,2355,150550,185936⟩,
-  ⟨2390,2387,184888,188030⟩,
-  ⟨2391,2386,184886,190095⟩,
-  ⟨2392,2391,191124,192171⟩,
-  ⟨2393,2389,190093,194262⟩,
-  ⟨2394,2393,195301,196349⟩,
-  ⟨2395,2384,186969,198443⟩,
-  ⟨2396,2394,198442,200531⟩,
-  ⟨2397,2381,185910,202619⟩,
-  ⟨2398,2390,196341,204702⟩,
-  ⟨2399,2398,205749,206786⟩,
-  ⟨2400,2390,198433,208890⟩,
-  ⟨2401,2384,193189,210989⟩,
-  ⟨2402,2386,196319,213098⟩]
-
-private def points024 : List (ℕ × ℕ) := [(0,0),(3426,3012),(16201,14119),(17360,15132),(18442,16066),(20821,18150),(21974,19152),(23126,20153),(23128,20155),(24279,21158),(25437,22162),(27722,24144),(27728,24148),(27746,24166),(28895,25168),(30055,26177),(30057,26179),(32368,28191),(34681,30210),(36994,32228),(39309,34244),(41624,36255),(43941,38274),(45093,39290),(45098,39293),(46258,40311),(48564,42297),(48576,42308),(48577,42309),(49733,43317),(50892,44317),(50896,44321),(53167,46306),(53217,46345),(54367,47340),(55538,48361),(57861,50399),(59016,51397),(59021,51402),(60184,52418),(61336,53435),(62509,54457),(64832,56484),(64834,56486),(65991,57485),(67063,58417),(67161,58503),(68303,59496),(69488,60541),(71817,62555),(74146,64579),(76477,66615),(77642,67637),(78808,68640),(79974,69653),(81141,70681),(82301,71689),(83462,72705),(83474,72716),(84641,73730),(85809,74731),(86976,75754),(88136,76765),(88144,76773),(89311,77784),(90468,78788),(90481,78800),(92818,80834),(95157,82889),(97496,84924),(99837,86974),(101001,87978),(102170,89003),(102178,89009),(103349,90030),(104521,91053),(105656,92049),(105692,92078),(106864,93093),(109191,95120),(109207,95134),(109209,95135),(110353,96132),(110375,96152),(111554,97174),(113896,99207),(113901,99211),(115074,100241),(116248,101276),(118579,103297),(118597,103313),(120946,105374),(123297,107437),(125646,109490),(125648,109492),(128001,111513),(130354,113567),(132709,115638),(133886,116671),(135064,117692),(136227,118714),(136242,118727),(137389,119727),(137421,119757),(138599,120785),(139778,121807),(140956,122826),(140957,122827),(142137,123868),(144496,125905),(146857,127955),(148034,128987),(149218,130042),(150399,131054),(151581,132087),(153944,134140),(156308,136209),(156309,136210),(158670,138265),(158674,138268),(159829,139265),(161041,140328),(162214,141363),(162224,141370),(163408,142403),(165775,144451),(165777,144453),(166961,145492),(168146,146526),(170517,148600),(172744,150550),(172888,150670),(175261,152730),(177634,154789),(178820,155823),(178821,155824),(180009,156873),(182384,158948),(183572,159989),(184760,161028),(184761,161029),(185948,162059),(187138,163099),(188312,164129),(189515,165177),(189516,165178),(189517,165179),(191896,167247),(194276,169337),(194277,169338),(195446,170358),(196658,171408),(197849,172444),(199041,173487),(200226,174526),(201424,175574),(202616,176604),(203809,177648),(205001,178687),(206194,179713),(208581,181784),(210968,183851),(212159,184886),(212161,184888),(213325,185910),(213357,185936),(214536,186969),(215746,188030),(218135,190093),(218137,190095),(219332,191124),(220528,192171),(221688,193189),(222921,194262),(224117,195301),(225282,196319),(225306,196341),(225314,196349),(227696,198433),(227708,198442),(227709,198443),(230104,200531),(232501,202619),(234898,204702),(236097,205749),(237297,206786),(239696,208890),(242097,210989),(244498,213098)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check024 :
-    PLift (groupData 2640304 244498 2307 2402 g024 points024) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts024 :
-    compareNamed primeRoster 19 18 2640304 244498 points024 := by
-  decide +kernel
-
-private theorem cover024 : covers 2307 2402 :=
-  @groupChecked primeRoster 5000 18 2640304 244498 2307 2402 g024 points024
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check024.down counts024
-
-private def g025 : List Row :=
-  [⟨2403,2402,8485,9524⟩,
-  ⟨2404,2401,8484,11633⟩,
-  ⟨2405,2404,12684,13736⟩,
-  ⟨2406,2402,11631,15836⟩,
-  ⟨2407,2404,14784,17928⟩,
-  ⟨2408,2406,17927,20028⟩,
-  ⟨2409,2395,7420,22140⟩,
-  ⟨2410,2403,16879,24221⟩,
-  ⟨2411,2395,9495,26324⟩,
-  ⟨2412,2401,16872,28429⟩,
-  ⟨2413,2384,0,30532⟩,
-  ⟨2414,2405,23169,32651⟩,
-  ⟨2415,2397,15801,34747⟩,
-  ⟨2416,2413,33704,36861⟩,
-  ⟨2417,2415,36861,38971⟩,
-  ⟨2418,2405,27352,41070⟩,
-  ⟨2419,2412,35795,43169⟩,
-  ⟨2420,2409,33690,45279⟩,
-  ⟨2421,2418,44220,47395⟩,
-  ⟨2422,2421,48467,49515⟩,
-  ⟨2423,2421,49515,51631⟩,
-  ⟨2424,2420,49513,53742⟩,
-  ⟨2425,2417,47389,55858⟩,
-  ⟨2426,2423,54792,57940⟩,
-  ⟨2427,2423,55856,60057⟩,
-  ⟨2428,2424,57938,62163⟩,
-  ⟨2429,2423,57936,64286⟩,
-  ⟨2430,2429,65339,66403⟩,
-  ⟨2431,2429,66403,68517⟩,
-  ⟨2432,2431,69565,70614⟩,
-  ⟨2433,2427,66399,72731⟩,
-  ⟨2434,2431,71669,74841⟩,
-  ⟨2435,2434,75897,76966⟩,
-  ⟨2436,2435,78030,79081⟩,
-  ⟨2437,2436,80142,81204⟩,
-  ⟨2438,2437,82262,83324⟩,
-  ⟨2439,2426,71650,85451⟩,
-  ⟨2440,2416,62104,87591⟩,
-  ⟨2441,2426,73765,89722⟩,
-  ⟨2442,2441,90785,91849⟩,
-  ⟨2443,2442,92913,93978⟩,
-  ⟨2444,2442,93977,96128⟩,
-  ⟨2445,2441,93976,98259⟩,
-  ⟨2446,2442,96127,100400⟩,
-  ⟨2447,2445,100400,102510⟩,
-  ⟨2448,2444,100398,104651⟩,
-  ⟨2449,2448,105724,106810⟩,
-  ⟨2450,2447,105724,108936⟩,
-  ⟨2451,2450,109997,111066⟩,
-  ⟨2452,2440,100384,113189⟩,
-  ⟨2453,2398,56569,115328⟩,
-  ⟨2454,2447,109992,117472⟩,
-  ⟨2455,2448,112118,119588⟩,
-  ⟨2456,2452,117470,121723⟩,
-  ⟨2457,2436,101412,123912⟩,
-  ⟨2458,2450,117464,126047⟩,
-  ⟨2459,2435,102451,128198⟩,
-  ⟨2460,2453,122815,130338⟩,
-  ⟨2461,2460,131408,132476⟩,
-  ⟨2462,2461,133546,134626⟩,
-  ⟨2463,2459,132474,136787⟩,
-  ⟨2464,2462,136786,138937⟩,
-  ⟨2465,2451,126028,141076⟩,
-  ⟨2466,2465,142146,143228⟩,
-  ⟨2467,2460,137862,145406⟩,
-  ⟨2468,2440,117382,147537⟩,
-  ⟨2469,2467,147537,149695⟩,
-  ⟨2470,2431,109834,151836⟩,
-  ⟨2471,2452,133510,153984⟩,
-  ⟨2472,2471,155070,156139⟩,
-  ⟨2473,2472,157215,158295⟩,
-  ⟨2474,2473,159369,160455⟩,
-  ⟨2475,2472,159368,162620⟩,
-  ⟨2476,2459,146434,164773⟩,
-  ⟨2477,2472,161534,166940⟩,
-  ⟨2478,2462,151811,169092⟩,
-  ⟨2479,2477,169092,171264⟩,
-  ⟨2480,2473,165851,173414⟩,
-  ⟨2481,2477,171262,175577⟩,
-  ⟨2482,2477,172349,177743⟩,
-  ⟨2483,2475,171258,179907⟩,
-  ⟨2484,2483,180983,182058⟩,
-  ⟨2485,2483,182058,184232⟩,
-  ⟨2486,2481,180980,186398⟩,
-  ⟨2487,2483,184231,188588⟩,
-  ⟨2488,2484,186397,190756⟩,
-  ⟨2489,2487,190756,192934⟩,
-  ⟨2490,2480,184223,195090⟩,
-  ⟨2491,2490,196170,197259⟩,
-  ⟨2492,2483,189663,199430⟩,
-  ⟨2493,2472,178776,201622⟩,
-  ⟨2494,2484,192925,203816⟩,
-  ⟨2495,2493,203816,205980⟩,
-  ⟨2496,2491,202712,208155⟩,
-  ⟨2497,2493,205978,210331⟩,
-  ⟨2498,2497,211418,212516⟩]
-
-private def points025 : List (ℕ × ℕ) := [(0,0),(8482,7420),(9706,8484),(9707,8485),(10877,9495),(10909,9524),(13310,11631),(13312,11633),(14514,12684),(15717,13736),(16918,14784),(18082,15801),(18122,15836),(19310,16872),(19319,16879),(20528,17927),(20529,17928),(22936,20028),(25345,22140),(26539,23169),(27754,24221),(30165,26324),(31349,27352),(32576,28429),(34989,30532),(37402,32651),(38594,33690),(38608,33704),(39817,34747),(41018,35795),(42232,36861),(44649,38971),(47066,41070),(49485,43169),(50693,44220),(51904,45279),(54317,47389),(54325,47395),(55535,48467),(56744,49513),(56746,49515),(59169,51631),(61592,53742),(62803,54792),(64015,55856),(64017,55858),(64851,56569),(66438,57936),(66440,57938),(66442,57940),(68869,60057),(71224,62104),(71296,62163),(73725,64286),(74939,65339),(76150,66399),(76154,66403),(78585,68517),(79800,69565),(81016,70614),(82211,71650),(82231,71669),(83449,72731),(84637,73765),(85882,74841),(87099,75897),(88317,76966),(89534,78030),(90752,79081),(91970,80142),(93189,81204),(94407,82262),(95626,83324),(98065,85451),(100504,87591),(102945,89722),(104165,90785),(105386,91849),(106607,92913),(107827,93976),(107828,93977),(107829,93978),(110270,96127),(110272,96128),(112717,98259),(115144,100384),(115160,100398),(115162,100400),(116330,101412),(117537,102451),(117609,102510),(120056,104651),(121279,105724),(121280,105724),(122505,106810),(124954,108936),(125989,109834),(126173,109992),(126179,109997),(127405,111066),(128624,112118),(129856,113189),(132309,115328),(134664,117382),(134754,117464),(134760,117470),(134762,117472),(137217,119588),(139672,121723),(140894,122815),(142129,123912),(144562,126028),(144586,126047),(147045,128198),(149504,130338),(150734,131408),(151963,132474),(151965,132476),(153150,133510),(153195,133546),(154426,134626),(156888,136786),(156889,136787),(158114,137862),(159352,138937),(161817,141076),(163049,142146),(164282,143228),(166749,145406),(167946,146434),(169216,147537),(171685,149695),(174122,151811),(174154,151836),(176625,153984),(177860,155070),(179096,156139),(180332,157215),(181569,158295),(182804,159368),(182805,159369),(184042,160455),(185276,161534),(186517,162620),(188992,164773),(190224,165851),(191469,166940),(193946,169092),(196417,171258),(196423,171262),(196425,171264),(197661,172349),(198904,173414),(201385,175577),(203866,177743),(205052,178776),(206349,179907),(207587,180980),(207590,180983),(208832,182058),(211304,184223),(211315,184231),(211317,184232),(213800,186397),(213802,186398),(216289,188588),(217522,189663),(218776,190756),(221252,192925),(221265,192934),(223754,195090),(224999,196170),(226245,197259),(228736,199430),(231229,201622),(232472,202712),(233722,203816),(236215,205978),(236217,205980),(238712,208155),(241209,210331),(242457,211418),(243706,212516)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check025 :
-    PLift (groupData 2876296 243706 2403 2498 g025 points025) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts025 :
-    compareNamed primeRoster 19 18 2876296 243706 points025 := by
-  decide +kernel
-
-private theorem cover025 : covers 2403 2498 :=
-  @groupChecked primeRoster 5000 18 2876296 243706 2403 2498 g025 points025
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check025.down counts025
-
-private def g026 : List Row :=
-  [⟨2499,2497,9862,12044⟩,
-  ⟨2500,2499,13131,14224⟩,
-  ⟨2501,2497,12042,16397⟩,
-  ⟨2502,2501,17488,18576⟩,
-  ⟨2503,2502,19667,20746⟩,
-  ⟨2504,2491,8746,22933⟩,
-  ⟨2505,2482,0,25117⟩,
-  ⟨2506,2505,26209,27305⟩,
-  ⟨2507,2492,13107,29469⟩,
-  ⟨2508,2503,26206,31655⟩,
-  ⟨2509,2505,29468,33843⟩,
-  ⟨2510,2507,32748,36010⟩,
-  ⟨2511,2506,32746,38185⟩,
-  ⟨2512,2511,39279,40384⟩,
-  ⟨2513,2509,38184,42593⟩,
-  ⟨2514,2508,38181,44770⟩,
-  ⟨2515,2511,42592,46961⟩,
-  ⟨2516,2515,48053,49144⟩,
-  ⟨2517,2516,50240,51350⟩,
-  ⟨2518,2516,51349,53550⟩,
-  ⟨2519,2518,54647,55744⟩,
-  ⟨2520,2516,53548,57945⟩,
-  ⟨2521,2519,57945,60153⟩,
-  ⟨2522,2518,57943,62346⟩,
-  ⟨2523,2506,45840,64555⟩,
-  ⟨2524,2523,65652,66763⟩,
-  ⟨2525,2524,67880,68980⟩,
-  ⟨2526,2515,59041,71193⟩,
-  ⟨2527,2518,63456,73405⟩,
-  ⟨2528,2527,74523,75620⟩,
-  ⟨2529,2523,71190,77824⟩,
-  ⟨2530,2527,76727,80031⟩,
-  ⟨2531,2530,81131,82230⟩,
-  ⟨2532,2524,75612,84437⟩,
-  ⟨2533,2531,84437,86663⟩,
-  ⟨2534,2532,86662,88865⟩,
-  ⟨2535,2521,75598,91074⟩,
-  ⟨2536,2516,71152,93295⟩,
-  ⟨2537,2536,94403,95515⟩,
-  ⟨2538,2536,95514,97735⟩,
-  ⟨2539,2536,96631,99949⟩,
-  ⟨2540,2533,94398,102159⟩,
-  ⟨2541,2534,96626,104367⟩,
-  ⟨2542,2538,102157,106588⟩,
-  ⟨2543,2511,73285,108802⟩,
-  ⟨2544,2542,108801,111032⟩,
-  ⟨2545,2537,104360,113257⟩,
-  ⟨2546,2538,106583,115478⟩,
-  ⟨2547,2543,113255,117702⟩,
-  ⟨2548,2547,118816,119923⟩,
-  ⟨2549,2526,96574,122149⟩,
-  ⟨2550,2546,119921,124362⟩,
-  ⟨2551,2550,125467,126592⟩,
-  ⟨2552,2547,123257,128810⟩,
-  ⟨2553,2550,127705,131036⟩,
-  ⟨2554,2552,131035,133272⟩,
-  ⟨2555,2550,129932,135511⟩,
-  ⟨2556,2549,129929,137724⟩,
-  ⟨2557,2530,109839,139962⟩,
-  ⟨2558,2539,121001,142193⟩,
-  ⟨2559,2554,138851,144420⟩,
-  ⟨2560,2556,142191,146658⟩,
-  ⟨2561,2552,138846,148900⟩,
-  ⟨2562,2559,147777,151117⟩,
-  ⟨2563,2558,147775,153356⟩,
-  ⟨2564,2563,154473,155592⟩,
-  ⟨2565,2555,146647,157835⟩,
-  ⟨2566,2562,155591,160046⟩,
-  ⟨2567,2545,137672,162286⟩,
-  ⟨2568,2564,160045,164534⟩,
-  ⟨2569,2552,147743,166777⟩,
-  ⟨2570,2567,165661,169017⟩,
-  ⟨2571,2565,164531,171261⟩,
-  ⟨2572,2568,169015,173486⟩,
-  ⟨2573,2563,164524,175726⟩,
-  ⟨2574,2568,171256,177987⟩,
-  ⟨2575,2574,179112,180233⟩,
-  ⟨2576,2568,173480,182493⟩,
-  ⟨2577,2567,173476,184740⟩,
-  ⟨2578,2570,177979,186984⟩,
-  ⟨2579,2577,186984,189250⟩,
-  ⟨2580,2574,184736,191505⟩,
-  ⟨2581,2580,192641,193765⟩,
-  ⟨2582,2575,188103,196017⟩,
-  ⟨2583,2579,193763,198270⟩,
-  ⟨2584,2581,197138,200527⟩,
-  ⟨2585,2583,200527,202781⟩,
-  ⟨2586,2582,200525,205054⟩,
-  ⟨2587,2586,206187,207302⟩,
-  ⟨2588,2584,205052,209555⟩,
-  ⟨2589,2587,209555,211813⟩,
-  ⟨2590,2589,212949,214065⟩,
-  ⟨2591,2576,199367,216323⟩,
-  ⟨2592,2586,211809,218576⟩,
-  ⟨2593,2589,216322,220831⟩,
-  ⟨2594,2583,210676,223096⟩]
-
-private def points026 : List (ℕ × ℕ) := [(0,0),(10027,8746),(11297,9862),(13794,12042),(13796,12044),(15017,13107),(15045,13131),(16295,14224),(18796,16397),(20046,17488),(21297,18576),(22548,19667),(23800,20746),(26303,22933),(28808,25117),(30057,26206),(30060,26209),(31313,27305),(33818,29468),(33820,29469),(36327,31655),(37578,32746),(37580,32748),(38836,33843),(41345,36010),(43851,38181),(43854,38184),(43856,38185),(45111,39279),(46367,40384),(48878,42592),(48880,42593),(51393,44770),(52614,45840),(53908,46961),(55165,48053),(56423,49144),(57681,50240),(58939,51349),(58940,51350),(61455,53548),(61457,53550),(62716,54647),(63976,55744),(66493,57943),(66495,57945),(67740,59041),(69016,60153),(71537,62346),(72788,63456),(74060,64555),(75321,65652),(76583,66763),(77845,67880),(79108,68980),(81583,71152),(81629,71190),(81633,71193),(84032,73285),(84160,73405),(85423,74523),(86663,75598),(86679,75612),(86687,75620),(87950,76727),(89216,77824),(91745,80031),(93010,81131),(94276,82230),(96807,84437),(99339,86662),(99340,86663),(101873,88865),(104408,91074),(106943,93295),(108205,94398),(108211,94403),(109479,95514),(109480,95515),(110682,96574),(110742,96626),(110747,96631),(112017,97735),(114556,99949),(117093,102157),(117095,102159),(119628,104360),(119636,104367),(122169,106583),(122177,106588),(124719,108801),(124720,108802),(125900,109839),(127263,111032),(129806,113255),(129808,113257),(132353,115478),(134900,117702),(136173,118816),(137445,119921),(137447,119923),(138676,121001),(139996,122149),(141267,123257),(142545,124362),(143820,125467),(145096,126592),(146370,127705),(147647,128810),(148917,129929),(148920,129932),(150199,131035),(150200,131036),(152753,133272),(155308,135511),(157803,137672),(157863,137724),(159131,138846),(159138,138851),(160420,139962),(162975,142191),(162977,142193),(165536,144420),(168083,146647),(168095,146658),(169339,147743),(169372,147775),(169374,147777),(170656,148900),(173217,151117),(175780,153356),(177061,154473),(178341,155591),(178343,155592),(180908,157835),(183471,160045),(183473,160046),(186040,162286),(188595,164524),(188603,164531),(188607,164534),(189890,165661),(191176,166777),(193743,169015),(193745,169017),(196311,171256),(196316,171261),(198875,173476),(198879,173480),(198887,173486),(201460,175726),(204025,177979),(204033,177987),(205320,179112),(206608,180233),(209183,182493),(211755,184736),(211760,184740),(214337,186984),(215620,188103),(216916,189250),(219495,191505),(220785,192641),(222074,193763),(222076,193765),(224657,196017),(225947,197138),(227240,198270),(228503,199367),(229821,200525),(229823,200527),(232408,202781),(234991,205052),(234993,205054),(236286,206187),(237580,207302),(240167,209555),(241446,210676),(242751,211809),(242756,211813),(244050,212949),(245345,214065),(247934,216322),(247936,216323),(250527,218576),(253120,220831),(255713,223096)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check026 :
-    PLift (groupData 3108705 255713 2499 2594 g026 points026) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts026 :
-    compareNamed primeRoster 19 18 3108705 255713 points026 := by
-  decide +kernel
-
-private theorem cover026 : covers 2499 2594 :=
-  @groupChecked primeRoster 5000 18 3108705 255713 2499 2594 g026 points026
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check026.down counts026
-
-private def g027 : List Row :=
-  [⟨2595,2586,7932,18111⟩,
-  ⟨2596,2587,10184,20379⟩,
-  ⟨2597,2592,16979,22649⟩,
-  ⟨2598,2576,0,24907⟩,
-  ⟨2599,2577,2254,27172⟩,
-  ⟨2600,2599,28303,29422⟩,
-  ⟨2601,2597,27171,31700⟩,
-  ⟨2602,2599,30563,33979⟩,
-  ⟨2603,2597,29418,36256⟩,
-  ⟨2604,2595,28294,38531⟩,
-  ⟨2605,2600,35116,40808⟩,
-  ⟨2606,2603,39669,43099⟩,
-  ⟨2607,2606,44234,45387⟩,
-  ⟨2608,2607,46511,47652⟩,
-  ⟨2609,2600,39660,49918⟩,
-  ⟨2610,2607,48781,52187⟩,
-  ⟨2611,2610,53322,54471⟩,
-  ⟨2612,2609,53321,56740⟩,
-  ⟨2613,2602,46499,59024⟩,
-  ⟨2614,2611,57891,61303⟩,
-  ⟨2615,2614,62444,63585⟩,
-  ⟨2616,2607,55594,65867⟩,
-  ⟨2617,2616,67009,68155⟩,
-  ⟨2618,2613,64733,70439⟩,
-  ⟨2619,2613,65864,72712⟩,
-  ⟨2620,2607,60148,74975⟩,
-  ⟨2621,2619,74975,77259⟩,
-  ⟨2622,2597,50995,79551⟩,
-  ⟨2623,2622,80699,81844⟩,
-  ⟨2624,2622,81843,84118⟩,
-  ⟨2625,2614,73836,86413⟩,
-  ⟨2626,2613,73830,88696⟩,
-  ⟨2627,2612,73825,90997⟩,
-  ⟨2628,2611,73818,93299⟩,
-  ⟨2629,2628,94443,95591⟩,
-  ⟨2630,2629,96740,97898⟩,
-  ⟨2631,2630,99028,100181⟩,
-  ⟨2632,2627,96737,102490⟩,
-  ⟨2633,2614,82942,104793⟩,
-  ⟨2634,2633,105924,107074⟩,
-  ⟨2635,2633,107074,109372⟩,
-  ⟨2636,2627,101325,111664⟩,
-  ⟨2637,2631,107072,113944⟩,
-  ⟨2638,2609,82893,116267⟩,
-  ⟨2639,2624,101309,118563⟩,
-  ⟨2640,2635,115096,120869⟩,
-  ⟨2641,2635,116263,123167⟩,
-  ⟨2642,2641,124319,125483⟩,
-  ⟨2643,2639,123165,127798⟩,
-  ⟨2644,2628,111638,130101⟩,
-  ⟨2645,2644,131265,132409⟩,
-  ⟨2646,2644,132408,134723⟩,
-  ⟨2647,2643,132407,137040⟩,
-  ⟨2648,2646,137039,139356⟩,
-  ⟨2649,2643,134720,141670⟩,
-  ⟨2650,2611,98868,143974⟩,
-  ⟨2651,2650,145125,146288⟩,
-  ⟨2652,2634,127765,148584⟩,
-  ⟨2653,2651,148584,150888⟩,
-  ⟨2654,2648,146283,153196⟩,
-  ⟨2655,2653,153196,155504⟩,
-  ⟨2656,2651,152038,157825⟩,
-  ⟨2657,2644,145109,160141⟩,
-  ⟨2658,2656,160140,162485⟩,
-  ⟨2659,2656,161317,164819⟩,
-  ⟨2660,2647,152021,167132⟩,
-  ⟨2661,2653,160133,169450⟩,
-  ⟨2662,2659,168283,171773⟩,
-  ⟨2663,2656,165961,174081⟩,
-  ⟨2664,2657,168278,176421⟩,
-  ⟨2665,2664,177578,178732⟩,
-  ⟨2666,2661,175247,181049⟩,
-  ⟨2667,2664,179881,183383⟩,
-  ⟨2668,2667,184539,185710⟩,
-  ⟨2669,2648,163606,188050⟩,
-  ⟨2670,2660,178721,190404⟩,
-  ⟨2671,2659,178716,192745⟩,
-  ⟨2672,2667,189219,195088⟩,
-  ⟨2673,2650,170554,197413⟩,
-  ⟨2674,2665,189212,199746⟩,
-  ⟨2675,2659,183354,202083⟩,
-  ⟨2676,2673,200906,204417⟩,
-  ⟨2677,2672,200905,206759⟩,
-  ⟨2678,2676,206758,209083⟩,
-  ⟨2679,2660,189182,211452⟩,
-  ⟨2680,2668,199730,213783⟩,
-  ⟨2681,2680,214955,216133⟩,
-  ⟨2682,2680,216132,218465⟩,
-  ⟨2683,2682,219647,220816⟩,
-  ⟨2684,2681,219646,223149⟩,
-  ⟨2685,2684,224327,225503⟩,
-  ⟨2686,2685,226667,227843⟩]
-
-private def points027 : List (ℕ × ℕ) := [(0,0),(2588,2254),(9111,7932),(11702,10184),(19488,16979),(20789,18111),(23384,20379),(25981,22649),(28578,24907),(31175,27171),(31177,27172),(32466,28294),(32476,28303),(33772,29418),(33776,29422),(35075,30563),(36377,31700),(38978,33979),(40276,35116),(41581,36256),(44184,38531),(45476,39660),(45485,39669),(46789,40808),(49394,43099),(50697,44234),(52001,45387),(53289,46499),(53304,46511),(54608,47652),(55911,48781),(57217,49918),(58443,50995),(59826,52187),(61130,53321),(61131,53322),(62437,54471),(63732,55594),(65048,56740),(66353,57891),(67661,59024),(68946,60148),(70274,61303),(71581,62444),(72889,63585),(74193,64733),(75500,65864),(75504,65867),(76812,67009),(78121,68155),(80738,70439),(83357,72712),(84630,73818),(84638,73825),(84645,73830),(84651,73836),(85976,74975),(88597,77259),(91218,79551),(92529,80699),(93840,81843),(93841,81844),(95047,82893),(95107,82942),(96464,84118),(99089,86413),(101714,88696),(104341,90997),(106968,93299),(108282,94443),(109597,95591),(110908,96737),(110911,96740),(112226,97898),(113351,98868),(113541,99028),(114857,100181),(116144,101309),(116162,101325),(117488,102490),(120121,104793),(121437,105924),(122750,107072),(122754,107074),(125389,109372),(127992,111638),(128024,111664),(130661,113944),(131976,115096),(133294,116263),(133298,116267),(135937,118563),(138576,120869),(141215,123165),(141217,123167),(142537,124319),(143858,125483),(146460,127765),(146501,127798),(149144,130101),(150466,131265),(151787,132407),(151788,132408),(151789,132409),(154430,134720),(154434,134723),(157080,137039),(157081,137040),(159728,139356),(162377,141670),(165026,143974),(166330,145109),(166351,145125),(167672,146283),(167677,146288),(170328,148584),(172981,150888),(174286,152021),(174304,152038),(175634,153196),(178289,155504),(180944,157825),(183593,160133),(183600,160140),(183601,160141),(184928,161317),(186258,162485),(187532,163606),(188917,164819),(190240,165961),(191576,167132),(192900,168278),(192905,168283),(194237,169450),(195501,170554),(196898,171773),(199561,174081),(200889,175247),(202224,176421),(203556,177578),(204871,178716),(204876,178721),(204889,178732),(206220,179881),(207554,181049),(210189,183354),(210221,183383),(211554,184539),(212888,185710),(215557,188050),(216846,189182),(216881,189212),(216888,189219),(218226,190404),(220897,192745),(223568,195088),(226241,197413),(228896,199730),(228914,199746),(230248,200905),(230250,200906),(231589,202083),(234264,204417),(236940,206758),(236941,206759),(239618,209083),(242297,211452),(244976,213783),(246316,214955),(247656,216132),(247657,216133),(250338,218465),(251678,219646),(251679,219647),(253021,220816),(255704,223149),(257046,224327),(258389,225503),(259731,226667),(261074,227843)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check027 :
-    PLift (groupData 3346224 261074 2595 2686 g027 points027) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts027 :
-    compareNamed primeRoster 19 18 3346224 261074 points027 := by
-  decide +kernel
-
-private theorem cover027 : covers 2595 2686 :=
-  @groupChecked primeRoster 5000 18 3346224 261074 2595 2686 g027 points027
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check027.down counts027
-
-private def g028 : List Row :=
-  [⟨2687,2676,3544,16450⟩,
-  ⟨2688,2686,16449,18790⟩,
-  ⟨2689,2671,0,21152⟩,
-  ⟨2690,2678,9387,23500⟩,
-  ⟨2691,2689,23500,25842⟩,
-  ⟨2692,2691,27012,28191⟩,
-  ⟨2693,2687,23496,30536⟩,
-  ⟨2694,2691,29357,32895⟩,
-  ⟨2695,2691,30534,35247⟩,
-  ⟨2696,2691,31709,37592⟩,
-  ⟨2697,2685,25828,39947⟩,
-  ⟨2698,2693,36411,42299⟩,
-  ⟨2699,2695,39945,44660⟩,
-  ⟨2700,2698,44659,47010⟩,
-  ⟨2701,2695,42296,49368⟩,
-  ⟨2702,2700,49367,51732⟩,
-  ⟨2703,2676,22246,54094⟩,
-  ⟨2704,2698,49364,56463⟩,
-  ⟨2705,2698,50535,58816⟩,
-  ⟨2706,2705,60002,61182⟩,
-  ⟨2707,2701,56459,63547⟩,
-  ⟨2708,2703,59999,65916⟩,
-  ⟨2709,2690,45805,68290⟩,
-  ⟨2710,2706,65914,70673⟩,
-  ⟨2711,2710,71859,73034⟩,
-  ⟨2712,2710,73033,75398⟩,
-  ⟨2713,2710,74222,77769⟩,
-  ⟨2714,2704,68277,80138⟩,
-  ⟨2715,2693,56407,82505⟩,
-  ⟨2716,2710,77765,84862⟩,
-  ⟨2717,2687,51628,87236⟩,
-  ⟨2718,2717,88412,89620⟩,
-  ⟨2719,2693,61105,92005⟩,
-  ⟨2720,2717,90805,94382⟩,
-  ⟨2721,2720,95570,96758⟩,
-  ⟨2722,2718,94381,99152⟩,
-  ⟨2723,2720,97959,101521⟩,
-  ⟨2724,2723,102706,103895⟩,
-  ⟨2725,2713,91990,106277⟩,
-  ⟨2726,2724,106276,108655⟩,
-  ⟨2727,2708,88373,111027⟩,
-  ⟨2728,2721,105081,113416⟩,
-  ⟨2729,2723,108651,115789⟩,
-  ⟨2730,2721,107458,118164⟩,
-  ⟨2731,2726,114596,120565⟩,
-  ⟨2732,2726,115785,122962⟩,
-  ⟨2733,2730,121754,125363⟩,
-  ⟨2734,2730,122960,127755⟩,
-  ⟨2735,2733,127755,130123⟩,
-  ⟨2736,2735,131321,132516⟩,
-  ⟨2737,2716,109790,134912⟩,
-  ⟨2738,2735,133705,137325⟩,
-  ⟨2739,2737,137325,139715⟩,
-  ⟨2740,2734,134909,142110⟩,
-  ⟨2741,2736,138504,144518⟩,
-  ⟨2742,2740,144517,146892⟩,
-  ⟨2743,2732,136098,149306⟩,
-  ⟨2744,2743,150515,151720⟩,
-  ⟨2745,2739,146888,154104⟩,
-  ⟨2746,2727,133667,156503⟩,
-  ⟨2747,2737,146880,158892⟩,
-  ⟨2748,2747,160084,161279⟩,
-  ⟨2749,2747,161279,163681⟩,
-  ⟨2750,2718,127643,166080⟩,
-  ⟨2751,2743,158885,168508⟩,
-  ⟨2752,2742,158880,170907⟩,
-  ⟨2753,2752,172118,173322⟩,
-  ⟨2754,2748,168503,175734⟩,
-  ⟨2755,2736,155261,178133⟩,
-  ⟨2756,2737,157650,180531⟩,
-  ⟨2757,2756,181734,182934⟩,
-  ⟨2758,2754,180529,185326⟩,
-  ⟨2759,2751,178127,187730⟩,
-  ⟨2760,2747,174504,190151⟩,
-  ⟨2761,2757,187729,192590⟩,
-  ⟨2762,2761,193771,194961⟩,
-  ⟨2763,2754,186515,197390⟩,
-  ⟨2764,2757,191361,199812⟩,
-  ⟨2765,2759,194957,202233⟩,
-  ⟨2766,2765,203432,204636⟩,
-  ⟨2767,2762,201018,207055⟩,
-  ⟨2768,2762,202229,209470⟩,
-  ⟨2769,2750,188901,211894⟩,
-  ⟨2770,2749,188891,214305⟩,
-  ⟨2771,2762,205835,216734⟩,
-  ⟨2772,2771,217951,219158⟩,
-  ⟨2773,2772,220367,221575⟩,
-  ⟨2774,2760,207032,223991⟩,
-  ⟨2775,2762,210667,226408⟩,
-  ⟨2776,2768,219150,228845⟩]
-
-private def points028 : List (ℕ × ℕ) := [(0,0),(4046,3544),(10750,9387),(18824,16449),(18825,16450),(21512,18790),(24201,21152),(25454,22246),(26886,23496),(26890,23500),(29563,25828),(29581,25842),(30926,27012),(32272,28191),(33617,29357),(34963,30534),(34965,30536),(36308,31709),(37658,32895),(40353,35247),(41697,36411),(43048,37592),(45743,39945),(45745,39947),(48438,42296),(48442,42299),(51140,44659),(51141,44660),(52445,45805),(53840,47010),(56536,49364),(56540,49367),(56541,49368),(57885,50535),(59130,51628),(59242,51732),(61945,54094),(64588,56407),(64644,56459),(64648,56463),(67353,58816),(68702,59999),(68705,60002),(69974,61105),(70058,61182),(72765,63547),(75470,65914),(75472,65916),(78168,68277),(78181,68290),(80890,70673),(82245,71859),(83600,73033),(83601,73034),(84955,74222),(86312,75398),(89020,77765),(89025,77769),(91738,80138),(94453,82505),(97168,84862),(99885,87236),(101198,88373),(101243,88412),(102602,89620),(103960,90805),(105303,91990),(105321,92005),(108038,94381),(108040,94382),(109400,95570),(110761,96758),(112120,97959),(113482,99152),(116205,101521),(117566,102706),(118928,103895),(120284,105081),(121652,106276),(121653,106277),(123005,107458),(124374,108651),(124378,108655),(125686,109790),(127105,111027),(129832,113416),(131193,114596),(132556,115785),(132561,115789),(135290,118164),(138021,120565),(139385,121754),(140750,122960),(140752,122962),(143485,125363),(146090,127643),(146218,127755),(148953,130123),(150320,131321),(151688,132516),(153011,133667),(153055,133705),(154420,134909),(154425,134912),(155778,136098),(157162,137325),(158528,138504),(159901,139715),(162640,142110),(165380,144517),(165381,144518),(168110,146880),(168118,146888),(168122,146892),(170865,149306),(172236,150515),(173608,151720),(176353,154104),(177680,155261),(179098,156503),(180426,157650),(181832,158880),(181837,158885),(181845,158892),(183218,160084),(184592,161279),(187341,163681),(190090,166080),(192836,168503),(192841,168508),(195592,170907),(196968,172118),(198345,173322),(199700,174504),(201098,175734),(203845,178127),(203853,178133),(206606,180529),(206608,180531),(207986,181734),(209365,182934),(212122,185326),(213491,186515),(214879,187729),(214881,187730),(216205,188891),(216215,188901),(217640,190151),(219014,191361),(220401,192590),(221781,193771),(223158,194957),(223162,194961),(225925,197390),(228688,199812),(230067,201018),(231448,202229),(231453,202233),(232835,203432),(234218,204636),(235591,205835),(236960,207032),(236985,207055),(239752,209470),(241115,210667),(242521,211894),(245290,214305),(248061,216734),(249446,217951),(250824,219150),(250832,219158),(252218,220367),(253605,221575),(256378,223991),(259153,226408),(261928,228845)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check028 :
-    PLift (groupData 3591160 261928 2687 2776 g028 points028) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts028 :
-    compareNamed primeRoster 19 18 3591160 261928 points028 := by
-  decide +kernel
-
-private theorem cover028 : covers 2687 2776 :=
-  @groupChecked primeRoster 5000 18 3591160 261928 2687 2776 g028 points028
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check028.down counts028
-
-private def g029 : List Row :=
-  [⟨2777,2770,3,8500⟩,
-  ⟨2778,2769,0,10922⟩,
-  ⟨2779,2778,12131,13340⟩,
-  ⟨2780,2777,12130,15777⟩,
-  ⟨2781,2771,6062,18220⟩,
-  ⟨2782,2781,19434,20658⟩,
-  ⟨2783,2777,15774,23090⟩,
-  ⟨2784,2783,24324,25537⟩,
-  ⟨2785,2783,25537,27963⟩,
-  ⟨2786,2779,21868,30402⟩,
-  ⟨2787,2781,25533,32843⟩,
-  ⟨2788,2786,32842,35281⟩,
-  ⟨2789,2785,32841,37718⟩,
-  ⟨2790,2787,36482,40146⟩,
-  ⟨2791,2784,34067,42613⟩,
-  ⟨2792,2790,42612,45055⟩,
-  ⟨2793,2767,15706,47492⟩,
-  ⟨2794,2793,48721,49921⟩,
-  ⟨2795,2789,45052,52368⟩,
-  ⟨2796,2786,42602,54795⟩,
-  ⟨2797,2795,54795,57245⟩,
-  ⟨2798,2797,58467,59703⟩,
-  ⟨2799,2795,57243,62158⟩,
-  ⟨2800,2799,63375,64584⟩,
-  ⟨2801,2798,63375,67014⟩,
-  ⟨2802,2795,60916,69464⟩,
-  ⟨2803,2801,69464,71914⟩,
-  ⟨2804,2803,73134,74357⟩,
-  ⟨2805,2800,70683,76819⟩,
-  ⟨2806,2802,74355,79258⟩,
-  ⟨2807,2804,78038,81708⟩,
-  ⟨2808,2802,76814,84151⟩,
-  ⟨2809,2787,59649,86605⟩,
-  ⟨2810,2806,84149,89060⟩,
-  ⟨2811,2804,82920,91528⟩,
-  ⟨2812,2811,92776,93991⟩,
-  ⟨2813,2801,81693,96442⟩,
-  ⟨2814,2809,92775,98903⟩,
-  ⟨2815,2810,95203,101360⟩,
-  ⟨2816,2809,95200,103825⟩,
-  ⟨2817,2785,66906,106285⟩,
-  ⟨2818,2813,102594,108752⟩,
-  ⟨2819,2806,95186,111201⟩,
-  ⟨2820,2818,111200,113673⟩,
-  ⟨2821,2820,114914,116152⟩,
-  ⟨2822,2821,117379,118611⟩,
-  ⟨2823,2819,116151,121096⟩,
-  ⟨2824,2820,118609,123556⟩,
-  ⟨2825,2810,107491,126016⟩,
-  ⟨2826,2821,122322,128476⟩,
-  ⟨2827,2824,127257,130957⟩,
-  ⟨2828,2822,126012,133427⟩,
-  ⟨2829,2823,128473,135911⟩,
-  ⟨2830,2826,133426,138377⟩,
-  ⟨2831,2811,116112,140863⟩,
-  ⟨2832,2825,134669,143352⟩,
-  ⟨2833,2824,134665,145813⟩,
-  ⟨2834,2829,142103,148307⟩,
-  ⟨2835,2831,145811,150790⟩,
-  ⟨2836,2824,138361,153264⟩,
-  ⟨2837,2834,152037,155746⟩,
-  ⟨2838,2833,152035,158223⟩,
-  ⟨2839,2835,155745,160690⟩,
-  ⟨2840,2825,144557,163164⟩,
-  ⟨2841,2832,154487,165645⟩,
-  ⟨2842,2838,163162,168145⟩,
-  ⟨2843,2842,169388,170643⟩,
-  ⟨2844,2837,164404,173129⟩,
-  ⟨2845,2844,174374,175630⟩,
-  ⟨2846,2844,175629,178126⟩,
-  ⟨2847,2840,171880,180628⟩,
-  ⟨2848,2844,178125,183112⟩,
-  ⟨2849,2821,150706,185599⟩,
-  ⟨2850,2849,186842,188088⟩,
-  ⟨2851,2850,189311,190546⟩,
-  ⟨2852,2850,190545,193060⟩,
-  ⟨2853,2850,191809,195568⟩,
-  ⟨2854,2846,188080,198067⟩,
-  ⟨2855,2845,188076,200564⟩,
-  ⟨2856,2851,196819,203048⟩,
-  ⟨2857,2856,204296,205544⟩,
-  ⟨2858,2855,204295,208035⟩,
-  ⟨2859,2851,200557,210546⟩,
-  ⟨2860,2859,211808,213047⟩,
-  ⟨2861,2858,211807,215528⟩,
-  ⟨2862,2861,216782,218034⟩,
-  ⟨2863,2862,219291,220544⟩,
-  ⟨2864,2845,199288,223047⟩,
-  ⟨2865,2863,223047,225539⟩,
-  ⟨2866,2861,221793,228039⟩]
-
-private def points029 : List (ℕ × ℕ) := [(0,0),(4,3),(6935,6062),(9724,8500),(12501,10922),(13889,12130),(13890,12131),(15280,13340),(17975,15706),(18055,15774),(18059,15777),(20840,18220),(22230,19434),(23621,20658),(25006,21868),(26404,23090),(27795,24324),(29183,25533),(29187,25537),(31972,27963),(34757,30402),(37542,32841),(37543,32842),(37544,32843),(38931,34067),(40331,35281),(41724,36482),(43120,37718),(45909,40146),(48687,42602),(48699,42612),(48700,42613),(51487,45052),(51491,45055),(54284,47492),(55680,48721),(57077,49921),(59872,52368),(62667,54795),(65462,57243),(65464,57245),(66862,58467),(68201,59649),(68261,59703),(69654,60916),(71060,62158),(72458,63375),(72459,63375),(73859,64584),(76532,66906),(76660,67014),(79461,69464),(80859,70683),(82264,71914),(83665,73134),(85065,74355),(85067,74357),(87867,76814),(87872,76819),(89273,78038),(90677,79258),(93466,81693),(93484,81708),(94881,82920),(96289,84149),(96291,84151),(99100,86605),(101909,89060),(104720,91528),(106122,92775),(106125,92776),(107531,93991),(108916,95186),(108931,95200),(108934,95203),(110344,96442),(113157,98903),(115972,101360),(117376,102594),(118787,103825),(121604,106285),(122984,107491),(124421,108752),(127239,111200),(127240,111201),(130059,113673),(131469,114914),(132830,116112),(132878,116151),(132880,116152),(134290,117379),(135699,118609),(135701,118611),(138524,121096),(139932,122322),(141347,123556),(144167,126012),(144172,126016),(145583,127257),(146993,128473),(146997,128476),(149824,130957),(152649,133426),(152651,133427),(154055,134665),(154059,134669),(155480,135911),(158291,138361),(158309,138377),(161140,140863),(162552,142103),(163971,143352),(165359,144557),(166802,145811),(166804,145813),(169637,148307),(172374,150706),(172472,150790),(173886,152035),(173888,152037),(175307,153264),(176715,154487),(178142,155745),(178144,155746),(180981,158223),(183820,160690),(186657,163162),(186659,163164),(188073,164404),(189500,165645),(192341,168145),(193762,169388),(195184,170643),(196599,171880),(198027,173129),(199449,174374),(200871,175629),(200872,175630),(203715,178125),(203717,178126),(206564,180628),(209411,183112),(212260,185599),(213684,186842),(215097,188076),(215101,188080),(215109,188088),(216534,189311),(217959,190545),(217960,190546),(219384,191809),(220811,193060),(223664,195568),(225087,196819),(226517,198067),(227899,199288),(229364,200557),(229372,200564),(232227,203048),(233654,204295),(233655,204296),(235084,205544),(237941,208035),(240800,210546),(242228,211807),(242229,211808),(243659,213047),(246520,215528),(247950,216782),(249381,218034),(250812,219291),(252244,220544),(253672,221793),(255107,223047),(257972,225539),(260837,228039)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check029 :
-    PLift (groupData 3846141 260837 2777 2866 g029 points029) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts029 :
-    compareNamed primeRoster 19 18 3846141 260837 points029 := by
-  decide +kernel
-
-private theorem cover029 : covers 2777 2866 :=
-  @groupChecked primeRoster 5000 18 3846141 260837 2777 2866 g029 points029
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check029.down counts029
-
-private def g030 : List Row :=
-  [⟨2867,2862,60354,66603⟩,
-  ⟨2868,2865,65343,69122⟩,
-  ⟨2869,2856,55326,71628⟩,
-  ⟨2870,2861,62835,74123⟩,
-  ⟨2871,2868,72865,76625⟩,
-  ⟨2872,2870,76624,79137⟩,
-  ⟨2873,2808,0,81656⟩,
-  ⟨2874,2869,77870,84172⟩,
-  ⟨2875,2865,74112,86704⟩,
-  ⟨2876,2849,55266,89215⟩,
-  ⟨2877,2876,90469,91727⟩,
-  ⟨2878,2876,91726,94237⟩,
-  ⟨2879,2868,82906,96748⟩,
-  ⟨2880,2872,89208,99277⟩,
-  ⟨2881,2880,100533,101801⟩,
-  ⟨2882,2880,101800,104309⟩,
-  ⟨2883,2877,99273,106831⟩,
-  ⟨2884,2881,105574,109353⟩,
-  ⟨2885,2883,109353,111871⟩,
-  ⟨2886,2867,90427,114395⟩,
-  ⟨2887,2885,114395,116933⟩,
-  ⟨2888,2887,118194,119457⟩,
-  ⟨2889,2850,72704,121971⟩,
-  ⟨2890,2888,121970,124477⟩,
-  ⟨2891,2889,124477,127015⟩,
-  ⟨2892,2853,80226,129563⟩,
-  ⟨2893,2888,125741,132087⟩,
-  ⟨2894,2889,128281,134629⟩,
-  ⟨2895,2890,130826,137153⟩,
-  ⟨2896,2882,121948,139677⟩,
-  ⟨2897,2893,137151,142212⟩,
-  ⟨2898,2896,142211,144750⟩,
-  ⟨2899,2898,146008,147291⟩,
-  ⟨2900,2893,140942,149833⟩,
-  ⟨2901,2899,149833,152351⟩,
-  ⟨2902,2897,148565,154901⟩,
-  ⟨2903,2886,135855,157448⟩,
-  ⟨2904,2902,157447,159984⟩,
-  ⟨2905,2898,153614,162533⟩,
-  ⟨2906,2884,137097,165096⟩,
-  ⟨2907,2902,161260,167645⟩,
-  ⟨2908,2900,159977,170180⟩,
-  ⟨2909,2907,170180,172716⟩,
-  ⟨2910,2902,165089,175282⟩,
-  ⟨2911,2904,168909,177819⟩,
-  ⟨2912,2907,173993,180366⟩,
-  ⟨2913,2897,162504,182891⟩,
-  ⟨2914,2906,175274,185441⟩,
-  ⟨2915,2909,180363,187985⟩,
-  ⟨2916,2914,187984,190541⟩,
-  ⟨2917,2910,184167,193088⟩,
-  ⟨2918,2911,186706,195628⟩,
-  ⟨2919,2898,171396,198183⟩,
-  ⟨2920,2919,199456,200719⟩,
-  ⟨2921,2912,191801,203283⟩,
-  ⟨2922,2907,186685,205833⟩,
-  ⟨2923,2916,199450,208378⟩,
-  ⟨2924,2923,209658,210953⟩,
-  ⟨2925,2924,212214,213486⟩,
-  ⟨2926,2925,214771,216055⟩,
-  ⟨2927,2919,208371,218632⟩,
-  ⟨2928,2926,218631,221176⟩,
-  ⟨2929,2928,222446,223712⟩,
-  ⟨2930,2922,216048,226275⟩,
-  ⟨2931,2925,221172,228842⟩]
-
-private def points030 : List (ℕ × ℕ) := [(0,0),(63170,55266),(63240,55326),(68985,60354),(71843,62835),(74718,65343),(76153,66603),(79020,69122),(81889,71628),(83133,72704),(83322,72865),(84746,74112),(84758,74123),(87628,76624),(87629,76625),(89061,77870),(90500,79137),(91746,80226),(93373,81656),(94794,82906),(96246,84172),(99121,86704),(101988,89208),(101996,89215),(103389,90427),(103434,90469),(104872,91726),(104873,91727),(107750,94237),(110629,96748),(113504,99273),(113508,99277),(114948,100533),(116388,101800),(116389,101801),(119270,104309),(120710,105574),(122153,106831),(125036,109353),(127921,111871),(130806,114395),(133693,116933),(135136,118194),(136580,119457),(139444,121948),(139468,121970),(139469,121971),(142358,124477),(143800,125741),(145249,127015),(146691,128281),(148140,129563),(149583,130826),(151033,132087),(153926,134629),(155337,135855),(156760,137097),(156819,137151),(156821,137153),(159716,139677),(161158,140942),(162612,142211),(162613,142212),(165510,144750),(166959,146008),(168409,147291),(169855,148565),(171308,149833),(174209,152351),(175653,153614),(177110,154901),(180012,157447),(180013,157448),(182908,159977),(182916,159984),(184365,161260),(185789,162504),(185821,162533),(188718,165089),(188726,165096),(191633,167645),(193080,168909),(194540,170180),(195939,171396),(197449,172716),(198900,173993),(200350,175274),(200358,175282),(203269,177819),(206176,180363),(206180,180366),(209093,182891),(210543,184167),(212006,185441),(213435,186685),(213457,186706),(214920,187984),(214921,187985),(217836,190541),(219284,191801),(220753,193088),(223670,195628),(226589,198183),(228042,199450),(228048,199456),(229508,200719),(232429,203283),(235350,205833),(238265,208371),(238273,208378),(239734,209658),(241196,210953),(242658,212214),(244121,213486),(245583,214771),(247038,216048),(247046,216055),(249972,218631),(249973,218632),(252896,221172),(252900,221176),(254364,222446),(255829,223712),(258758,226275),(261689,228842)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check030 :
-    PLift (groupData 4033692 261689 2867 2931 g030 points030) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts030 :
-    compareNamed primeRoster 19 18 4033692 261689 points030 := by
-  decide +kernel
-
-private theorem cover030 : covers 2867 2931 :=
-  @groupChecked primeRoster 5000 18 4033692 261689 2867 2931 g030 points030
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check030.down counts030
-
-private def g031 : List Row :=
-  [⟨2932,2921,0,14087⟩,
-  ⟨2933,2929,11517,16650⟩,
-  ⟨2934,2933,17931,19217⟩,
-  ⟨2935,2933,19217,21769⟩,
-  ⟨2936,2927,12795,24340⟩,
-  ⟨2937,2936,25621,26911⟩,
-  ⟨2938,2932,21764,29491⟩,
-  ⟨2939,2933,24336,32050⟩,
-  ⟨2940,2939,33334,34623⟩,
-  ⟨2941,2940,35922,37212⟩,
-  ⟨2942,2941,38484,39764⟩,
-  ⟨2943,2942,41046,42325⟩,
-  ⟨2944,2942,42324,44915⟩,
-  ⟨2945,2938,38478,47479⟩,
-  ⟨2946,2925,22998,50080⟩,
-  ⟨2947,2946,51372,52655⟩,
-  ⟨2948,2943,48786,55227⟩,
-  ⟨2949,2942,48783,57804⟩,
-  ⟨2950,2944,52650,60377⟩,
-  ⟨2951,2948,59089,62959⟩,
-  ⟨2952,2946,57799,65532⟩,
-  ⟨2953,2952,66824,68110⟩,
-  ⟨2954,2949,64256,70688⟩,
-  ⟨2955,2951,68108,73267⟩,
-  ⟨2956,2955,74563,75862⟩,
-  ⟨2957,2955,75862,78446⟩,
-  ⟨2958,2951,71979,81049⟩,
-  ⟨2959,2953,75859,83645⟩,
-  ⟨2960,2939,59042,86211⟩,
-  ⟨2961,2960,87496,88798⟩,
-  ⟨2962,2955,82331,91379⟩,
-  ⟨2963,2950,77135,93984⟩,
-  ⟨2964,2960,91377,96544⟩,
-  ⟨2965,2964,97838,99154⟩,
-  ⟨2966,2952,83622,101751⟩,
-  ⟨2967,2966,103050,104355⟩,
-  ⟨2968,2962,99150,106957⟩,
-  ⟨2969,2963,101748,109546⟩,
-  ⟨2970,2969,110848,112160⟩,
-  ⟨2971,2957,96522,114740⟩,
-  ⟨2972,2970,114739,117344⟩,
-  ⟨2973,2971,117344,119964⟩,
-  ⟨2974,2971,118659,122573⟩,
-  ⟨2975,2973,122573,125165⟩,
-  ⟨2976,2970,119960,127771⟩,
-  ⟨2977,2974,126460,130385⟩,
-  ⟨2978,2977,131692,133008⟩,
-  ⟨2979,2975,130384,135599⟩,
-  ⟨2980,2977,134309,138208⟩,
-  ⟨2981,2954,105570,140827⟩,
-  ⟨2982,2959,113402,143436⟩,
-  ⟨2983,2974,134301,146032⟩,
-  ⟨2984,2978,140822,148665⟩,
-  ⟨2985,2971,132990,151268⟩,
-  ⟨2986,2981,147344,153872⟩,
-  ⟨2987,2982,149972,156487⟩,
-  ⟨2988,2987,157777,159078⟩,
-  ⟨2989,2988,160385,161699⟩,
-  ⟨2990,2977,147328,164304⟩,
-  ⟨2991,2985,159074,166930⟩,
-  ⟨2992,2980,153858,169543⟩,
-  ⟨2993,2991,169543,172169⟩,
-  ⟨2994,2993,173487,174805⟩,
-  ⟨2995,2989,169539,177431⟩,
-  ⟨2996,2992,174803,180056⟩,
-  ⟨2997,2996,181366,182674⟩,
-  ⟨2998,2994,180054,185277⟩,
-  ⟨2999,2998,186593,187896⟩,
-  ⟨3000,2996,185275,190514⟩,
-  ⟨3001,2996,186591,193175⟩,
-  ⟨3002,2988,177409,195814⟩,
-  ⟨3003,3002,197130,198451⟩,
-  ⟨3004,3001,197129,201064⟩,
-  ⟨3005,3002,199751,203712⟩,
-  ⟨3006,2999,197125,206343⟩,
-  ⟨3007,3004,205027,208975⟩,
-  ⟨3008,3005,207662,211587⟩,
-  ⟨3009,3007,211587,214249⟩,
-  ⟨3010,3008,214248,216885⟩,
-  ⟨3011,3005,211583,219525⟩,
-  ⟨3012,3011,220833,222148⟩,
-  ⟨3013,3010,220833,224790⟩,
-  ⟨3014,3003,212910,227418⟩]
-
-private def points031 : List (ℕ × ℕ) := [(0,0),(13193,11517),(14650,12795),(16126,14087),(19059,16650),(20525,17931),(21992,19217),(24922,21764),(24927,21769),(26339,22998),(27858,24336),(27862,24340),(29330,25621),(30799,26911),(33736,29491),(36675,32050),(38144,33334),(39614,34623),(41084,35922),(42555,37212),(44019,38478),(44025,38484),(45496,39764),(46967,41046),(48438,42324),(48439,42325),(51382,44915),(54327,47479),(55793,48783),(55796,48786),(57272,50080),(58745,51372),(60214,52650),(60219,52655),(63166,55227),(66110,57799),(66115,57804),(67534,59042),(67588,59089),(69064,60377),(72015,62959),(73487,64256),(74966,65532),(76442,66824),(77917,68108),(77919,68110),(80872,70688),(82343,71979),(83827,73267),(85304,74563),(86778,75859),(86782,75862),(88239,77135),(89739,78446),(92696,81049),(94169,82331),(95630,83622),(95655,83645),(98614,86211),(100094,87496),(101575,88798),(104534,91377),(104536,91379),(107499,93984),(110438,96522),(110462,96544),(111944,97838),(113422,99150),(113427,99154),(116388,101748),(116392,101751),(117875,103050),(119359,104355),(120751,105570),(122326,106957),(125295,109546),(126779,110848),(128264,112160),(129683,113402),(131234,114739),(131235,114740),(134206,117344),(135691,118659),(137174,119960),(137179,119964),(140152,122573),(143127,125165),(144613,126460),(146102,127771),(149077,130384),(149079,130385),(150567,131692),(152032,132990),(152056,133008),(153535,134301),(153544,134309),(155035,135599),(158014,138208),(160990,140822),(160995,140827),(163976,143436),(166959,146032),(168429,147328),(168447,147344),(169942,148665),(171431,149972),(172927,151268),(175894,153858),(175912,153872),(178899,156487),(180392,157777),(181882,159074),(181886,159078),(183380,160385),(184875,161699),(187864,164304),(190855,166930),(193842,169539),(193846,169543),(196839,172169),(198335,173487),(199830,174803),(199832,174805),(202802,177409),(202827,177431),(205820,180054),(205822,180056),(207320,181366),(208819,182674),(211814,185275),(211816,185277),(213312,186591),(213315,186593),(214815,187896),(217814,190514),(220815,193175),(223816,195814),(225311,197125),(225316,197129),(225317,197130),(226819,198451),(228319,199751),(229822,201064),(232827,203712),(234328,205027),(235832,206343),(237334,207662),(238839,208975),(241842,211583),(241846,211587),(243335,212910),(244854,214248),(244855,214249),(247864,216885),(250875,219525),(252379,220833),(252380,220833),(253886,222148),(256899,224790),(259912,227418)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check031 :
-    PLift (groupData 4282186 259912 2932 3014 g031 points031) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts031 :
-    compareNamed primeRoster 19 18 4282186 259912 points031 := by
-  decide +kernel
-
-private theorem cover031 : covers 2932 3014 :=
-  @groupChecked primeRoster 5000 18 4282186 259912 2932 3014 g031 points031
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check031.down counts031
-
-private def g032 : List Row :=
-  [⟨3015,3011,4013,9270⟩,
-  ⟨3016,3015,10597,11912⟩,
-  ⟨3017,3015,11912,14550⟩,
-  ⟨3018,3017,15863,17193⟩,
-  ⟨3019,3016,15862,19850⟩,
-  ⟨3020,3013,13243,22494⟩,
-  ⟨3021,3020,23830,25150⟩,
-  ⟨3022,3019,23829,27799⟩,
-  ⟨3023,3000,0,30426⟩,
-  ⟨3024,3023,31744,33057⟩,
-  ⟨3025,3021,30425,35714⟩,
-  ⟨3026,3021,31741,38369⟩,
-  ⟨3027,3014,23811,41028⟩,
-  ⟨3028,3024,38368,43673⟩,
-  ⟨3029,3028,45005,46327⟩,
-  ⟨3030,3021,37028,48966⟩,
-  ⟨3031,3028,47646,51616⟩,
-  ⟨3032,3030,51615,54264⟩,
-  ⟨3033,3030,52934,56907⟩,
-  ⟨3034,3025,47638,59582⟩,
-  ⟨3035,3032,58241,62237⟩,
-  ⟨3036,3025,50278,64887⟩,
-  ⟨3037,3021,46300,67529⟩,
-  ⟨3038,3015,39636,70176⟩,
-  ⟨3039,3017,43622,72840⟩,
-  ⟨3040,3037,71506,75495⟩,
-  ⟨3041,3040,76821,78169⟩,
-  ⟨3042,3038,75493,80808⟩,
-  ⟨3043,3037,75491,83469⟩,
-  ⟨3044,3037,76815,86150⟩,
-  ⟨3045,3036,76811,88805⟩,
-  ⟨3046,3036,78157,91480⟩,
-  ⟨3047,3036,79471,94143⟩,
-  ⟨3048,3035,79465,96818⟩,
-  ⟨3049,3044,92800,99486⟩,
-  ⟨3050,3048,99485,102134⟩,
-  ⟨3051,3041,91468,104822⟩,
-  ⟨3052,3051,106155,107484⟩,
-  ⟨3053,3049,104820,110169⟩,
-  ⟨3054,3053,111507,112841⟩,
-  ⟨3055,3051,110168,115521⟩,
-  ⟨3056,3049,108816,118185⟩,
-  ⟨3057,3048,108813,120871⟩,
-  ⟨3058,3046,107469,123524⟩,
-  ⟨3059,3050,114173,126206⟩,
-  ⟨3060,3056,123522,128873⟩,
-  ⟨3061,3059,128873,131555⟩,
-  ⟨3062,3059,130216,134238⟩,
-  ⟨3063,3059,131553,136940⟩,
-  ⟨3064,3062,136939,139614⟩,
-  ⟨3065,3056,130209,142303⟩,
-  ⟨3066,3062,139612,144983⟩,
-  ⟨3067,3066,146332,147669⟩,
-  ⟨3068,3051,127512,150361⟩,
-  ⟨3069,3067,150361,153051⟩,
-  ⟨3070,3055,135568,155736⟩,
-  ⟨3071,3054,135562,158437⟩,
-  ⟨3072,3071,159795,161134⟩,
-  ⟨3073,3072,162479,163819⟩,
-  ⟨3074,3069,159792,166506⟩,
-  ⟨3075,3073,166506,169208⟩,
-  ⟨3076,3075,170566,171911⟩,
-  ⟨3077,3075,171911,174615⟩,
-  ⟨3078,3075,173258,177288⟩,
-  ⟨3079,3073,171908,179992⟩,
-  ⟨3080,3065,162455,182694⟩,
-  ⟨3081,3080,184039,185389⟩,
-  ⟨3082,3081,186729,188089⟩,
-  ⟨3083,3073,177277,190779⟩,
-  ⟨3084,3078,185385,193466⟩,
-  ⟨3085,3083,193466,196178⟩,
-  ⟨3086,3072,179969,198878⟩,
-  ⟨3087,3086,200236,201599⟩,
-  ⟨3088,3035,132588,204281⟩,
-  ⟨3089,3087,204281,206987⟩,
-  ⟨3090,3089,208345,209691⟩,
-  ⟨3091,3090,211055,212404⟩,
-  ⟨3092,3090,212403,215098⟩,
-  ⟨3093,3089,212402,217831⟩,
-  ⟨3094,3079,200211,220529⟩,
-  ⟨3095,3092,219177,223233⟩,
-  ⟨3096,3077,200197,225912⟩,
-  ⟨3097,3093,223231,228616⟩]
-
-private def points032 : List (ℕ × ℕ) := [(0,0),(4583,4013),(10613,9270),(12120,10597),(13628,11912),(15130,13243),(16645,14550),(18152,15862),(18153,15863),(19662,17193),(22681,19850),(25700,22494),(27189,23811),(27209,23829),(27210,23830),(28721,25150),(31742,27799),(34763,30425),(34765,30426),(36273,31741),(36276,31744),(37788,33057),(40813,35714),(42315,37028),(43836,38368),(43838,38369),(45285,39636),(46865,41028),(49832,43622),(49892,43673),(51406,45005),(52889,46300),(52921,46327),(54425,47638),(54434,47646),(55950,48966),(57450,50278),(58980,51615),(58981,51616),(60495,52934),(62012,54264),(65045,56907),(66560,58241),(68078,59582),(71113,62237),(74148,64887),(77185,67529),(80222,70176),(81740,71506),(83261,72840),(86296,75491),(86298,75493),(86300,75495),(87810,76811),(87814,76815),(87820,76821),(89328,78157),(89341,78169),(90840,79465),(90846,79471),(92382,80808),(95425,83469),(98468,86150),(101513,88805),(104546,91468),(104558,91480),(106078,92800),(107605,94143),(110652,96818),(113700,99485),(113701,99486),(116750,102134),(119799,104820),(119801,104822),(121326,106155),(122834,107469),(122852,107484),(124368,108813),(124372,108816),(125903,110168),(125905,110169),(127431,111507),(128958,112841),(130475,114173),(132013,115521),(135068,118185),(138125,120871),(141180,123522),(141182,123524),(144241,126206),(145734,127512),(147300,128873),(148820,130209),(148829,130216),(150359,131553),(150361,131555),(151540,132588),(153422,134238),(154917,135562),(154925,135568),(156484,136939),(156485,136940),(159546,139612),(159548,139614),(162613,142303),(165678,144983),(167211,146332),(168745,147669),(171812,150361),(174881,153051),(177950,155736),(181021,158437),(182553,159792),(182556,159795),(184092,161134),(185600,162455),(185628,162479),(187165,163819),(190238,166506),(193313,169208),(194850,170566),(196384,171908),(196388,171911),(197925,173258),(199465,174615),(202530,177277),(202542,177288),(205596,179969),(205621,179992),(208700,182694),(210240,184039),(211776,185385),(211781,185389),(213321,186729),(214862,188089),(217945,190779),(221028,193466),(224113,196178),(227198,198878),(228696,200197),(228713,200211),(228741,200236),(230285,201599),(233372,204281),(236461,206987),(238005,208345),(239550,209691),(241095,211055),(242639,212402),(242640,212403),(242641,212404),(245732,215098),(248825,217831),(250370,219177),(251918,220529),(255011,223231),(255013,223233),(258108,225912),(261205,228616)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check032 :
-    PLift (groupData 4534500 261205 3015 3097 g032 points032) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts032 :
-    compareNamed primeRoster 19 18 4534500 261205 points032 := by
-  decide +kernel
-
-private theorem cover032 : covers 3015 3097 :=
-  @groupChecked primeRoster 5000 18 4534500 261205 3015 3097 g032 points032
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check032.down counts032
-
-private def g033 : List Row :=
-  [⟨3098,3097,2747,4099⟩,
-  ⟨3099,3096,2746,6826⟩,
-  ⟨3100,3098,6825,9542⟩,
-  ⟨3101,3097,6824,12257⟩,
-  ⟨3102,3099,10916,14982⟩,
-  ⟨3103,3101,14982,17688⟩,
-  ⟨3104,3101,16327,20414⟩,
-  ⟨3105,3088,0,23134⟩,
-  ⟨3106,3104,23133,25838⟩,
-  ⟨3107,3096,13606,28558⟩,
-  ⟨3108,3107,29919,31282⟩,
-  ⟨3109,3107,31282,34002⟩,
-  ⟨3110,3107,32633,36711⟩,
-  ⟨3111,3109,36711,39443⟩,
-  ⟨3112,3109,38073,42164⟩,
-  ⟨3113,3112,43527,44885⟩,
-  ⟨3114,3112,44884,47619⟩,
-  ⟨3115,3108,40788,50372⟩,
-  ⟨3116,3111,46252,53089⟩,
-  ⟨3117,3108,43519,55825⟩,
-  ⟨3118,3115,54447,58561⟩,
-  ⟨3119,3118,59927,61288⟩,
-  ⟨3120,3106,44863,64004⟩,
-  ⟨3121,3120,65363,66733⟩,
-  ⟨3122,3121,68096,69458⟩,
-  ⟨3123,3121,69458,72198⟩,
-  ⟨3124,3123,73578,74941⟩,
-  ⟨3125,3123,74941,77683⟩,
-  ⟨3126,3122,74939,80430⟩,
-  ⟨3127,3126,81798,83169⟩,
-  ⟨3128,3125,81797,85918⟩,
-  ⟨3129,3127,85918,88650⟩,
-  ⟨3130,3120,77673,91392⟩,
-  ⟨3131,3129,91392,94122⟩,
-  ⟨3132,3109,65303,96858⟩,
-  ⟨3133,3121,83154,99611⟩,
-  ⟨3134,3112,72146,102331⟩,
-  ⟨3135,3126,92741,105090⟩,
-  ⟨3136,3133,103724,107835⟩,
-  ⟨3137,3130,100965,110584⟩,
-  ⟨3138,3129,100962,113350⟩,
-  ⟨3139,3129,102320,116114⟩,
-  ⟨3140,3127,100953,118860⟩,
-  ⟨3141,3123,96824,121602⟩,
-  ⟨3142,3135,114727,124363⟩,
-  ⟨3143,3136,117480,127120⟩,
-  ⟨3144,3140,124361,129876⟩,
-  ⟨3145,3140,125737,132633⟩,
-  ⟨3146,3140,127115,135372⟩,
-  ⟨3147,3146,136765,138142⟩,
-  ⟨3148,3143,134005,140904⟩,
-  ⟨3149,3138,128485,143668⟩,
-  ⟨3150,3145,139524,146432⟩,
-  ⟨3151,3148,145045,149203⟩,
-  ⟨3152,3147,145043,151940⟩,
-  ⟨3153,3151,151940,154704⟩,
-  ⟨3154,3146,146426,157475⟩,
-  ⟨3155,3148,150572,160242⟩,
-  ⟨3156,3155,161626,163011⟩,
-  ⟨3157,3152,158854,165776⟩,
-  ⟨3158,3154,163009,168556⟩,
-  ⟨3159,3158,169932,171315⟩,
-  ⟨3160,3146,154680,174093⟩,
-  ⟨3161,3150,161613,176886⟩,
-  ⟨3162,3153,167152,179648⟩,
-  ⟨3163,3157,174089,182427⟩,
-  ⟨3164,3149,164370,185197⟩,
-  ⟨3165,3160,181041,187971⟩,
-  ⟨3166,3164,187970,190727⟩,
-  ⟨3167,3166,192111,193504⟩,
-  ⟨3168,3166,193503,196274⟩,
-  ⟨3169,3160,186573,199051⟩,
-  ⟨3170,3160,187959,201812⟩,
-  ⟨3171,3170,203191,204580⟩,
-  ⟨3172,3171,205969,207358⟩,
-  ⟨3173,3163,196262,210140⟩,
-  ⟨3174,3172,210139,212930⟩,
-  ⟨3175,3143,171201,215700⟩,
-  ⟨3176,3175,217077,218474⟩,
-  ⟨3177,3176,219871,221267⟩,
-  ⟨3178,3173,217074,224048⟩,
-  ⟨3179,3175,221265,226850⟩,
-  ⟨3180,3179,228230,229621⟩]
-
-private def points033 : List (ℕ × ℕ) := [(0,0),(3132,2746),(3133,2747),(4682,4099),(7779,6824),(7780,6825),(7781,6826),(10880,9542),(12429,10916),(13981,12257),(15516,13606),(17082,14982),(18632,16327),(20185,17688),(23288,20414),(26392,23133),(26393,23134),(29498,25838),(32605,28558),(34158,29919),(35712,31282),(37265,32633),(38821,34002),(41930,36711),(43484,38073),(45041,39443),(46590,40788),(48152,42164),(49698,43519),(49708,43527),(51240,44863),(51264,44884),(51265,44885),(52818,46252),(54378,47619),(57493,50372),(60608,53089),(62165,54447),(63725,55825),(66842,58561),(68401,59927),(69961,61288),(73080,64004),(74574,65303),(74640,65363),(76201,66733),(77761,68096),(79322,69458),(82384,72146),(82445,72198),(84006,73578),(85566,74939),(85568,74941),(88680,77673),(88693,77683),(91818,80430),(93380,81797),(93381,81798),(94927,83154),(94945,83169),(98072,85918),(101201,88650),(104330,91392),(105885,92741),(107461,94122),(110552,96824),(110592,96858),(113725,99611),(115270,100953),(115281,100962),(115285,100965),(116846,102320),(116858,102331),(118424,103724),(119993,105090),(123128,107835),(126265,110584),(129402,113350),(130965,114727),(132541,116114),(134104,117480),(135680,118860),(138821,121602),(141960,124361),(141962,124363),(143530,125737),(145100,127115),(145105,127120),(146661,128485),(148248,129876),(151393,132633),(152962,134005),(154538,135372),(156111,136765),(157685,138142),(159255,139524),(160832,140904),(163981,143668),(165552,145043),(165554,145045),(167122,146426),(167130,146432),(170281,149203),(171850,150572),(173432,151940),(176560,154680),(176585,154704),(179738,157475),(181312,158854),(182893,160242),(184455,161613),(184470,161626),(186046,163009),(186048,163011),(187598,164370),(189205,165776),(190773,167152),(192362,168556),(193941,169932),(195393,171201),(195521,171315),(198676,174089),(198680,174093),(201841,176886),(205002,179648),(206580,181041),(208165,182427),(211328,185197),(212900,186573),(214480,187959),(214492,187970),(214493,187971),(217658,190727),(219241,192111),(220824,193503),(220825,193504),(223980,196262),(223992,196274),(227161,199051),(230330,201812),(231915,203191),(233501,204580),(235086,205969),(236672,207358),(239844,210139),(239845,210140),(243018,212930),(246193,215700),(247777,217074),(247780,217077),(249368,218474),(250956,219871),(252543,221265),(252545,221267),(255722,224048),(258901,226850),(260490,228230),(262080,229621)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check033 :
-    PLift (groupData 4794120 262080 3098 3180 g033 points033) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts033 :
-    compareNamed primeRoster 19 18 4794120 262080 points033 := by
-  decide +kernel
-
-private theorem cover033 : covers 3098 3180 :=
-  @groupChecked primeRoster 5000 18 4794120 262080 3098 3180 g033 points033
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check033.down counts033
-
-private def g034 : List Row :=
-  [⟨3181,3163,0,25082⟩,
-  ⟨3182,3167,6970,27864⟩,
-  ⟨3183,3177,22293,30655⟩,
-  ⟨3184,3182,30654,33449⟩,
-  ⟨3185,3173,19511,36210⟩,
-  ⟨3186,3184,36209,39006⟩,
-  ⟨3187,3186,40405,41808⟩,
-  ⟨3188,3187,43205,44600⟩,
-  ⟨3189,3184,40402,47404⟩,
-  ⟨3190,3188,47403,50196⟩,
-  ⟨3191,3188,48815,53001⟩,
-  ⟨3192,3191,54398,55801⟩,
-  ⟨3193,3186,48810,58625⟩,
-  ⟨3194,3193,60017,61421⟩,
-  ⟨3195,3188,54392,64214⟩,
-  ⟨3196,3188,55794,67025⟩,
-  ⟨3197,3196,68438,69844⟩,
-  ⟨3198,3191,62804,72624⟩,
-  ⟨3199,3195,69843,75418⟩,
-  ⟨3200,3192,67019,78218⟩,
-  ⟨3201,3198,76812,81037⟩,
-  ⟨3202,3200,81036,83841⟩,
-  ⟨3203,3201,83841,86643⟩,
-  ⟨3204,3200,83839,89438⟩,
-  ⟨3205,3204,90822,92234⟩,
-  ⟨3206,3190,72593,95032⟩,
-  ⟨3207,3190,73982,97853⟩,
-  ⟨3208,3200,89431,100662⟩,
-  ⟨3209,3208,102070,103478⟩,
-  ⟨3210,3208,103477,106308⟩,
-  ⟨3211,3208,104896,109114⟩,
-  ⟨3212,3184,72534,111945⟩,
-  ⟨3213,3210,110543,114750⟩,
-  ⟨3214,3211,113338,117558⟩,
-  ⟨3215,3214,118956,120373⟩,
-  ⟨3216,3210,114745,123170⟩,
-  ⟨3217,3208,113329,126017⟩,
-  ⟨3218,3209,116147,128839⟩,
-  ⟨3219,3198,102023,131646⟩,
-  ⟨3220,3210,120362,134475⟩,
-  ⟨3221,3218,133058,137289⟩,
-  ⟨3222,3201,110494,140124⟩,
-  ⟨3223,3189,94904,142934⟩,
-  ⟨3224,3219,138706,145757⟩,
-  ⟨3225,3213,131631,148570⟩,
-  ⟨3226,3224,148569,151398⟩,
-  ⟨3227,3219,142928,154223⟩,
-  ⟨3228,3227,155623,157040⟩,
-  ⟨3229,3228,158455,159877⟩,
-  ⟨3230,3201,121680,162694⟩,
-  ⟨3231,3228,161284,165532⟩,
-  ⟨3232,3231,166950,168355⟩,
-  ⟨3233,3227,162690,171202⟩,
-  ⟨3234,3216,148532,174021⟩,
-  ⟨3235,3234,175439,176860⟩,
-  ⟨3236,3233,175438,179679⟩,
-  ⟨3237,3224,164093,182513⟩,
-  ⟨3238,3222,162668,185355⟩,
-  ⟨3239,3211,148483,188176⟩,
-  ⟨3240,3230,176848,191019⟩,
-  ⟨3241,3231,179668,193856⟩,
-  ⟨3242,3231,181083,196693⟩,
-  ⟨3243,3239,193854,199531⟩,
-  ⟨3244,3234,188165,202386⟩,
-  ⟨3245,3244,203804,205246⟩,
-  ⟨3246,3239,198106,208086⟩,
-  ⟨3247,3246,209508,210933⟩,
-  ⟨3248,3247,212356,213757⟩,
-  ⟨3249,3247,213757,216605⟩,
-  ⟨3250,3249,218026,219452⟩,
-  ⟨3251,3237,202367,222287⟩,
-  ⟨3252,3244,213753,225154⟩,
-  ⟨3253,3235,202353,228007⟩]
-
-private def points034 : List (ℕ × ℕ) := [(0,0),(7945,6970),(22251,19511),(25444,22293),(28629,25082),(31810,27864),(34992,30654),(34993,30655),(38176,33449),(41360,36209),(41361,36210),(44546,39006),(46136,40402),(46139,40405),(47733,41808),(49326,43205),(50920,44600),(54108,47403),(54109,47404),(55697,48810),(55702,48815),(57298,50196),(60489,53001),(62078,54392),(62084,54398),(63672,55794),(63680,55801),(66873,58625),(68469,60017),(70066,61421),(71657,62804),(73261,64214),(76448,67019),(76456,67025),(78054,68438),(79651,69843),(79653,69844),(82752,72534),(82818,72593),(82850,72624),(84413,73982),(86049,75418),(87647,76812),(89248,78218),(92448,81036),(92449,81037),(95648,83839),(95650,83841),(98853,86643),(102048,89431),(102056,89438),(103658,90822),(105261,92234),(108322,94904),(108466,95032),(111673,97853),(114880,100662),(116429,102023),(116484,102070),(118088,103477),(118089,103478),(119692,104896),(121298,106308),(124509,109114),(126059,110494),(126113,110543),(127720,111945),(129316,113329),(129325,113338),(130928,114745),(130933,114750),(132529,116147),(134146,117558),(135753,118956),(137348,120362),(137361,120373),(138863,121680),(140576,123170),(143793,126017),(147010,128839),(150211,131631),(150229,131646),(151837,133058),(153448,134475),(156669,137289),(158276,138706),(159890,140124),(163105,142928),(163113,142934),(166336,145757),(169463,148483),(169520,148532),(169560,148569),(169561,148570),(172786,151398),(176013,154223),(177626,155623),(179240,157040),(180854,158455),(182469,159877),(184082,161284),(185666,162668),(185694,162690),(185698,162694),(187292,164093),(188929,165532),(190544,166950),(192160,168355),(195393,171202),(198626,174021),(200242,175438),(200243,175439),(201848,176848),(201861,176860),(205084,179668),(205096,179679),(206699,181083),(208333,182513),(211570,185355),(214796,188165),(214809,188176),(218048,191019),(221287,193854),(221289,193856),(224530,196693),(226145,198106),(227773,199531),(230976,202353),(230992,202367),(231016,202386),(232638,203804),(234261,205246),(237506,208086),(239129,209508),(240753,210933),(242376,212356),(243992,213753),(244000,213757),(247249,216605),(248873,218026),(250498,219452),(253749,222287),(257000,225154),(260253,228007)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check034 :
-    PLift (groupData 5030752 260253 3181 3253 g034 points034) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts034 :
-    compareNamed primeRoster 19 18 5030752 260253 points034 := by
-  decide +kernel
-
-private theorem cover034 : covers 3181 3253 :=
-  @groupChecked primeRoster 5000 18 5030752 260253 3181 3253 g034 points034
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check034.down counts034
-
-private def g035 : List Row :=
-  [⟨3254,3248,15658,24233⟩,
-  ⟨3255,3236,0,27076⟩,
-  ⟨3256,3240,7109,29940⟩,
-  ⟨3257,3249,21374,32801⟩,
-  ⟨3258,3256,32800,35657⟩,
-  ⟨3259,3258,37086,38519⟩,
-  ⟨3260,3246,21357,41358⟩,
-  ⟨3261,3260,42787,44221⟩,
-  ⟨3262,3259,42786,47080⟩,
-  ⟨3263,3254,37077,49930⟩,
-  ⟨3264,3259,45654,52793⟩,
-  ⟨3265,3251,35635,55653⟩,
-  ⟨3266,3265,57078,58518⟩,
-  ⟨3267,3266,59945,61356⟩,
-  ⟨3268,3243,28447,64210⟩,
-  ⟨3269,3263,58514,67072⟩,
-  ⟨3270,3261,57069,69937⟩,
-  ⟨3271,3268,68489,72803⟩,
-  ⟨3272,3261,59932,75659⟩,
-  ⟨3273,3271,75659,78523⟩,
-  ⟨3274,3236,26923,81372⟩,
-  ⟨3275,3269,75655,84257⟩,
-  ⟨3276,3270,78518,87129⟩,
-  ⟨3277,3269,78515,90010⟩,
-  ⟨3278,3270,81365,92880⟩,
-  ⟨3279,3277,92880,95750⟩,
-  ⟨3280,3279,97191,98634⟩,
-  ⟨3281,3279,98634,101518⟩,
-  ⟨3282,3272,89999,104412⟩,
-  ⟨3283,3278,100076,107287⟩,
-  ⟨3284,3274,95737,110164⟩,
-  ⟨3285,3275,98623,113061⟩,
-  ⟨3286,3283,111612,115942⟩,
-  ⟨3287,3279,107282,118811⟩,
-  ⟨3288,3284,115940,121695⟩,
-  ⟨3289,3279,110154,124570⟩,
-  ⟨3290,3289,126024,127470⟩,
-  ⟨3291,3289,127470,130364⟩,
-  ⟨3292,3290,130363,133234⟩,
-  ⟨3293,3287,127467,136097⟩,
-  ⟨3294,3289,131793,138979⟩,
-  ⟨3295,3291,136095,141876⟩,
-  ⟨3296,3294,141875,144762⟩,
-  ⟨3297,3293,141874,147641⟩,
-  ⟨3298,3293,143319,150543⟩,
-  ⟨3299,3292,143317,153455⟩,
-  ⟨3300,3296,150541,156344⟩,
-  ⟨3301,3297,153454,159245⟩,
-  ⟨3302,3300,159244,162115⟩,
-  ⟨3303,3258,99854,165015⟩,
-  ⟨3304,3303,166469,167924⟩,
-  ⟨3305,3300,163551,170805⟩,
-  ⟨3306,3304,170804,173691⟩,
-  ⟨3307,3298,163545,176604⟩,
-  ⟨3308,3307,178039,179496⟩,
-  ⟨3309,3297,164998,182375⟩,
-  ⟨3310,3306,179494,185285⟩,
-  ⟨3311,3306,180922,188179⟩,
-  ⟨3312,3303,178034,191077⟩,
-  ⟨3313,3310,189632,194003⟩,
-  ⟨3314,3313,195454,196900⟩,
-  ⟨3315,3304,183820,199816⟩,
-  ⟨3316,3298,176568,202715⟩,
-  ⟨3317,3303,185264,205622⟩,
-  ⟨3318,3316,205621,208542⟩,
-  ⟨3319,3317,208542,211464⟩,
-  ⟨3320,3319,212927,214376⟩,
-  ⟨3321,3308,198324,217294⟩,
-  ⟨3322,3321,218744,220206⟩,
-  ⟨3323,3313,208530,223118⟩,
-  ⟨3324,3322,223117,226020⟩,
-  ⟨3325,3305,199771,228928⟩]
-
-private def points035 : List (ℕ × ℕ) := [(0,0),(8130,7109),(17906,15658),(24390,21357),(24407,21374),(27668,24233),(30742,26923),(30923,27076),(32472,28447),(34178,29940),(37434,32800),(37435,32801),(40668,35635),(40692,35657),(42311,37077),(42321,37086),(43951,38519),(47210,41358),(48839,42786),(48840,42787),(50471,44221),(52098,45654),(53732,47080),(56995,49930),(60258,52793),(63523,55653),(65145,57069),(65155,57078),(66784,58514),(66788,58518),(68406,59932),(68421,59945),(70055,61356),(73322,64210),(76591,67072),(78224,68489),(79860,69937),(83131,72803),(86398,75655),(86402,75659),(89667,78515),(89670,78518),(89675,78523),(92940,81365),(92948,81372),(96223,84257),(99498,87129),(102762,89999),(102775,90010),(106052,92880),(109318,95737),(109331,95750),(110970,97191),(112598,98623),(112610,98634),(113997,99854),(114247,100076),(115891,101518),(119172,104412),(122447,107282),(122455,107287),(125726,110154),(125738,110164),(127379,111612),(129023,113061),(132306,115940),(132308,115942),(135595,118811),(138882,121695),(142171,124570),(143815,126024),(145456,127467),(145460,127470),(148750,130363),(148751,130364),(150393,131793),(152042,133234),(155333,136095),(155335,136097),(158628,138979),(161921,141874),(161922,141875),(161923,141876),(163564,143317),(163567,143319),(165218,144762),(168515,147641),(171810,150541),(171812,150543),(175109,153454),(175111,153455),(178410,156344),(181710,159244),(181711,159245),(185012,162115),(186653,163545),(186660,163551),(188297,164998),(188315,165015),(189966,166469),(191618,167924),(194922,170804),(194923,170805),(198228,173691),(201494,176568),(201535,176604),(203178,178034),(203188,178039),(204840,179494),(204842,179496),(206493,180922),(208151,182375),(209790,183820),(211436,185264),(211460,185285),(214771,188179),(216425,189632),(218082,191077),(221395,194003),(223051,195454),(224708,196900),(226344,198324),(227973,199771),(228023,199816),(231338,202715),(234654,205621),(234655,205622),(237960,208530),(237972,208542),(241291,211464),(242950,212927),(244610,214376),(247931,217294),(249591,218744),(251252,220206),(254574,223117),(254575,223118),(257898,226020),(261223,228928)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check035 :
-    PLift (groupData 5266590 261223 3254 3325 g035 points035) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts035 :
-    compareNamed primeRoster 19 18 5266590 261223 points035 := by
-  decide +kernel
-
-private theorem cover035 : covers 3254 3325 :=
-  @groupChecked primeRoster 5000 18 5266590 261223 3254 3325 g035 points035
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check035.down counts035
-
-private def g036 : List Row :=
-  [⟨3326,3306,0,29161⟩,
-  ⟨3327,3325,29161,32079⟩,
-  ⟨3328,3319,21886,34991⟩,
-  ⟨3329,3327,34991,37899⟩,
-  ⟨3330,3327,36440,40834⟩,
-  ⟨3331,3320,27692,43740⟩,
-  ⟨3332,3329,42280,46647⟩,
-  ⟨3333,3329,43739,49576⟩,
-  ⟨3334,3325,39356,52482⟩,
-  ⟨3335,3331,49574,55421⟩,
-  ⟨3336,3324,40817,58374⟩,
-  ⟨3337,3313,26196,61309⟩,
-  ⟨3338,3325,45176,64240⟩,
-  ⟨3339,3315,32020,67145⟩,
-  ⟨3340,3338,67144,70075⟩,
-  ⟨3341,3338,68606,73001⟩,
-  ⟨3342,3333,62764,75924⟩,
-  ⟨3343,3339,73000,78847⟩,
-  ⟨3344,3324,52439,81768⟩,
-  ⟨3345,3344,83225,84707⟩,
-  ⟨3346,3337,74444,87630⟩,
-  ⟨3347,3344,86158,90562⟩,
-  ⟨3348,3339,80287,93506⟩,
-  ⟨3349,3344,89098,96452⟩,
-  ⟨3350,3348,96451,99380⟩,
-  ⟨3351,3347,96450,102331⟩,
-  ⟨3352,3346,96447,105274⟩,
-  ⟨3353,3346,97914,108211⟩,
-  ⟨3354,3353,109678,111144⟩,
-  ⟨3355,3346,100850,114071⟩,
-  ⟨3356,3348,105267,117024⟩,
-  ⟨3357,3356,118493,119981⟩,
-  ⟨3358,3353,115560,122922⟩,
-  ⟨3359,3353,117021,125885⟩,
-  ⟨3360,3352,117017,128830⟩,
-  ⟨3361,3342,103769,131756⟩,
-  ⟨3362,3361,133247,134731⟩,
-  ⟨3363,3357,128826,137686⟩,
-  ⟨3364,3361,136197,140624⟩,
-  ⟨3365,3359,134727,143573⟩,
-  ⟨3366,3364,143572,146507⟩,
-  ⟨3367,3360,139140,149474⟩,
-  ⟨3368,3357,136185,152442⟩,
-  ⟨3369,3364,147993,155385⟩,
-  ⟨3370,3367,153918,158342⟩,
-  ⟨3371,3370,159815,161304⟩,
-  ⟨3372,3370,161303,164266⟩,
-  ⟨3373,3371,164266,167220⟩,
-  ⟨3374,3367,159810,170186⟩,
-  ⟨3375,3372,168703,173165⟩,
-  ⟨3376,3371,168701,176102⟩,
-  ⟨3377,3366,162761,179062⟩,
-  ⟨3378,3361,156830,182032⟩,
-  ⟨3379,3374,177584,184999⟩,
-  ⟨3380,3375,180549,187948⟩,
-  ⟨3381,3380,189430,190924⟩,
-  ⟨3382,3381,192417,193909⟩,
-  ⟨3383,3381,193909,196861⟩,
-  ⟨3384,3383,198349,199842⟩,
-  ⟨3385,3383,199842,202784⟩,
-  ⟨3386,3377,192409,205745⟩,
-  ⟨3387,3379,196856,208707⟩,
-  ⟨3388,3383,204251,211672⟩,
-  ⟨3389,3387,211672,214664⟩,
-  ⟨3390,3388,214663,217634⟩,
-  ⟨3391,3384,210177,220607⟩,
-  ⟨3392,3384,211665,223570⟩,
-  ⟨3393,3390,222090,226567⟩,
-  ⟨3394,3372,196807,229550⟩]
-
-private def points036 : List (ℕ × ℕ) := [(0,0),(24938,21886),(29863,26196),(31582,27692),(33260,29161),(36515,32020),(36587,32079),(39914,34991),(41577,36440),(43243,37899),(44897,39356),(46554,40817),(46572,40834),(48236,42280),(49901,43739),(49903,43740),(51547,45176),(53234,46647),(56565,49574),(56567,49576),(59850,52439),(59900,52482),(63235,55421),(66570,58374),(69907,61309),(71565,62764),(73244,64240),(76582,67144),(76583,67145),(78251,68606),(79922,70075),(83261,73000),(83263,73001),(84923,74444),(86604,75924),(89947,78847),(91608,80287),(93290,81768),(94962,83225),(96635,84707),(98306,86158),(99980,87630),(101650,89098),(103327,90562),(106674,93506),(110018,96447),(110021,96450),(110022,96451),(110023,96452),(111691,97914),(113372,99380),(115037,100850),(116723,102331),(118353,103769),(120066,105267),(120074,105274),(123427,108211),(125103,109678),(126780,111144),(130135,114071),(131809,115560),(133482,117017),(133486,117021),(133490,117024),(135168,118493),(136847,119981),(140204,122922),(143563,125885),(146918,128826),(146922,128830),(150283,131756),(151963,133247),(153640,134727),(153644,134731),(155310,136185),(155324,136197),(157007,137686),(158682,139140),(160370,140624),(163734,143572),(163735,143573),(167100,146507),(168780,147993),(170467,149474),(173834,152442),(175517,153918),(177203,155385),(178851,156830),(180572,158342),(182251,159810),(182257,159815),(183942,161303),(183943,161304),(185613,162761),(187314,164266),(190687,167220),(192370,168701),(192372,168703),(194060,170186),(197435,173165),(200810,176102),(202495,177584),(204187,179062),(205872,180549),(207564,182032),(210943,184999),(214322,187948),(216012,189430),(217703,190924),(219383,192409),(219393,192417),(221084,193909),(224406,196807),(224459,196856),(224467,196861),(226158,198349),(227850,199842),(231235,202784),(232924,204251),(234620,205745),(238007,208707),(239694,210177),(241386,211665),(241394,211672),(244782,214663),(244783,214664),(248172,217634),(251563,220607),(253257,222090),(254954,223570),(258347,226567),(261740,229550)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check036 :
-    PLift (groupData 5497878 261740 3326 3394 g036 points036) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts036 :
-    compareNamed primeRoster 19 18 5497878 261740 points036 := by
-  decide +kernel
-
-private theorem cover036 : covers 3326 3394 :=
-  @groupChecked primeRoster 5000 18 5497878 261740 3326 3394 g036 points036
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check036.down counts036
-
-private def g037 : List Row :=
-  [⟨3395,3391,17900,23851⟩,
-  ⟨3396,3392,20883,26812⟩,
-  ⟨3397,3377,0,29793⟩,
-  ⟨3398,3392,23847,32750⟩,
-  ⟨3399,3390,22366,35729⟩,
-  ⟨3400,3399,37230,38719⟩,
-  ⟨3401,3396,34241,41693⟩,
-  ⟨3402,3397,37227,44681⟩,
-  ⟨3403,3400,43195,47669⟩,
-  ⟨3404,3401,46182,50647⟩,
-  ⟨3405,3388,28275,53637⟩,
-  ⟨3406,3382,20822,56635⟩,
-  ⟨3407,3389,32718,59602⟩,
-  ⟨3408,3406,59601,62566⟩,
-  ⟨3409,3391,38685,65533⟩,
-  ⟨3410,3396,47644,68515⟩,
-  ⟨3411,3398,52122,71527⟩,
-  ⟨3412,3411,73042,74555⟩,
-  ⟨3413,3403,62556,77532⟩,
-  ⟨3414,3409,73039,80511⟩,
-  ⟨3415,3404,67002,83504⟩,
-  ⟨3416,3402,65511,86506⟩,
-  ⟨3417,3413,83503,89508⟩,
-  ⟨3418,3416,89507,92524⟩,
-  ⟨3419,3391,53552,95521⟩,
-  ⟨3420,3411,85002,98513⟩,
-  ⟨3421,3420,100006,101490⟩,
-  ⟨3422,3414,92517,104512⟩,
-  ⟨3423,3413,92514,107518⟩,
-  ⟨3424,3423,109017,110518⟩,
-  ⟨3425,3418,103001,113530⟩,
-  ⟨3426,3419,106010,116520⟩,
-  ⟨3427,3408,90986,119540⟩,
-  ⟨3428,3425,118032,122531⟩,
-  ⟨3429,3409,95477,125548⟩,
-  ⟨3430,3426,122529,128562⟩,
-  ⟨3431,3421,116509,131581⟩,
-  ⟨3432,3427,127053,134614⟩,
-  ⟨3433,3431,134614,137584⟩,
-  ⟨3434,3426,128555,140592⟩,
-  ⟨3435,3434,142115,143606⟩,
-  ⟨3436,3435,145109,146604⟩,
-  ⟨3437,3425,131566,149637⟩,
-  ⟨3438,3436,149636,152641⟩,
-  ⟨3439,3438,154153,155662⟩,
-  ⟨3440,3425,136074,158683⟩,
-  ⟨3441,3438,157170,161713⟩,
-  ⟨3442,3438,158681,164756⟩,
-  ⟨3443,3437,158679,167779⟩,
-  ⟨3444,3441,166259,170784⟩,
-  ⟨3445,3422,139034,173791⟩,
-  ⟨3446,3423,142058,176826⟩,
-  ⟨3447,3440,169281,179823⟩,
-  ⟨3448,3444,176824,182857⟩,
-  ⟨3449,3431,158647,185895⟩,
-  ⟨3450,3448,185894,188913⟩,
-  ⟨3451,3449,188913,191945⟩,
-  ⟨3452,3451,193458,194973⟩,
-  ⟨3453,3448,190416,197998⟩,
-  ⟨3454,3452,197997,200994⟩,
-  ⟨3455,3450,196474,204051⟩,
-  ⟨3456,3446,191933,207076⟩,
-  ⟨3457,3455,207076,210100⟩,
-  ⟨3458,3436,179772,213119⟩,
-  ⟨3459,3452,205562,216146⟩,
-  ⟨3460,3455,211600,219201⟩,
-  ⟨3461,3458,217664,222237⟩,
-  ⟨3462,3459,220711,225257⟩,
-  ⟨3463,3462,226783,228304⟩]
-
-private def points037 : List (ℕ × ℕ) := [(0,0),(20388,17900),(23711,20822),(23781,20883),(25470,22366),(27173,23847),(27178,23851),(30573,26812),(32235,28275),(33970,29793),(37327,32718),(37367,32750),(39063,34241),(40766,35729),(42462,37227),(42465,37230),(44125,38685),(44165,38719),(47566,41693),(49265,43195),(50967,44681),(52667,46182),(54345,47644),(54370,47669),(57773,50647),(59454,52122),(61080,53552),(61178,53637),(64583,56635),(67989,59601),(67990,59602),(71385,62556),(71397,62566),(74781,65511),(74806,65533),(76495,67002),(78215,68515),(81626,71527),(83328,73039),(83331,73042),(85037,74555),(88450,77532),(91863,80511),(95276,83503),(95278,83504),(96975,85002),(98693,86506),(102109,89507),(102110,89508),(103773,90986),(105515,92514),(105519,92517),(105527,92524),(108896,95477),(108946,95521),(112365,98513),(114075,100006),(115786,101490),(117490,103001),(119207,104512),(120912,106010),(122630,107518),(124341,109017),(126053,110518),(129478,113530),(132891,116509),(132903,116520),(134615,118032),(136330,119540),(139755,122529),(139757,122531),(143186,125548),(144897,127053),(146607,128555),(146615,128562),(150028,131566),(150046,131581),(153477,134614),(155165,136074),(156910,137584),(158560,139034),(160343,140592),(161994,142058),(162060,142115),(163778,143606),(165495,145109),(167213,146604),(170649,149636),(170650,149637),(174087,152641),(175806,154153),(177526,155662),(179244,157170),(180925,158647),(180961,158679),(180963,158681),(180965,158683),(184406,161713),(187847,164756),(189567,166259),(191290,167779),(193005,169281),(194733,170784),(198178,173791),(201621,176824),(201623,176826),(205009,179772),(205070,179823),(208517,182857),(211965,185894),(211966,185895),(215415,188913),(217137,190416),(218853,191933),(218866,191945),(220591,193458),(222317,194973),(224040,196474),(225769,197997),(225770,197998),(229223,200994),(232678,204051),(234399,205562),(236133,207076),(239590,210100),(241315,211600),(243047,213119),(246506,216146),(248234,217664),(249965,219201),(251694,220711),(253426,222237),(256887,225257),(258618,226783),(260350,228304)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check037 :
-    PLift (groupData 5735835 260350 3395 3463 g037 points037) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts037 :
-    compareNamed primeRoster 19 18 5735835 260350 points037 := by
-  decide +kernel
-
-private theorem cover037 : covers 3395 3463 :=
-  @groupChecked primeRoster 5000 18 5735835 260350 3395 3463 g037 points037
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check037.down counts037
-
-private def g038 : List Row :=
-  [⟨3464,3462,9114,12159⟩,
-  ⟨3465,3455,0,15212⟩,
-  ⟨3466,3462,12158,18251⟩,
-  ⟨3467,3466,19754,21277⟩,
-  ⟨3468,3453,1499,24342⟩,
-  ⟨3469,3467,24342,27392⟩,
-  ⟨3470,3466,24340,30427⟩,
-  ⟨3471,3468,28907,33473⟩,
-  ⟨3472,3466,27388,36521⟩,
-  ⟨3473,3454,10599,39542⟩,
-  ⟨3474,3473,41063,42601⟩,
-  ⟨3475,3474,44132,45647⟩,
-  ⟨3476,3475,47176,48703⟩,
-  ⟨3477,3475,48703,51761⟩,
-  ⟨3478,3468,39530,54833⟩,
-  ⟨3479,3477,54833,57891⟩,
-  ⟨3480,3454,21199,60932⟩,
-  ⟨3481,3480,62446,63976⟩,
-  ⟨3482,3481,65502,67032⟩,
-  ⟨3483,3476,59401,70105⟩,
-  ⟨3484,3482,70104,73149⟩,
-  ⟨3485,3484,74671,76187⟩,
-  ⟨3486,3483,74670,79246⟩,
-  ⟨3487,3478,68550,82309⟩,
-  ⟨3488,3453,31817,85380⟩,
-  ⟨3489,3487,85380,88438⟩,
-  ⟨3490,3479,74659,91515⟩,
-  ⟨3491,3490,93045,94562⟩,
-  ⟨3492,3489,93044,97639⟩,
-  ⟨3493,3486,89965,100710⟩,
-  ⟨3494,3487,93039,103779⟩,
-  ⟨3495,3493,103779,106825⟩,
-  ⟨3496,3488,97632,109895⟩,
-  ⟨3497,3496,111435,112955⟩,
-  ⟨3498,3493,108358,116010⟩,
-  ⟨3499,3494,111432,119093⟩,
-  ⟨3500,3498,119092,122173⟩,
-  ⟨3501,3490,108348,125257⟩,
-  ⟨3502,3501,126781,128321⟩,
-  ⟨3503,3489,109875,131397⟩,
-  ⟨3504,3501,129856,134459⟩,
-  ⟨3505,3502,132922,137549⟩,
-  ⟨3506,3504,137548,140615⟩,
-  ⟨3507,3501,134456,143688⟩,
-  ⟨3508,3507,145231,146756⟩,
-  ⟨3509,3506,145230,149803⟩,
-  ⟨3510,3500,137540,152883⟩,
-  ⟨3511,3510,154418,155975⟩,
-  ⟨3512,3507,151347,159064⟩,
-  ⟨3513,3510,157526,162165⟩,
-  ⟨3514,3512,162164,165257⟩,
-  ⟨3515,3513,165257,168333⟩,
-  ⟨3516,3501,148261,171402⟩,
-  ⟨3517,3488,129765,174433⟩,
-  ⟨3518,3509,163714,177546⟩,
-  ⟨3519,3517,177546,180622⟩,
-  ⟨3520,3518,180621,183732⟩,
-  ⟨3521,3518,182174,186809⟩,
-  ⟨3522,3521,188359,189897⟩,
-  ⟨3523,3467,106482,192965⟩,
-  ⟨3524,3521,191439,196064⟩,
-  ⟨3525,3522,194516,199157⟩,
-  ⟨3526,3515,185249,202259⟩,
-  ⟨3527,3479,131144,205359⟩,
-  ⟨3528,3527,206903,208444⟩,
-  ⟨3529,3527,208444,211542⟩,
-  ⟨3530,3529,213102,214640⟩,
-  ⟨3531,3527,211540,217749⟩,
-  ⟨3532,3529,216179,220846⟩,
-  ⟨3533,3532,222386,223942⟩,
-  ⟨3534,3507,185183,227041⟩]
-
-private def points038 : List (ℕ × ℕ) := [(0,0),(1714,1499),(10396,9114),(12083,10599),(13858,12158),(13860,12159),(17325,15212),(20790,18251),(22523,19754),(24172,21199),(24257,21277),(27722,24340),(27724,24342),(31188,27388),(31193,27392),(32926,28907),(34662,30427),(36244,31817),(38133,33473),(41604,36521),(45064,39530),(45077,39542),(46813,41063),(48550,42601),(50287,44132),(52025,45647),(53762,47176),(55500,48703),(58977,51761),(62454,54833),(65933,57891),(67666,59401),(69412,60932),(71152,62446),(72893,63976),(74633,65502),(76374,67032),(78105,68550),(79856,70104),(79857,70105),(83340,73149),(85067,74659),(85081,74670),(85082,74671),(86825,76187),(90310,79246),(93797,82309),(97284,85380),(100773,88438),(102511,89965),(104262,91515),(106001,93039),(106006,93044),(106007,93045),(107753,94562),(111236,97632),(111244,97639),(114737,100710),(118230,103779),(121333,106482),(121725,106825),(123457,108348),(123469,108358),(125196,109875),(125220,109895),(126965,111432),(126968,111435),(128717,112955),(132214,116010),(135712,119092),(135713,119093),(139212,122173),(142713,125257),(144463,126781),(146214,128321),(147860,129765),(147964,129856),(149429,131144),(149717,131397),(151467,132922),(153216,134456),(153220,134459),(156712,137540),(156724,137548),(156725,137549),(160230,140615),(163737,143688),(165489,145230),(165490,145231),(167244,146756),(168970,148261),(170753,149803),(172504,151347),(174262,152883),(176017,154418),(177773,155975),(179527,157526),(181284,159064),(184796,162164),(184797,162165),(186543,163714),(188310,165257),(191825,168333),(195340,171402),(198857,174433),(202374,177546),(205892,180621),(205893,180622),(207651,182174),(209412,183732),(211081,185183),(211157,185249),(212933,186809),(214693,188359),(216454,189897),(218214,191439),(219977,192965),(221737,194516),(223500,196064),(227025,199157),(230550,202259),(234077,205359),(235840,206903),(237604,208444),(241131,211540),(241133,211542),(242897,213102),(244662,214640),(246426,216179),(248193,217749),(251724,220846),(253490,222386),(255257,223942),(258790,227041)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check038 :
-    PLift (groupData 5985788 258790 3464 3534 g038 points038) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts038 :
-    compareNamed primeRoster 19 18 5985788 258790 points038 := by
-  decide +kernel
-
-private theorem cover038 : covers 3464 3534 :=
-  @groupChecked primeRoster 5000 18 5985788 258790 3464 3534 g038 points038
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check038.down counts038
-
-private def g039 : List Row :=
-  [⟨3535,3534,21716,23291⟩,
-  ⟨3536,3519,0,26419⟩,
-  ⟨3537,3526,12412,29519⟩,
-  ⟨3538,3535,27974,32608⟩,
-  ⟨3539,3528,18605,35689⟩,
-  ⟨3540,3530,23279,38800⟩,
-  ⟨3541,3539,38800,41944⟩,
-  ⟨3542,3539,40377,45043⟩,
-  ⟨3543,3541,45043,48153⟩,
-  ⟨3544,3540,45041,51270⟩,
-  ⟨3545,3533,35674,54393⟩,
-  ⟨3546,3539,46595,57513⟩,
-  ⟨3547,3544,55942,60616⟩,
-  ⟨3548,3546,60615,63724⟩,
-  ⟨3549,3547,63724,66840⟩,
-  ⟨3550,3542,57506,69953⟩,
-  ⟨3551,3537,51248,73056⟩,
-  ⟨3552,3550,73055,76176⟩,
-  ⟨3553,3552,77728,79294⟩,
-  ⟨3554,3551,77727,82397⟩,
-  ⟨3555,3553,82397,85521⟩,
-  ⟨3556,3550,79289,88650⟩,
-  ⟨3557,3526,43392,91765⟩,
-  ⟨3558,3556,91764,94901⟩,
-  ⟨3559,3554,90202,98037⟩,
-  ⟨3560,3553,90200,101167⟩,
-  ⟨3561,3554,93342,104263⟩,
-  ⟨3562,3561,105829,107399⟩,
-  ⟨3563,3560,105828,110532⟩,
-  ⟨3564,3560,107398,113649⟩,
-  ⟨3565,3563,113649,116793⟩,
-  ⟨3566,3561,112082,119900⟩,
-  ⟨3567,3558,108948,123013⟩,
-  ⟨3568,3565,121446,126155⟩,
-  ⟨3569,3565,123011,129268⟩,
-  ⟨3570,3560,116782,132389⟩,
-  ⟨3571,3567,129267,135532⟩,
-  ⟨3572,3570,135531,138664⟩,
-  ⟨3573,3564,127692,141792⟩,
-  ⟨3574,3569,137086,144924⟩,
-  ⟨3575,3573,144924,148056⟩,
-  ⟨3576,3563,130811,151204⟩,
-  ⟨3577,3572,146487,154343⟩,
-  ⟨3578,3572,148051,157478⟩,
-  ⟨3579,3571,148050,160625⟩,
-  ⟨3580,3570,148046,163767⟩,
-  ⟨3581,3575,157474,166914⟩,
-  ⟨3582,3578,163765,170042⟩,
-  ⟨3583,3545,113488,173188⟩,
-  ⟨3584,3581,171612,176341⟩,
-  ⟨3585,3581,173186,179473⟩,
-  ⟨3586,3582,176339,182624⟩,
-  ⟨3587,3576,168473,185761⟩,
-  ⟨3588,3580,176333,188902⟩,
-  ⟨3589,3580,177893,192071⟩,
-  ⟨3590,3584,185757,195244⟩,
-  ⟨3591,3590,196812,198381⟩,
-  ⟨3592,3589,196811,201556⟩,
-  ⟨3593,3578,181022,204717⟩,
-  ⟨3594,3573,174712,207882⟩,
-  ⟨3595,3589,201552,211030⟩,
-  ⟨3596,3593,209448,214195⟩,
-  ⟨3597,3594,212621,217356⟩,
-  ⟨3598,3589,206286,220528⟩,
-  ⟨3599,3597,220528,223678⟩,
-  ⟨3600,3592,214188,226841⟩,
-  ⟨3601,3600,228432,230006⟩]
-
-private def points039 : List (ℕ × ℕ) := [(0,0),(14139,12412),(21204,18605),(24753,21716),(26508,23279),(26521,23291),(30056,26419),(31823,27974),(33593,29519),(37130,32608),(40651,35674),(40669,35689),(44208,38800),(45977,40377),(47749,41944),(49399,43392),(51288,45041),(51290,45043),(53055,46595),(54833,48153),(58352,51248),(58376,51270),(61921,54393),(63692,55942),(65458,57506),(65466,57513),(69012,60615),(69013,60616),(72560,63724),(76109,66840),(79658,69953),(83208,73055),(83209,73056),(86760,76176),(88535,77727),(88536,77728),(90308,79289),(90313,79294),(93866,82397),(97421,85521),(100976,88650),(102748,90200),(102751,90202),(104532,91764),(104533,91765),(106305,93342),(108090,94901),(111649,98037),(115208,101167),(118769,104263),(120548,105828),(120549,105829),(122328,107398),(122330,107399),(124101,108948),(125893,110532),(127671,112082),(129276,113488),(129456,113649),(133008,116782),(133021,116793),(136586,119900),(138368,121446),(140151,123011),(140153,123013),(143720,126155),(145494,127692),(147287,129267),(147289,129268),(149052,130811),(150858,132389),(154428,135531),(154429,135532),(156211,137086),(158000,138664),(161573,141792),(165146,144924),(166930,146487),(168708,148046),(168713,148050),(168716,148051),(168721,148056),(172296,151204),(175873,154343),(179446,157474),(179450,157478),(183029,160625),(186606,163765),(186608,163767),(190189,166914),(191964,168473),(193770,170042),(195560,171612),(197351,173186),(197353,173188),(199089,174712),(200928,176333),(200934,176339),(200936,176341),(202718,177893),(204521,179473),(206285,181022),(208106,182624),(211688,185757),(211693,185761),(215280,188902),(218869,192071),(222458,195244),(224252,196811),(224253,196812),(226049,198381),(229636,201552),(229640,201556),(233233,204717),(235019,206286),(236826,207882),(238622,209448),(240421,211030),(242217,212621),(244008,214188),(244016,214195),(247613,217356),(251210,220528),(254809,223678),(258408,226841),(260208,228432),(262009,230006)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check039 :
-    PLift (groupData 6221592 262009 3535 3601 g039 points039) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts039 :
-    compareNamed primeRoster 19 18 6221592 262009 points039 := by
-  decide +kernel
-
-private theorem cover039 : covers 3535 3601 :=
-  @groupChecked primeRoster 5000 18 6221592 262009 3535 3601 g039 points039
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check039.down counts039
-
-private def g040 : List Row :=
-  [⟨3602,3590,7978,26969⟩,
-  ⟨3603,3599,23802,30149⟩,
-  ⟨3604,3601,28554,33329⟩,
-  ⟨3605,3603,33329,36477⟩,
-  ⟨3606,3590,14298,39629⟩,
-  ⟨3607,3606,41201,42794⟩,
-  ⟨3608,3579,0,45955⟩,
-  ⟨3609,3604,41199,49113⟩,
-  ⟨3610,3608,49112,52303⟩,
-  ⟨3611,3610,53896,55473⟩,
-  ⟨3612,3600,39613,58652⟩,
-  ⟨3613,3608,53895,61811⟩,
-  ⟨3614,3603,47508,65008⟩,
-  ⟨3615,3597,39592,68198⟩,
-  ⟨3616,3615,69790,71369⟩,
-  ⟨3617,3615,71369,74553⟩,
-  ⟨3618,3615,72950,77734⟩,
-  ⟨3619,3615,74552,80931⟩,
-  ⟨3620,3619,82520,84103⟩,
-  ⟨3621,3591,39529,87273⟩,
-  ⟨3622,3616,80927,90474⟩,
-  ⟨3623,3616,82514,93646⟩,
-  ⟨3624,3615,82510,96819⟩,
-  ⟨3625,3609,74523,99994⟩,
-  ⟨3626,3616,87264,103181⟩,
-  ⟨3627,3621,96816,106378⟩,
-  ⟨3628,3626,106377,109566⟩,
-  ⟨3629,3623,103177,112763⟩,
-  ⟨3630,3608,80878,115937⟩,
-  ⟨3631,3621,103172,119124⟩,
-  ⟨3632,3625,111162,122303⟩,
-  ⟨3633,3623,109557,125485⟩,
-  ⟨3634,3632,125484,128669⟩,
-  ⟨3635,3632,127073,131867⟩,
-  ⟨3636,3628,122297,135058⟩,
-  ⟨3637,3625,119110,138249⟩,
-  ⟨3638,3635,136646,141442⟩,
-  ⟨3639,3637,141442,144642⟩,
-  ⟨3640,3638,144641,147832⟩,
-  ⟨3641,3637,144640,151041⟩,
-  ⟨3642,3639,149437,154253⟩,
-  ⟨3643,3631,138233,157444⟩,
-  ⟨3644,3635,146238,160637⟩,
-  ⟨3645,3640,155840,163830⟩,
-  ⟨3646,3643,162236,167058⟩,
-  ⟨3647,3638,155833,170246⟩,
-  ⟨3648,3647,171840,173441⟩,
-  ⟨3649,3637,157427,176638⟩,
-  ⟨3650,3647,175040,179832⟩,
-  ⟨3651,3649,179832,183064⟩,
-  ⟨3652,3648,179830,186253⟩,
-  ⟨3653,3647,179828,189466⟩,
-  ⟨3654,3652,189465,192680⟩,
-  ⟨3655,3654,194287,195882⟩,
-  ⟨3656,3655,197481,199082⟩,
-  ⟨3657,3655,199082,202300⟩,
-  ⟨3658,3649,191063,205497⟩,
-  ⟨3659,3657,205497,208717⟩,
-  ⟨3660,3653,200678,211935⟩,
-  ⟨3661,3650,197471,215140⟩,
-  ⟨3662,3657,210321,218373⟩,
-  ⟨3663,3660,216744,221592⟩,
-  ⟨3664,3662,221591,224812⟩,
-  ⟨3665,3662,223214,228035⟩]
-
-private def points040 : List (ℕ × ℕ) := [(0,0),(9074,7978),(16254,14298),(27083,23802),(30686,26969),(32486,28554),(34289,30149),(37892,33329),(41497,36477),(44990,39529),(45062,39592),(45084,39613),(45102,39629),(46902,41199),(46905,41201),(48709,42794),(52316,45955),(54105,47508),(55924,49112),(55925,49113),(59534,52303),(61336,53895),(61339,53896),(63145,55473),(66756,58652),(70369,61811),(73982,65008),(77597,68198),(79404,69790),(81212,71369),(83019,72950),(84797,74523),(84827,74552),(84829,74553),(88446,77734),(92004,80878),(92060,80927),(92065,80931),(93864,82510),(93868,82514),(93874,82520),(95684,84103),(99292,87264),(99305,87273),(102926,90474),(106549,93646),(110168,96816),(110172,96819),(113797,99994),(117410,103172),(117418,103177),(117422,103181),(121048,106377),(121049,106378),(124664,109557),(124676,109566),(126484,111162),(128305,112763),(131934,115937),(135547,119110),(135565,119124),(139188,122297),(139196,122303),(142828,125484),(142829,125485),(144644,127073),(146462,128669),(150097,131867),(153732,135058),(155549,136646),(157351,138233),(157369,138249),(161006,141442),(164643,144640),(164644,144641),(164645,144642),(166454,146238),(168284,147832),(170103,149437),(171925,151041),(175566,154253),(177377,155833),(177384,155840),(179191,157427),(179209,157444),(182852,160637),(184673,162236),(186497,163830),(190142,167058),(193789,170246),(195612,171840),(197436,173441),(199259,175040),(201085,176638),(204730,179828),(204732,179830),(204734,179832),(208385,183064),(212036,186253),(215688,189465),(215689,189466),(217505,191063),(219342,192680),(221169,194287),(222997,195882),(224809,197471),(224824,197481),(226652,199082),(228474,200678),(230309,202300),(233966,205497),(237625,208717),(239451,210321),(241284,211935),(244945,215140),(246774,216744),(248606,218373),(252268,221591),(252269,221592),(254099,223214),(255932,224812),(259597,228035)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check040 :
-    PLift (groupData 6456516 259597 3602 3665 g040 points040) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts040 :
-    compareNamed primeRoster 19 18 6456516 259597 points040 := by
-  decide +kernel
-
-private theorem cover040 : covers 3602 3665 :=
-  @groupChecked primeRoster 5000 18 6456516 259597 3602 3665 g040 points040
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check040.down counts040
-
-private def g041 : List Row :=
-  [⟨3666,3662,6512,12933⟩,
-  ⟨3667,3662,8122,16187⟩,
-  ⟨3668,3665,14557,19412⟩,
-  ⟨3669,3662,11326,22625⟩,
-  ⟨3670,3668,22624,25863⟩,
-  ⟨3671,3669,25863,29095⟩,
-  ⟨3672,3660,12916,32315⟩,
-  ⟨3673,3672,33912,35550⟩,
-  ⟨3674,3665,24249,38765⟩,
-  ⟨3675,3649,0,41992⟩,
-  ⟨3676,3664,25848,45233⟩,
-  ⟨3677,3675,45233,48453⟩,
-  ⟨3678,3675,46850,51690⟩,
-  ⟨3679,3676,50076,54922⟩,
-  ⟨3680,3679,56537,58154⟩,
-  ⟨3681,3666,37121,61400⟩,
-  ⟨3682,3669,43598,64634⟩,
-  ⟨3683,3682,66244,67863⟩,
-  ⟨3684,3679,63007,71094⟩,
-  ⟨3685,3666,43578,74333⟩,
-  ⟨3686,3685,75954,77570⟩,
-  ⟨3687,3683,74331,80798⟩,
-  ⟨3688,3681,72720,84045⟩,
-  ⟨3689,3652,27327,87257⟩,
-  ⟨3690,3680,74324,90493⟩,
-  ⟨3691,3688,88866,93742⟩,
-  ⟨3692,3677,72700,96983⟩,
-  ⟨3693,3688,92106,100222⟩,
-  ⟨3694,3692,100221,103466⟩,
-  ⟨3695,3686,92100,106717⟩,
-  ⟨3696,3687,95374,109943⟩,
-  ⟨3697,3688,98590,113188⟩,
-  ⟨3698,3696,113187,116424⟩,
-  ⟨3699,3697,116424,119674⟩,
-  ⟨3700,3694,113184,122911⟩,
-  ⟨3701,3700,124551,126175⟩,
-  ⟨3702,3680,93690,129425⟩,
-  ⟨3703,3698,124548,132683⟩,
-  ⟨3704,3701,131051,135924⟩,
-  ⟨3705,3702,134306,139187⟩,
-  ⟨3706,3705,140814,142444⟩,
-  ⟨3707,3681,103394,145706⟩,
-  ⟨3708,3700,135918,148961⟩,
-  ⟨3709,3708,150574,152188⟩,
-  ⟨3710,3709,153849,155477⟩,
-  ⟨3711,3709,155477,158739⟩,
-  ⟨3712,3704,148956,162015⟩,
-  ⟨3713,3704,150568,165248⟩,
-  ⟨3714,3713,166861,168485⟩,
-  ⟨3715,3700,147320,171770⟩,
-  ⟨3716,3715,173397,175028⟩,
-  ⟨3717,3708,163619,178293⟩,
-  ⟨3718,3717,179918,181554⟩,
-  ⟨3719,3718,183189,184822⟩,
-  ⟨3720,3716,181552,188111⟩,
-  ⟨3721,3715,181550,191352⟩,
-  ⟨3722,3720,191351,194606⟩,
-  ⟨3723,3722,196250,197883⟩,
-  ⟨3724,3723,199512,201163⟩,
-  ⟨3725,3716,189725,204419⟩,
-  ⟨3726,3725,206056,207690⟩,
-  ⟨3727,3726,209316,210953⟩,
-  ⟨3728,3726,210952,214223⟩,
-  ⟨3729,3722,206051,217482⟩,
-  ⟨3730,3728,217481,220754⟩,
-  ⟨3731,3730,222394,224019⟩,
-  ⟨3732,3714,197847,227302⟩]
-
-private def points041 : List (ℕ × ℕ) := [(0,0),(7408,6512),(9239,8122),(12901,11326),(14722,12916),(14740,12933),(16572,14557),(18407,16187),(22074,19412),(25742,22624),(25743,22625),(27567,24249),(29394,25848),(29412,25863),(31076,27327),(33083,29095),(36754,32315),(38590,33912),(40427,35550),(42235,37121),(44100,38765),(47775,41992),(49567,43578),(49591,43598),(51450,45233),(53287,46850),(55127,48453),(56964,50076),(58804,51690),(62483,54922),(64322,56537),(66162,58154),(69843,61400),(71680,63007),(73524,64634),(75365,66244),(77207,67863),(80890,71094),(82704,72700),(82726,72720),(84562,74324),(84573,74331),(84575,74333),(86417,75954),(88260,77570),(91947,80798),(95634,84045),(99323,87257),(101166,88866),(103012,90493),(104847,92100),(104854,92106),(106642,93690),(106703,93742),(108538,95374),(110394,96983),(112230,98590),(114086,100221),(114087,100222),(117696,103394),(117780,103466),(121475,106717),(125170,109943),(128862,113184),(128866,113187),(128867,113188),(132564,116424),(136263,119674),(139962,122911),(141809,124548),(141812,124551),(143663,126175),(147364,129425),(149214,131051),(151067,132683),(152917,134306),(154762,135918),(154770,135924),(158475,139187),(160327,140814),(162180,142444),(165887,145706),(167712,147320),(169586,148956),(169594,148961),(171438,150568),(171448,150574),(173303,152188),(175157,153849),(177012,155477),(180723,158739),(184434,162015),(186280,163619),(188147,165248),(190003,166861),(191860,168485),(195575,171770),(197432,173397),(199290,175028),(203007,178293),(204865,179918),(206720,181550),(206722,181552),(206724,181554),(208583,183189),(210443,184822),(214162,188111),(216012,189725),(217882,191351),(217883,191352),(221604,194606),(223465,196250),(225286,197847),(225327,197883),(227188,199512),(229050,201163),(232775,204419),(234631,206051),(234637,206056),(236500,207690),(238363,209316),(240226,210952),(240227,210953),(243954,214223),(247682,217481),(247683,217482),(251412,220754),(253277,222394),(255143,224019),(258874,227302)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check041 :
-    PLift (groupData 6705038 258874 3666 3732 g041 points041) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts041 :
-    compareNamed primeRoster 19 18 6705038 258874 points041 := by
-  decide +kernel
-
-private theorem cover041 : covers 3666 3732 :=
-  @groupChecked primeRoster 5000 18 6705038 258874 3666 3732 g041 points041
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check041.down counts041
-
-private def g042 : List Row :=
-  [⟨3733,3723,0,16378⟩,
-  ⟨3734,3726,6535,19660⟩,
-  ⟨3735,3722,1622,22947⟩,
-  ⟨3736,3734,22946,26249⟩,
-  ⟨3737,3733,22945,29538⟩,
-  ⟨3738,3737,31178,32824⟩,
-  ⟨3739,3729,19649,36123⟩,
-  ⟨3740,3735,31175,39408⟩,
-  ⟨3741,3726,18006,42721⟩,
-  ⟨3742,3730,26233,46002⟩,
-  ⟨3743,3742,47651,49284⟩,
-  ⟨3744,3738,42716,52587⟩,
-  ⟨3745,3734,37746,55867⟩,
-  ⟨3746,3732,36101,59142⟩,
-  ⟨3747,3742,54236,62451⟩,
-  ⟨3748,3747,64099,65740⟩,
-  ⟨3749,3736,47632,69044⟩,
-  ⟨3750,3746,65738,72331⟩,
-  ⟨3751,3707,3057,75650⟩,
-  ⟨3752,3751,77279,78932⟩,
-  ⟨3753,3752,80569,82205⟩,
-  ⟨3754,3747,73989,85507⟩,
-  ⟨3755,3753,85507,88813⟩,
-  ⟨3756,3755,90462,92113⟩,
-  ⟨3757,3750,83861,95390⟩,
-  ⟨3758,3755,93742,98696⟩,
-  ⟨3759,3758,100351,101990⟩,
-  ⟨3760,3758,101989,105300⟩,
-  ⟨3761,3751,92103,108597⟩,
-  ⟨3762,3756,101985,111910⟩,
-  ⟨3763,3762,113559,115212⟩,
-  ⟨3764,3760,111908,118525⟩,
-  ⟨3765,3764,120178,121834⟩,
-  ⟨3766,3763,120177,125153⟩,
-  ⟨3767,3760,116854,128468⟩,
-  ⟨3768,3757,113547,131798⟩,
-  ⟨3769,3767,131798,135118⟩,
-  ⟨3770,3768,135117,138424⟩,
-  ⟨3771,3770,140079,141724⟩,
-  ⟨3772,3771,143389,145048⟩,
-  ⟨3773,3759,125131,148355⟩,
-  ⟨3774,3764,135107,151666⟩,
-  ⟨3775,3754,120130,154979⟩,
-  ⟨3776,3774,154978,158293⟩,
-  ⟨3777,3765,141709,161604⟩,
-  ⟨3778,3776,161603,164938⟩,
-  ⟨3779,3775,161602,168231⟩,
-  ⟨3780,3777,166587,171548⟩,
-  ⟨3781,3774,163262,174877⟩,
-  ⟨3782,3775,166582,178210⟩,
-  ⟨3783,3781,178210,181530⟩,
-  ⟨3784,3783,183192,184833⟩,
-  ⟨3785,3783,184833,188187⟩,
-  ⟨3786,3783,186512,191500⟩,
-  ⟨3787,3785,191500,194824⟩,
-  ⟨3788,3764,158232,198157⟩,
-  ⟨3789,3786,196487,201438⟩,
-  ⟨3790,3787,199792,204768⟩,
-  ⟨3791,3787,201436,208107⟩,
-  ⟨3792,3791,209772,211427⟩,
-  ⟨3793,3790,209771,214742⟩,
-  ⟨3794,3773,183141,218069⟩,
-  ⟨3795,3792,216408,221400⟩,
-  ⟨3796,3795,223077,224746⟩,
-  ⟨3797,3781,201408,228083⟩]
-
-private def points042 : List (ℕ × ℕ) := [(0,0),(1855,1622),(3499,3057),(7462,6535),(18665,16378),(20503,18006),(22386,19649),(22398,19660),(26131,22945),(26132,22946),(26133,22947),(29850,26233),(29868,26249),(33605,29538),(35470,31175),(35473,31178),(37342,32824),(41056,36101),(41081,36123),(42935,37746),(44820,39408),(48556,42716),(48561,42721),(52302,46002),(54152,47632),(54173,47651),(56045,49284),(59788,52587),(61657,54236),(63533,55867),(67278,59142),(71025,62451),(72898,64099),(74770,65738),(74772,65740),(78521,69044),(82270,72331),(84139,73989),(86021,75650),(87896,77279),(89772,78932),(91648,80569),(93525,82205),(95395,83861),(97278,85507),(101033,88813),(102910,90462),(104776,92103),(104788,92113),(106665,93742),(108545,95390),(112302,98696),(114181,100351),(116056,101985),(116060,101989),(116061,101990),(119820,105300),(123581,108597),(127340,111908),(127342,111910),(129208,113547),(129223,113559),(131105,115212),(132980,116854),(134868,118525),(136695,120130),(136749,120177),(136750,120178),(138633,121834),(142374,125131),(142398,125153),(146165,128468),(149932,131798),(153688,135107),(153700,135117),(153701,135118),(157470,138424),(159355,140079),(161223,141709),(161241,141724),(163126,143389),(165012,145048),(168785,148355),(172558,151666),(176332,154978),(176333,154979),(180036,158232),(180108,158293),(183883,161602),(183884,161603),(183885,161604),(185767,163262),(187662,164938),(189545,166582),(189550,166587),(191441,168231),(195220,171548),(199001,174877),(202782,178210),(206565,181530),(208401,183141),(208456,183192),(210348,184833),(212239,186512),(214133,188187),(217918,191500),(221705,194824),(223597,196487),(225492,198157),(227385,199792),(229249,201408),(229279,201436),(229281,201438),(233070,204768),(236861,208107),(238755,209771),(238756,209772),(240652,211427),(244445,214742),(246340,216408),(248238,218069),(252033,221400),(253930,223077),(255828,224746),(259625,228083)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check042 :
-    PLift (groupData 6948980 259625 3733 3797 g042 points042) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts042 :
-    compareNamed primeRoster 19 18 6948980 259625 points042 := by
-  decide +kernel
-
-private theorem cover042 : covers 3733 3797 :=
-  @groupChecked primeRoster 5000 18 6948980 259625 3733 3797 g042 points042
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check042.down counts042
-
-private def g043 : List Row :=
-  [⟨3798,3779,0,31672⟩,
-  ⟨3799,3797,31672,35008⟩,
-  ⟨3800,3795,30007,38356⟩,
-  ⟨3801,3799,38356,41694⟩,
-  ⟨3802,3801,43365,45033⟩,
-  ⟨3803,3798,40020,48365⟩,
-  ⟨3804,3797,40017,51724⟩,
-  ⟨3805,3803,51724,55066⟩,
-  ⟨3806,3791,33318,58396⟩,
-  ⟨3807,3802,53392,61747⟩,
-  ⟨3808,3805,60074,65113⟩,
-  ⟨3809,3807,65113,68465⟩,
-  ⟨3810,3801,56710,71816⟩,
-  ⟨3811,3810,73495,75168⟩,
-  ⟨3812,3788,38291,78504⟩,
-  ⟨3813,3803,65102,81858⟩,
-  ⟨3814,3785,36591,85205⟩,
-  ⟨3815,3814,86890,88565⟩,
-  ⟨3816,3781,33211,91910⟩,
-  ⟨3817,3807,78495,95271⟩,
-  ⟨3818,3817,96937,98613⟩,
-  ⟨3819,3792,56640,101950⟩,
-  ⟨3820,3819,103635,105312⟩,
-  ⟨3821,3820,106989,108661⟩,
-  ⟨3822,3815,100278,112028⟩,
-  ⟨3823,3811,95256,115405⟩,
-  ⟨3824,3799,76761,118782⟩,
-  ⟨3825,3822,117078,122143⟩,
-  ⟨3826,3824,122142,125507⟩,
-  ⟨3827,3824,123824,128874⟩,
-  ⟨3828,3825,127184,132243⟩,
-  ⟨3829,3825,128872,135619⟩,
-  ⟨3830,3823,127179,138971⟩,
-  ⟨3831,3797,85083,142337⟩,
-  ⟨3832,3824,132235,145674⟩,
-  ⟨3833,3829,142335,149054⟩,
-  ⟨3834,3826,138964,152439⟩,
-  ⟨3835,3834,154126,155803⟩,
-  ⟨3836,3835,157492,159171⟩,
-  ⟨3837,3835,159171,162545⟩,
-  ⟨3838,3830,152431,165906⟩,
-  ⟨3839,3837,165906,169282⟩,
-  ⟨3840,3838,169281,172660⟩,
-  ⟨3841,3836,167592,176032⟩,
-  ⟨3842,3827,154104,179402⟩,
-  ⟨3843,3838,174350,182777⟩,
-  ⟨3844,3843,184456,186121⟩,
-  ⟨3845,3839,179398,189510⟩,
-  ⟨3846,3828,162507,192880⟩,
-  ⟨3847,3828,164193,196277⟩,
-  ⟨3848,3831,170938,199643⟩,
-  ⟨3849,3843,192876,203042⟩,
-  ⟨3850,3827,167533,206427⟩,
-  ⟨3851,3830,174304,209809⟩,
-  ⟨3852,3847,204727,213194⟩,
-  ⟨3853,3850,211498,216545⟩,
-  ⟨3854,3841,197950,219964⟩,
-  ⟨3855,3848,211493,223349⟩,
-  ⟨3856,3852,219962,226745⟩,
-  ⟨3857,3847,213185,230131⟩]
-
-private def points043 : List (ℕ × ℕ) := [(0,0),(34179,30007),(36081,31672),(37827,33211),(37952,33318),(39880,35008),(41674,36591),(43607,38291),(43679,38356),(45573,40017),(45576,40020),(47480,41694),(49380,43365),(51281,45033),(55084,48365),(58887,51724),(60786,53392),(62692,55066),(64503,56640),(64584,56710),(66497,58396),(68399,60074),(70304,61747),(74099,65102),(74111,65113),(77920,68465),(81729,71816),(83634,73495),(85540,75168),(87367,76761),(89339,78495),(89351,78504),(93164,81858),(96833,85083),(96977,85205),(98884,86890),(100792,88565),(104607,91910),(108406,95256),(108424,95271),(110332,96937),(112241,98613),(114144,100278),(116060,101950),(117969,103635),(119879,105312),(121789,106989),(123700,108661),(127521,112028),(131344,115405),(133254,117078),(135167,118782),(138991,122142),(138992,122143),(140903,123824),(142817,125507),(144724,127179),(144729,127184),(146642,128872),(146644,128874),(150463,132235),(150471,132243),(154300,135619),(158121,138964),(158129,138971),(161958,142335),(161960,142337),(165791,145674),(169624,149054),(173449,152431),(173457,152439),(175346,154104),(175374,154126),(177292,155803),(179209,157492),(181127,159171),(184923,162507),(184964,162545),(186837,164193),(188801,165906),(190654,167533),(190717,167592),(192639,169281),(192640,169282),(194523,170938),(196479,172660),(198344,174304),(198396,174350),(200320,176032),(204157,179398),(204161,179402),(208004,182777),(209925,184456),(211847,186121),(215692,189510),(219533,192876),(219537,192880),(223384,196277),(225286,197950),(227231,199643),(231080,203042),(233001,204727),(234929,206427),(238780,209809),(240699,211493),(240704,211498),(242619,213185),(242631,213194),(246484,216545),(250335,219962),(250337,219964),(254192,223349),(258047,226745),(261904,230131)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check043 :
-    PLift (groupData 7176321 261904 3798 3857 g043 points043) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts043 :
-    compareNamed primeRoster 19 18 7176321 261904 points043 := by
-  decide +kernel
-
-private theorem cover043 : covers 3798 3857 :=
-  @groupChecked primeRoster 5000 18 7176321 261904 3798 3857 g043 points043
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check043.down counts043
-
-private def g044 : List Row :=
-  [⟨3858,3827,0,52556⟩,
-  ⟨3859,3858,54247,55944⟩,
-  ⟨3860,3856,52554,59333⟩,
-  ⟨3861,3851,45747,62741⟩,
-  ⟨3862,3861,64438,66136⟩,
-  ⟨3863,3858,61025,69530⟩,
-  ⟨3864,3847,44020,72935⟩,
-  ⟨3865,3864,74633,76339⟩,
-  ⟨3866,3861,71247,79719⟩,
-  ⟨3867,3831,21905,83092⟩,
-  ⟨3868,3867,84797,86532⟩,
-  ⟨3869,3866,84796,89947⟩,
-  ⟨3870,3863,81400,93348⟩,
-  ⟨3871,3870,95048,96755⟩,
-  ⟨3872,3864,86525,100152⟩,
-  ⟨3873,3872,101845,103559⟩,
-  ⟨3874,3858,79687,106960⟩,
-  ⟨3875,3863,89929,110382⟩,
-  ⟨3876,3875,112072,113777⟩,
-  ⟨3877,3862,91619,117170⟩,
-  ⟨3878,3870,106952,120585⟩,
-  ⟨3879,3878,122277,123988⟩,
-  ⟨3880,3858,89890,127391⟩,
-  ⟨3881,3871,113766,130814⟩,
-  ⟨3882,3876,123984,134221⟩,
-  ⟨3883,3870,115448,137639⟩,
-  ⟨3884,3883,139363,141066⟩,
-  ⟨3885,3880,135945,144471⟩,
-  ⟨3886,3876,130803,147882⟩,
-  ⟨3887,3858,101755,151314⟩,
-  ⟨3888,3878,137627,154726⟩,
-  ⟨3889,3881,144465,158144⟩,
-  ⟨3890,3881,146177,161569⟩,
-  ⟨3891,3887,158142,164983⟩,
-  ⟨3892,3890,164982,168417⟩,
-  ⟨3893,3886,159855,171844⟩,
-  ⟨3894,3889,166705,175253⟩,
-  ⟨3895,3879,151283,178646⟩,
-  ⟨3896,3879,152988,182083⟩,
-  ⟨3897,3893,178644,185527⟩,
-  ⟨3898,3896,185526,188961⟩,
-  ⟨3899,3876,152960,192406⟩,
-  ⟨3900,3892,182076,195829⟩,
-  ⟨3901,3892,183800,199256⟩,
-  ⟨3902,3900,199255,202696⟩,
-  ⟨3903,3888,180347,206109⟩,
-  ⟨3904,3901,204418,209541⟩,
-  ⟨3905,3896,197543,212963⟩,
-  ⟨3906,3905,214683,216397⟩,
-  ⟨3907,3889,188926,219818⟩,
-  ⟨3908,3905,218113,223248⟩,
-  ⟨3909,3901,212956,226679⟩,
-  ⟨3910,3894,202668,230115⟩]
-
-private def points044 : List (ℕ × ℕ) := [(0,0),(24956,21905),(50121,44020),(52073,45747),(59797,52554),(59799,52556),(61728,54247),(63658,55944),(67517,59333),(69444,61025),(71378,62741),(73308,64438),(75239,66136),(79102,69530),(81030,71247),(82965,72935),(84897,74633),(86830,76339),(90663,79687),(90695,79719),(92622,81400),(94562,83092),(96494,84796),(96495,84797),(98421,86525),(98429,86532),(102237,89890),(102280,89929),(102298,89947),(104204,91619),(106167,93348),(108102,95048),(110038,96755),(113909,100152),(115740,101755),(115845,101845),(117782,103559),(121647,106952),(121655,106960),(125530,110382),(127467,112072),(129393,113766),(129405,113777),(131322,115448),(133282,117170),(137159,120585),(139098,122277),(141033,123984),(141038,123988),(144917,127391),(148785,130803),(148798,130814),(152679,134221),(154617,135945),(156549,137627),(156562,137639),(158503,139363),(160445,141066),(164322,144465),(164330,144471),(166262,146177),(168215,147882),(172070,151283),(172102,151314),(173979,152960),(174009,152988),(175989,154726),(179876,158142),(179878,158144),(181816,159855),(183767,161569),(187657,164982),(187658,164983),(189600,166705),(191549,168417),(195442,171844),(199335,175253),(203228,178644),(203230,178646),(205149,180347),(207117,182076),(207125,182083),(209063,183800),(211021,185526),(211022,185527),(214879,188926),(214919,188961),(218818,192406),(222717,195829),(224657,197543),(226617,199255),(226618,199256),(230487,202668),(230519,202696),(232469,204418),(234422,206109),(238325,209541),(242222,212956),(242230,212963),(244182,214683),(246135,216397),(248087,218113),(250042,219818),(253949,223248),(257858,226679),(261767,230115)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check044 :
-    PLift (groupData 7382283 261767 3858 3910 g044 points044) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts044 :
-    compareNamed primeRoster 19 18 7382283 261767 points044 := by
-  decide +kernel
-
-private theorem cover044 : covers 3858 3910 :=
-  @groupChecked primeRoster 5000 18 7382283 261767 3858 3910 g044 points044
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check044.down counts044
-
-private def g045 : List Row :=
-  [⟨3911,3910,27457,29180⟩,
-  ⟨3912,3893,0,32615⟩,
-  ⟨3913,3911,32615,36067⟩,
-  ⟨3914,3912,36066,39489⟩,
-  ⟨3915,3906,27449,42936⟩,
-  ⟨3916,3898,15404,46395⟩,
-  ⟨3917,3902,23991,49836⟩,
-  ⟨3918,3904,29159,53272⟩,
-  ⟨3919,3904,30874,56710⟩,
-  ⟨3920,3919,58423,60154⟩,
-  ⟨3921,3911,46386,63620⟩,
-  ⟨3922,3909,44645,67089⟩,
-  ⟨3923,3913,53261,70537⟩,
-  ⟨3924,3906,42896,74001⟩,
-  ⟨3925,3924,75741,77463⟩,
-  ⟨3926,3924,77462,80921⟩,
-  ⟨3927,3919,70529,84358⟩,
-  ⟨3928,3926,84357,87828⟩,
-  ⟨3929,3928,89557,91295⟩,
-  ⟨3930,3929,93020,94744⟩,
-  ⟨3931,3923,84353,98216⟩,
-  ⟨3932,3931,99925,101662⟩,
-  ⟨3933,3926,93015,105118⟩,
-  ⟨3934,3924,91282,108569⟩,
-  ⟨3935,3933,108569,112041⟩,
-  ⟨3936,3930,105113,115494⟩,
-  ⟨3937,3932,110295,118951⟩,
-  ⟨3938,3935,117224,122398⟩,
-  ⟨3939,3937,122398,125846⟩,
-  ⟨3940,3936,122396,129305⟩,
-  ⟨3941,3940,131026,132770⟩,
-  ⟨3942,3940,132769,136220⟩,
-  ⟨3943,3942,137965,139696⟩,
-  ⟨3944,3937,131021,143156⟩,
-  ⟨3945,3939,136216,146604⟩,
-  ⟨3946,3945,148339,150073⟩,
-  ⟨3947,3933,129283,153551⟩,
-  ⟨3948,3940,143148,157027⟩,
-  ⟨3949,3948,158736,160472⟩,
-  ⟨3950,3948,160471,163958⟩,
-  ⟨3951,3940,148325,167423⟩,
-  ⟨3952,3941,151803,170892⟩,
-  ⟨3953,3951,170892,174384⟩,
-  ⟨3954,3952,174383,177846⟩,
-  ⟨3955,3944,162198,181330⟩,
-  ⟨3956,3951,176108,184811⟩,
-  ⟨3957,3951,177842,188284⟩,
-  ⟨3958,3955,186551,191749⟩,
-  ⟨3959,3956,190027,195233⟩,
-  ⟨3960,3940,163913,198720⟩,
-  ⟨3961,3948,179566,202204⟩,
-  ⟨3962,3958,198718,205695⟩,
-  ⟨3963,3959,202202,209175⟩,
-  ⟨3964,3958,202199,212652⟩,
-  ⟨3965,3964,214384,216140⟩,
-  ⟨3966,3957,203933,219643⟩,
-  ⟨3967,3962,214382,223129⟩,
-  ⟨3968,3964,219641,226610⟩,
-  ⟨3969,3962,217880,230105⟩]
-
-private def points045 : List (ℕ × ℕ) := [(0,0),(17576,15404),(27359,23991),(31287,27449),(31297,27457),(33228,29159),(33253,29180),(35180,30874),(37164,32615),(41076,36066),(41077,36067),(44990,39489),(48864,42896),(48905,42936),(50841,44645),(52808,46386),(52820,46395),(56737,49836),(60642,53261),(60654,53272),(64573,56710),(66532,58423),(68492,60154),(72413,63620),(76334,67089),(80249,70529),(80257,70537),(84180,74001),(86142,75741),(88104,77462),(88105,77463),(92030,80921),(95949,84353),(95956,84357),(95957,84358),(99884,87828),(101848,89557),(103800,91282),(103813,91295),(105771,93015),(105777,93020),(107742,94744),(111673,98216),(113638,99925),(115604,101662),(119532,105113),(119537,105118),(123470,108569),(125434,110295),(127405,112041),(131340,115494),(133307,117224),(135277,118951),(139212,122396),(139214,122398),(143153,125846),(147068,129283),(147092,129305),(149056,131021),(149062,131026),(151032,132769),(151033,132770),(154970,136216),(154974,136220),(156945,137965),(158917,139696),(162852,143148),(162860,143156),(166805,146604),(168762,148325),(168777,148339),(170750,150073),(172708,151803),(174697,153551),(178644,157027),(180618,158736),(182592,160471),(182593,160472),(184552,162198),(186492,163913),(186542,163958),(190493,167423),(194444,170892),(198396,174383),(198397,174384),(200370,176108),(202346,177842),(202350,177846),(204306,179566),(206305,181330),(210260,184811),(212237,186551),(214217,188284),(216194,190027),(218174,191749),(222133,195233),(226090,198718),(226092,198720),(230048,202199),(230051,202202),(230053,202204),(232023,203933),(234014,205695),(237977,209175),(241940,212652),(243919,214382),(243922,214384),(245905,216140),(247881,217880),(249868,219641),(249870,219643),(253837,223129),(257804,226610),(261773,230105)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check045 :
-    PLift (groupData 7614708 261773 3911 3969 g045 points045) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts045 :
-    compareNamed primeRoster 19 18 7614708 261773 points045 := by
-  decide +kernel
-
-private theorem cover045 : covers 3911 3969 :=
-  @groupChecked primeRoster 5000 18 7614708 261773 3911 3969 g045 points045
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check045.down counts045
-
-private def g046 : List Row :=
-  [⟨3970,3964,0,10471⟩,
-  ⟨3971,3966,5222,13957⟩,
-  ⟨3972,3970,13956,17465⟩,
-  ⟨3973,3972,19205,20951⟩,
-  ⟨3974,3972,20950,24467⟩,
-  ⟨3975,3974,26213,27968⟩,
-  ⟨3976,3964,10455,31460⟩,
-  ⟨3977,3959,3452,34962⟩,
-  ⟨3978,3973,29718,38462⟩,
-  ⟨3979,3978,40203,41952⟩,
-  ⟨3980,3978,41951,45444⟩,
-  ⟨3981,3967,24445,48939⟩,
-  ⟨3982,3979,47192,52408⟩,
-  ⟨3983,3981,52408,55900⟩,
-  ⟨3984,3983,57654,59405⟩,
-  ⟨3985,3984,61152,62894⟩,
-  ⟨3986,3985,64648,66400⟩,
-  ⟨3987,3983,62892,69929⟩,
-  ⟨3988,3967,36670,73431⟩,
-  ⟨3989,3976,54138,76946⟩,
-  ⟨3990,3987,75181,80457⟩,
-  ⟨3991,3973,52376,83946⟩,
-  ⟨3992,3980,66382,87447⟩,
-  ⟨3993,3990,85703,90974⟩,
-  ⟨3994,3968,48864,94499⟩,
-  ⟨3995,3994,96249,98014⟩,
-  ⟨3996,3985,82183,101514⟩,
-  ⟨3997,3996,103268,105028⟩,
-  ⟨3998,3997,106790,108550⟩,
-  ⟨3999,3997,108550,112062⟩,
-  ⟨4000,3999,113822,115571⟩,
-  ⟨4001,3984,89177,119107⟩,
-  ⟨4002,3996,112058,122635⟩,
-  ⟨4003,4001,122635,126147⟩,
-  ⟨4004,3997,117339,129654⟩,
-  ⟨4005,4004,131419,133195⟩,
-  ⟨4006,3998,122628,136719⟩,
-  ⟨4007,4006,138487,140268⟩,
-  ⟨4008,4007,142036,143801⟩,
-  ⟨4009,4008,145548,147302⟩,
-  ⟨4010,4006,143799,150810⟩,
-  ⟨4011,4005,143797,154349⟩,
-  ⟨4012,3996,129626,157889⟩,
-  ⟨4013,4012,159646,161412⟩,
-  ⟨4014,4008,154344,164953⟩,
-  ⟨4015,4012,163194,168484⟩,
-  ⟨4016,4005,152574,172005⟩,
-  ⟨4017,4003,150786,175546⟩,
-  ⟨4018,4016,175545,179060⟩,
-  ⟨4019,4004,156101,182613⟩,
-  ⟨4020,4019,184379,186162⟩,
-  ⟨4021,4019,186162,189704⟩,
-  ⟨4022,4021,191465,193249⟩,
-  ⟨4023,4021,193249,196793⟩,
-  ⟨4024,4022,196792,200329⟩,
-  ⟨4025,4023,200329,203863⟩,
-  ⟨4026,4016,189695,207384⟩,
-  ⟨4027,4003,168418,210915⟩,
-  ⟨4028,4025,209152,214461⟩,
-  ⟨4029,4028,216235,218011⟩,
-  ⟨4030,4028,218010,221537⟩,
-  ⟨4031,4003,175460,225091⟩,
-  ⟨4032,4004,178971,228638⟩]
-
-private def points046 : List (ℕ × ℕ) := [(0,0),(3932,3452),(5953,5222),(11892,10455),(11910,10471),(15880,13956),(15881,13957),(19852,17465),(21838,19205),(23824,20950),(23825,20951),(27774,24445),(27798,24467),(29785,26213),(31773,27968),(33757,29718),(35748,31460),(39725,34962),(41658,36670),(43702,38462),(45691,40203),(47680,41951),(47681,41952),(51660,45444),(53649,47192),(55556,48864),(55641,48939),(59582,52376),(59622,52408),(61592,54138),(63605,55900),(65596,57654),(67588,59405),(69580,61152),(71571,62892),(71573,62894),(73565,64648),(75540,66382),(75558,66400),(79545,69929),(83532,73431),(85525,75181),(87521,76946),(91510,80457),(93490,82183),(95501,83946),(97495,85703),(99492,87447),(101452,89177),(103485,90974),(107478,94499),(109475,96249),(111473,98014),(115468,101514),(117466,103268),(119465,105028),(121463,106790),(123462,108550),(127456,112058),(127461,112062),(129460,113822),(131460,115571),(133454,117339),(135461,119107),(139454,122628),(139462,122635),(143465,126147),(147436,129626),(147468,129654),(149470,131419),(151473,133195),(155478,136719),(157481,138487),(159485,140268),(161488,142036),(163488,143797),(163490,143799),(163492,143801),(165496,145548),(167501,147302),(171486,150786),(171510,150810),(173500,152574),(175516,154344),(175521,154349),(177498,156101),(179532,157889),(181538,159646),(183545,161412),(185550,163194),(187558,164953),(191501,168418),(191573,168484),(195588,172005),(199507,175460),(199604,175545),(199605,175546),(203524,178971),(203622,179060),(207641,182613),(209650,184379),(211660,186162),(215668,189695),(215681,189704),(217691,191465),(219702,193249),(223724,196792),(223725,196793),(227748,200329),(231773,203863),(235798,207384),(237810,209152),(239825,210915),(243852,214461),(245866,216235),(247880,218010),(247881,218011),(251910,221537),(255941,225091),(259972,228638)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check046 :
-    PLift (groupData 7868540 259972 3970 4032 g046 points046) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts046 :
-    compareNamed primeRoster 19 18 7868540 259972 points046 := by
-  decide +kernel
-
-private theorem cover046 : covers 3970 4032 :=
-  @groupChecked primeRoster 5000 18 7868540 259972 3970 4032 g046 points046
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check046.down counts046
-
-private def g047 : List Row :=
-  [⟨4033,4030,32111,37418⟩,
-  ⟨4034,4021,17904,40956⟩,
-  ⟨4035,4034,42732,44521⟩,
-  ⟨4036,4035,46298,48065⟩,
-  ⟨4037,4032,42730,51606⟩,
-  ⟨4038,4014,12561,55150⟩,
-  ⟨4039,4008,3702,58704⟩,
-  ⟨4040,4038,58703,62280⟩,
-  ⟨4041,4027,40935,65851⟩,
-  ⟨4042,4037,60487,69411⟩,
-  ⟨4043,4028,46273,72983⟩,
-  ⟨4044,4027,46266,76529⟩,
-  ⟨4045,4043,76529,80107⟩,
-  ⟨4046,4044,80106,83661⟩,
-  ⟨4047,3998,0,87219⟩,
-  ⟨4048,4033,64033,90776⟩,
-  ⟨4049,4048,92554,94338⟩,
-  ⟨4050,4047,92553,97895⟩,
-  ⟨4051,4048,96119,101469⟩,
-  ⟨4052,4049,99677,105028⟩,
-  ⟨4053,4049,101468,108565⟩,
-  ⟨4054,4041,88981,112129⟩,
-  ⟨4055,4054,113912,115701⟩,
-  ⟨4056,4032,76468,119283⟩,
-  ⟨4057,4044,99657,122865⟩,
-  ⟨4058,4047,106791,126421⟩,
-  ⟨4059,4057,126421,129989⟩,
-  ⟨4060,4059,131768,133557⟩,
-  ⟨4061,4056,128206,137110⟩,
-  ⟨4062,4059,135340,140676⟩,
-  ⟨4063,4056,131763,144251⟩,
-  ⟨4064,4059,138889,147832⟩,
-  ⟨4065,4064,149629,151405⟩,
-  ⟨4066,4065,153206,155006⟩,
-  ⟨4067,4062,149627,158572⟩,
-  ⟨4068,4057,142448,162175⟩,
-  ⟨4069,4063,155003,165763⟩,
-  ⟨4070,4067,163971,169343⟩,
-  ⟨4071,4068,167552,172932⟩,
-  ⟨4072,4068,169341,176514⟩,
-  ⟨4073,4055,147797,180081⟩,
-  ⟨4074,4070,176513,183652⟩,
-  ⟨4075,4065,169332,187230⟩,
-  ⟨4076,4068,176507,190808⟩,
-  ⟨4077,4071,183648,194380⟩,
-  ⟨4078,4077,196188,197998⟩,
-  ⟨4079,4072,189009,201577⟩,
-  ⟨4080,4073,192587,205158⟩,
-  ⟨4081,4070,189002,208737⟩,
-  ⟨4082,4075,199778,212332⟩,
-  ⟨4083,4082,214137,215922⟩,
-  ⟨4084,4080,212330,219515⟩,
-  ⟨4085,4080,214134,223110⟩,
-  ⟨4086,4078,212326,226697⟩,
-  ⟨4087,4083,223108,230315⟩]
-
-private def points047 : List (ℕ × ℕ) := [(0,0),(4203,3702),(14313,12561),(20404,17904),(36542,32111),(42592,37418),(46601,40935),(46625,40956),(48639,42730),(48642,42732),(50660,44521),(52641,46266),(52649,46273),(52677,46298),(54695,48065),(58732,51606),(62769,55150),(66807,58703),(66808,58704),(68824,60487),(70847,62280),(72839,64033),(74888,65851),(78929,69411),(82972,72983),(86943,76468),(87015,76529),(91059,80106),(91060,80107),(95105,83661),(99152,87219),(101154,88981),(103199,90776),(105222,92553),(105223,92554),(107248,94338),(109271,96119),(111297,97895),(113301,99657),(113321,99677),(115346,101468),(115348,101469),(119399,105028),(121410,106791),(123452,108565),(127505,112129),(129532,113912),(131560,115701),(135615,119283),(139672,122865),(143729,126421),(145755,128206),(147788,129989),(149811,131763),(149817,131768),(151847,133557),(153876,135340),(155908,137110),(157935,138889),(159969,140676),(161985,142448),(164032,144251),(168055,147797),(168095,147832),(170124,149627),(170127,149629),(172160,151405),(174192,153206),(176221,155003),(176225,155006),(180292,158572),(184359,162175),(186392,163971),(188428,165763),(190461,167552),(192485,169332),(192495,169341),(192497,169343),(196568,172932),(200631,176507),(200637,176513),(200639,176514),(204712,180081),(208781,183648),(208785,183652),(212860,187230),(214882,189002),(214891,189009),(216935,190808),(218967,192587),(221012,194380),(223050,196188),(225089,197998),(227122,199778),(229168,201577),(233247,205158),(237328,208737),(241401,212326),(241407,212330),(241409,212332),(243447,214134),(243450,214137),(245492,215922),(249575,219515),(253658,223108),(253660,223110),(257745,226697),(261832,230315)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check047 :
-    PLift (groupData 8089953 261832 4033 4087 g047 points047) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts047 :
-    compareNamed primeRoster 19 18 8089953 261832 points047 := by
-  decide +kernel
-
-private theorem cover047 : covers 4033 4087 :=
-  @groupChecked primeRoster 5000 18 8089953 261832 4033 4087 g047 points047
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check047.down counts047
-
-private def g048 : List Row :=
-  [⟨4088,4087,5427,7220⟩,
-  ⟨4089,4086,5426,10817⟩,
-  ⟨4090,4084,3624,14411⟩,
-  ⟨4091,4081,0,17996⟩,
-  ⟨4092,4084,7214,21585⟩,
-  ⟨4093,4081,3612,25201⟩,
-  ⟨4094,4090,21583,28788⟩,
-  ⟨4095,4088,19787,32397⟩,
-  ⟨4096,4095,34195,35992⟩,
-  ⟨4097,4095,35992,39598⟩,
-  ⟨4098,4097,41407,43185⟩,
-  ⟨4099,4088,26976,46780⟩,
-  ⟨4100,4094,39594,50401⟩,
-  ⟨4101,4090,34181,53988⟩,
-  ⟨4102,4101,55787,57599⟩,
-  ⟨4103,4097,50398,61226⟩,
-  ⟨4104,4101,59415,64832⟩,
-  ⟨4105,4083,28736,68454⟩,
-  ⟨4106,4105,70265,72079⟩,
-  ⟨4107,4102,66629,75684⟩,
-  ⟨4108,4102,68449,79286⟩,
-  ⟨4109,4107,79286,82916⟩,
-  ⟨4110,4103,73854,86542⟩,
-  ⟨4111,4109,86542,90154⟩,
-  ⟨4112,4110,90153,93756⟩,
-  ⟨4113,4102,77474,97383⟩,
-  ⟨4114,4108,90149,101008⟩,
-  ⟨4115,4100,77463,104625⟩,
-  ⟨4116,4110,97379,108246⟩,
-  ⟨4117,4110,99175,111852⟩,
-  ⟨4118,4117,113644,115440⟩,
-  ⟨4119,4116,113643,119061⟩,
-  ⟨4120,4119,120883,122686⟩,
-  ⟨4121,4119,122686,126298⟩,
-  ⟨4122,4118,122684,129937⟩,
-  ⟨4123,4121,129937,133551⟩,
-  ⟨4124,4116,122678,137177⟩,
-  ⟨4125,4117,126293,140796⟩,
-  ⟨4126,4125,142610,144422⟩,
-  ⟨4127,4113,122663,148041⟩,
-  ⟨4128,4126,148040,151681⟩,
-  ⟨4129,4126,149860,155321⟩,
-  ⟨4130,4118,137161,158978⟩,
-  ⟨4131,4124,149857,162593⟩,
-  ⟨4132,4129,160778,166219⟩,
-  ⟨4133,4130,164402,169851⟩,
-  ⟨4134,4131,168030,173498⟩,
-  ⟨4135,4128,164399,177125⟩,
-  ⟨4136,4134,177124,180773⟩,
-  ⟨4137,4131,173495,184417⟩,
-  ⟨4138,4131,175299,188049⟩,
-  ⟨4139,4134,182578,191695⟩,
-  ⟨4140,4131,178932,195341⟩,
-  ⟨4141,4140,197178,198992⟩,
-  ⟨4142,4141,200831,202645⟩,
-  ⟨4143,4140,200830,206302⟩,
-  ⟨4144,4140,202643,209964⟩,
-  ⟨4145,4144,211787,213621⟩,
-  ⟨4146,4139,204467,217285⟩,
-  ⟨4147,4139,206294,220931⟩,
-  ⟨4148,4145,219099,224588⟩,
-  ⟨4149,4142,215446,228259⟩]
-
-private def points048 : List (ℕ × ℕ) := [(0,0),(4081,3612),(4094,3624),(6141,5426),(6142,5427),(8178,7214),(8186,7220),(12275,10817),(16364,14411),(20455,17996),(22494,19787),(24544,21583),(24546,21585),(28639,25201),(30670,26976),(32672,28736),(32732,28788),(36827,32397),(38859,34181),(38874,34195),(40922,35992),(45014,39594),(45019,39598),(47067,41407),(49116,43185),(53215,46780),(57310,50398),(57314,50401),(61415,53988),(63465,55787),(65516,57599),(67566,59415),(69619,61226),(73722,64832),(75771,66629),(77822,68449),(77827,68454),(79879,70265),(81932,72079),(83979,73854),(86039,75684),(88064,77463),(88077,77474),(90146,79286),(94255,82916),(98364,86542),(102470,90149),(102474,90153),(102475,90154),(106586,93756),(110694,97379),(110699,97383),(112749,99175),(114812,101008),(118927,104625),(123042,108246),(127159,111852),(129216,113643),(129217,113644),(131276,115440),(135395,119061),(137454,120883),(139490,122663),(139506,122678),(139512,122684),(139514,122686),(143627,126293),(143635,126298),(147756,129937),(151879,133551),(155984,137161),(156002,137177),(160127,140796),(162189,142610),(164252,144422),(168378,148040),(168379,148041),(170436,149857),(170441,149860),(172506,151681),(176635,155321),(180764,158978),(182828,160778),(184895,162593),(186954,164399),(186959,164402),(189026,166219),(191091,168030),(193159,169851),(197288,173495),(197292,173498),(199353,175299),(201426,177124),(201427,177125),(203484,178932),(205562,180773),(207627,182578),(209699,184417),(213836,188049),(217975,191695),(222114,195341),(224184,197178),(226255,198992),(228324,200830),(228325,200831),(230394,202643),(230396,202645),(232461,204467),(234531,206294),(234539,206302),(238682,209964),(240754,211787),(242827,213621),(244893,215446),(246972,217285),(249044,219099),(251119,220931),(255266,224588),(259415,228259)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check048 :
-    PLift (groupData 8347686 259415 4088 4149 g048 points048) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts048 :
-    compareNamed primeRoster 19 18 8347686 259415 points048 := by
-  decide +kernel
-
-private theorem cover048 : covers 4088 4149 :=
-  @groupChecked primeRoster 5000 18 8347686 259415 4088 4149 g048 points048
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check048.down counts048
-
-private def g049 : List Row :=
-  [⟨4150,4143,18530,31334⟩,
-  ⟨4151,4145,24020,34980⟩,
-  ⟨4152,4141,18522,38617⟩,
-  ⟨4153,4131,2031,42277⟩,
-  ⟨4154,4153,44112,45950⟩,
-  ⟨4155,4137,16685,49597⟩,
-  ⟨4156,4155,51439,53260⟩,
-  ⟨4157,4154,51438,56917⟩,
-  ⟨4158,4139,25818,60568⟩,
-  ⟨4159,4152,51433,64213⟩,
-  ⟨4160,4157,62395,67862⟩,
-  ⟨4161,4160,69696,71526⟩,
-  ⟨4162,4161,73344,75154⟩,
-  ⟨4163,4149,53237,78797⟩,
-  ⟨4164,4161,76973,82480⟩,
-  ⟨4165,4162,80623,86132⟩,
-  ⟨4166,4117,0,89804⟩,
-  ⟨4167,4160,80618,93482⟩,
-  ⟨4168,4167,95327,97160⟩,
-  ⟨4169,4167,97160,100820⟩,
-  ⟨4170,4168,100819,104490⟩,
-  ⟨4171,4170,106325,108160⟩,
-  ⟨4172,4158,86112,111805⟩,
-  ⟨4173,4167,104486,115456⟩,
-  ⟨4174,4172,115455,119138⟩,
-  ⟨4175,4162,98984,122821⟩,
-  ⟨4176,4173,120982,126495⟩,
-  ⟨4177,4169,115450,130159⟩,
-  ⟨4178,4170,119131,133846⟩,
-  ⟨4179,4178,135689,137538⟩,
-  ⟨4180,4164,111780,141201⟩,
-  ⟨4181,4178,139368,144853⟩,
-  ⟨4182,4180,144852,148531⟩,
-  ⟨4183,4175,137532,152201⟩,
-  ⟨4184,4178,144848,155851⟩,
-  ⟨4185,4181,152199,159550⟩,
-  ⟨4186,4172,137516,163247⟩,
-  ⟨4187,4181,155848,166928⟩,
-  ⟨4188,4181,157696,170621⟩,
-  ⟨4189,4185,166926,174295⟩,
-  ⟨4190,4176,152178,177969⟩,
-  ⟨4191,4182,165085,181676⟩,
-  ⟨4192,4188,177967,185342⟩,
-  ⟨4193,4182,168762,189035⟩,
-  ⟨4194,4181,168756,192718⟩,
-  ⟨4195,4184,176105,196411⟩,
-  ⟨4196,4191,190867,200126⟩,
-  ⟨4197,4191,192715,203819⟩,
-  ⟨4198,4196,203818,207513⟩,
-  ⟨4199,4189,192708,211200⟩,
-  ⟨4200,4182,181638,214877⟩,
-  ⟨4201,4195,207510,218582⟩,
-  ⟨4202,4193,205666,222306⟩,
-  ⟨4203,4190,201961,226024⟩,
-  ⟨4204,4189,201956,229719⟩]
-
-private def points049 : List (ℕ × ℕ) := [(0,0),(2311,2031),(18907,16685),(21005,18522),(21014,18530),(27237,24020),(29270,25818),(35539,31334),(39690,34980),(43841,38617),(47994,42277),(50070,44112),(52147,45950),(56302,49597),(58373,51433),(58378,51438),(58379,51439),(60433,53237),(60457,53260),(64614,56917),(68771,60568),(70849,62395),(72930,64213),(77089,67862),(79169,69696),(81250,71526),(83330,73344),(85411,75154),(87491,76973),(89574,78797),(91649,80618),(91654,80623),(93737,82480),(97877,86112),(97902,86132),(102067,89804),(106234,93482),(108317,95327),(110401,97160),(112464,98984),(114569,100819),(114570,100820),(118735,104486),(118739,104490),(120824,106325),(122910,108160),(127049,111780),(127081,111805),(131246,115450),(131253,115455),(131254,115456),(135419,119131),(135427,119138),(137513,120982),(139602,122821),(143777,126495),(147954,130159),(152131,133846),(154220,135689),(156285,137516),(156302,137532),(156310,137538),(158398,139368),(160489,141201),(164665,144848),(164669,144852),(164670,144853),(168851,148531),(173009,152178),(173032,152199),(173034,152201),(177213,155848),(177217,155851),(179303,157696),(181402,159550),(185587,163247),(187670,165085),(189772,166926),(189774,166928),(191846,168756),(191852,168762),(193961,170621),(198150,174295),(200229,176105),(202337,177967),(202339,177969),(206489,181638),(206530,181676),(210721,185342),(214914,189035),(217007,190867),(219095,192708),(219103,192715),(219107,192718),(223302,196411),(227497,200126),(229567,201956),(229574,201961),(231693,203818),(231694,203819),(233782,205666),(235887,207510),(235891,207513),(240090,211200),(244289,214877),(248490,218582),(252691,222306),(256894,226024),(261097,229719)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check049 :
-    PLift (groupData 8575711 261097 4150 4204 g049 points049) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts049 :
-    compareNamed primeRoster 19 18 8575711 261097 points049 := by
-  decide +kernel
-
-private theorem cover049 : covers 4150 4204 :=
-  @groupChecked primeRoster 5000 18 8575711 261097 4150 4204 g049 points049
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check049.down counts049
-
-private def g050 : List Row :=
-  [⟨4205,4196,9633,26335⟩,
-  ⟨4206,4199,17052,30026⟩,
-  ⟨4207,4193,7760,33718⟩,
-  ⟨4208,4206,33717,37416⟩,
-  ⟨4209,4207,37416,41146⟩,
-  ⟨4210,4200,26323,44842⟩,
-  ⟨4211,4206,39280,48549⟩,
-  ⟨4212,4205,39277,52266⟩,
-  ⟨4213,4202,35563,55994⟩,
-  ⟨4214,4209,50401,59713⟩,
-  ⟨4215,4214,61571,63428⟩,
-  ⟨4216,4210,55990,67139⟩,
-  ⟨4217,4212,61568,70834⟩,
-  ⟨4218,4214,67137,74512⟩,
-  ⟨4219,4218,76357,78234⟩,
-  ⟨4220,4215,72684,81945⟩,
-  ⟨4221,4220,83800,85670⟩,
-  ⟨4222,4220,85669,89388⟩,
-  ⟨4223,4222,91259,93114⟩,
-  ⟨4224,4222,93113,96846⟩,
-  ⟨4225,4219,89384,100570⟩,
-  ⟨4226,4207,68938,104302⟩,
-  ⟨4227,4219,93106,107987⟩,
-  ⟨4228,4226,107986,111705⟩,
-  ⟨4229,4167,0,115438⟩,
-  ⟨4230,4225,109851,119167⟩,
-  ⟨4231,4228,117297,122883⟩,
-  ⟨4232,4230,122882,126623⟩,
-  ⟨4233,4210,87474,130363⟩,
-  ⟨4234,4232,130362,134075⟩,
-  ⟨4235,4233,134075,137811⟩,
-  ⟨4236,4235,139654,141509⟩,
-  ⟨4237,4235,141509,145223⟩,
-  ⟨4238,4218,111662,148941⟩,
-  ⟨4239,4209,96749,152653⟩,
-  ⟨4240,4235,147069,156380⟩,
-  ⟨4241,4234,147066,160099⟩,
-  ⟨4242,4241,161968,163838⟩,
-  ⟨4243,4230,143359,167568⟩,
-  ⟨4244,4242,167567,171320⟩,
-  ⟨4245,4237,160092,175061⟩,
-  ⟨4246,4241,169444,178810⟩,
-  ⟨4247,4245,178810,182548⟩,
-  ⟨4248,4245,180691,186302⟩,
-  ⟨4249,4248,188186,190048⟩,
-  ⟨4250,4235,165674,193770⟩,
-  ⟨4251,4231,160056,197545⟩,
-  ⟨4252,4250,197544,201287⟩,
-  ⟨4253,4245,190041,205066⟩,
-  ⟨4254,4251,203157,208795⟩,
-  ⟨4255,4243,190031,212524⟩,
-  ⟨4256,4252,208793,216274⟩,
-  ⟨4257,4238,184377,220030⟩,
-  ⟨4258,4236,182495,223776⟩,
-  ⟨4259,4258,225656,227529⟩]
-
-private def points050 : List (ℕ × ℕ) := [(0,0),(8854,7760),(10968,9633),(19375,17052),(29878,26323),(29891,26335),(34096,30026),(38302,33717),(38303,33718),(40391,35563),(42510,37416),(44608,39277),(44611,39280),(46719,41146),(50928,44842),(55139,48549),(57241,50401),(59350,52266),(63558,55990),(63563,55994),(67776,59713),(69880,61568),(69883,61571),(71991,63428),(76204,67137),(76206,67139),(78269,68938),(80423,70834),(82528,72684),(84640,74512),(86749,76357),(88859,78234),(93078,81945),(95188,83800),(97298,85669),(97299,85670),(99343,87474),(101516,89384),(101520,89388),(103631,91259),(105735,93106),(105742,93113),(105743,93114),(109854,96749),(109966,96846),(114191,100570),(118416,104302),(122642,107986),(122643,107987),(124753,109851),(126820,111662),(126870,111705),(131099,115438),(133212,117297),(135328,119167),(139558,122882),(139559,122883),(143790,126623),(148022,130362),(148023,130363),(152256,134075),(156491,137811),(158608,139654),(160726,141509),(162823,143359),(164963,145223),(167075,147066),(167078,147069),(169200,148941),(173439,152653),(177678,156380),(181869,160056),(181911,160092),(181919,160099),(184039,161968),(186160,163838),(188253,165674),(190402,167567),(190403,167568),(192521,169444),(194646,171320),(198891,175061),(203136,178810),(205258,180691),(207322,182495),(207383,182548),(209461,184377),(211630,186302),(213754,188186),(215861,190031),(215871,190041),(215879,190048),(220128,193770),(224378,197544),(224379,197545),(228630,201287),(230755,203157),(232883,205066),(237134,208793),(237136,208795),(241391,212524),(245646,216274),(249903,220030),(254160,223776),(256289,225656),(258419,227529)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check050 :
-    PLift (groupData 8811122 258419 4205 4259 g050 points050) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts050 :
-    compareNamed primeRoster 19 18 8811122 258419 points050 := by
-  decide +kernel
-
-private theorem cover050 : covers 4205 4259 :=
-  @groupChecked primeRoster 5000 18 8811122 258419 4205 4259 g050 points050
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check050.down counts050
-
-private def g051 : List Row :=
-  [⟨4260,4258,5635,9374⟩,
-  ⟨4261,4257,5634,13143⟩,
-  ⟨4262,4259,11249,16903⟩,
-  ⟨4263,4258,11247,20656⟩,
-  ⟨4264,4251,0,24409⟩,
-  ⟨4265,4261,20655,28194⟩,
-  ⟨4266,4263,26303,31945⟩,
-  ⟨4267,4264,30061,35705⟩,
-  ⟨4268,4260,24401,39462⟩,
-  ⟨4269,4252,11216,43206⟩,
-  ⟨4270,4268,43205,46952⟩,
-  ⟨4271,4270,48817,50676⟩,
-  ⟨4272,4270,50675,54444⟩,
-  ⟨4273,4266,45098,58207⟩,
-  ⟨4274,4265,45094,61946⟩,
-  ⟨4275,4271,58205,65724⟩,
-  ⟨4276,4263,45085,69472⟩,
-  ⟨4277,4273,65722,73237⟩,
-  ⟨4278,4271,63824,77008⟩,
-  ⟨4279,4275,73235,80754⟩,
-  ⟨4280,4276,77006,84515⟩,
-  ⟨4281,4261,50631,88274⟩,
-  ⟨4282,4280,88273,92052⟩,
-  ⟨4283,4281,92052,95826⟩,
-  ⟨4284,4283,97716,99601⟩,
-  ⟨4285,4280,93925,103409⟩,
-  ⟨4286,4279,93922,107176⟩,
-  ⟨4287,4286,109073,110960⟩,
-  ⟨4288,4285,109072,114731⟩,
-  ⟨4289,4281,103403,118520⟩,
-  ⟨4290,4284,110955,122282⟩,
-  ⟨4291,4289,122282,126050⟩,
-  ⟨4292,4291,127924,129819⟩,
-  ⟨4293,4283,114720,133628⟩,
-  ⟨4294,4293,135519,137397⟩,
-  ⟨4295,4281,114710,141162⟩,
-  ⟨4296,4295,143067,144958⟩,
-  ⟨4297,4295,144958,148732⟩,
-  ⟨4298,4295,146857,152543⟩,
-  ⟨4299,4286,131703,156346⟩,
-  ⟨4300,4298,156345,160136⟩,
-  ⟨4301,4300,162026,163926⟩,
-  ⟨4302,4274,114649,167726⟩,
-  ⟨4303,4288,143040,171516⟩,
-  ⟨4304,4302,171515,175316⟩,
-  ⟨4305,4301,171515,179092⟩,
-  ⟨4306,4256,87994,182881⟩,
-  ⟨4307,4292,158203,186683⟩,
-  ⟨4308,4304,182879,190464⟩,
-  ⟨4309,4304,184779,194269⟩,
-  ⟨4310,4307,192378,198046⟩,
-  ⟨4311,4310,199954,201841⟩,
-  ⟨4312,4302,186672,205623⟩,
-  ⟨4313,4302,188559,209424⟩,
-  ⟨4314,4309,203724,213220⟩,
-  ⟨4315,4302,192360,217017⟩,
-  ⟨4316,4300,190437,220806⟩,
-  ⟨4317,4307,205612,224606⟩,
-  ⟨4318,4314,220805,228408⟩]
-
-private def points051 : List (ℕ × ℕ) := [(0,0),(6407,5634),(6408,5635),(10668,9374),(12762,11216),(12795,11247),(12797,11249),(14929,13143),(19190,16903),(23451,20655),(23453,20656),(27708,24401),(27716,24409),(29847,26303),(31981,28194),(34112,30061),(36246,31945),(40513,35705),(44780,39462),(49048,43205),(49049,43206),(51162,45085),(51173,45094),(51177,45098),(53318,46952),(55453,48817),(57539,50631),(57588,50675),(57589,50676),(61860,54444),(66131,58205),(66133,58207),(70406,61946),(72537,63824),(74679,65722),(74681,65724),(78956,69472),(83231,73235),(83233,73237),(87508,77006),(87510,77008),(91789,80754),(96068,84515),(100036,87994),(100348,88273),(100349,88274),(104630,92052),(106765,93922),(106768,93925),(108913,95826),(111054,97716),(113196,99601),(117473,103403),(117481,103409),(121766,107176),(123908,109072),(123909,109073),(126048,110955),(126053,110960),(130242,114649),(130316,114710),(130328,114720),(130340,114731),(134629,118520),(138918,122282),(143209,126050),(145354,127924),(147500,129819),(149625,131703),(151793,133628),(153939,135519),(156086,137397),(160381,141162),(162500,143040),(162528,143067),(164676,144958),(166823,146857),(168973,148732),(173270,152543),(177568,156345),(177569,156346),(179690,158203),(181868,160136),(184018,162026),(186169,163926),(190470,167726),(194771,171515),(194772,171515),(194773,171516),(199076,175316),(203381,179092),(207684,182879),(207686,182881),(209836,184779),(211980,186672),(211993,186683),(214131,188559),(216268,190437),(216300,190464),(218433,192360),(218453,192378),(220609,194269),(224918,198046),(227073,199954),(229229,201841),(231381,203724),(233528,205612),(233540,205623),(237853,209424),(242166,213220),(246481,217017),(250794,220805),(250796,220806),(255113,224606),(259430,228408)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check051 :
-    PLift (groupData 9063132 259430 4260 4318 g051 points051) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts051 :
-    compareNamed primeRoster 19 18 9063132 259430 points051 := by
-  decide +kernel
-
-private theorem cover051 : covers 4260 4318 :=
-  @groupChecked primeRoster 5000 18 9063132 259430 4260 4318 g051 points051
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check051.down counts051
-
-private def g052 : List Row :=
-  [⟨4319,4286,0,62683⟩,
-  ⟨4320,4317,60789,66482⟩,
-  ⟨4321,4320,68381,70279⟩,
-  ⟨4322,4320,70278,74097⟩,
-  ⟨4323,4319,70277,77946⟩,
-  ⟨4324,4323,79846,81745⟩,
-  ⟨4325,4317,70271,85572⟩,
-  ⟨4326,4325,87460,89366⟩,
-  ⟨4327,4326,91271,93194⟩,
-  ⟨4328,4322,85567,96984⟩,
-  ⟨4329,4321,85564,100769⟩,
-  ⟨4330,4318,81729,104588⟩,
-  ⟨4331,4324,95082,108394⟩,
-  ⟨4332,4328,104586,112199⟩,
-  ⟨4333,4329,108392,116007⟩,
-  ⟨4334,4329,110297,119843⟩,
-  ⟨4335,4330,114115,123646⟩,
-  ⟨4336,4333,121756,127487⟩,
-  ⟨4337,4334,125578,131311⟩,
-  ⟨4338,4336,131310,135149⟩,
-  ⟨4339,4334,129395,138952⟩,
-  ⟨4340,4335,133226,142773⟩,
-  ⟨4341,4336,137054,146604⟩,
-  ⟨4342,4325,117893,150403⟩,
-  ⟨4343,4331,131293,154232⟩,
-  ⟨4344,4326,123608,158041⟩,
-  ⟨4345,4344,159956,161878⟩,
-  ⟨4346,4341,156144,165726⟩,
-  ⟨4347,4328,133185,169563⟩,
-  ⟨4348,4337,152308,173403⟩,
-  ⟨4349,4317,115898,177239⟩,
-  ⟨4350,4347,175330,181068⟩,
-  ⟨4351,4347,177238,184879⟩,
-  ⟨4352,4342,169553,188692⟩,
-  ⟨4353,4343,173393,192525⟩,
-  ⟨4354,4352,192524,196357⟩,
-  ⟨4355,4336,163752,200188⟩,
-  ⟨4356,4350,192520,204045⟩,
-  ⟨4357,4338,171433,207888⟩,
-  ⟨4358,4356,207887,211698⟩,
-  ⟨4359,4340,179103,215545⟩,
-  ⟨4360,4351,202112,219399⟩,
-  ⟨4361,4343,188658,223228⟩,
-  ⟨4362,4353,209773,227093⟩]
-
-private def points052 : List (ℕ × ℕ) := [(0,0),(69103,60789),(71264,62683),(75583,66482),(77743,68381),(79896,70271),(79902,70277),(79903,70278),(79904,70279),(84225,74097),(88548,77946),(90709,79846),(92853,81729),(92871,81745),(97188,85564),(97191,85567),(97196,85572),(99358,87460),(101521,89366),(103684,91271),(105848,93194),(108005,95082),(110175,96984),(114504,100769),(118831,104586),(118833,104588),(123162,108392),(123164,108394),(125326,110297),(127495,112199),(129658,114115),(131700,115898),(131828,116007),(133958,117893),(136161,119843),(138327,121756),(140455,123608),(140496,123646),(142662,125578),(144831,127487),(146996,129395),(149150,131293),(149167,131310),(149168,131311),(151291,133185),(151333,133226),(153505,135149),(155671,137054),(157844,138952),(162183,142773),(166524,146604),(170865,150403),(173021,152308),(175208,154232),(177376,156144),(179551,158041),(181723,159956),(183896,161878),(186023,163752),(188241,165726),(192575,169553),(192588,169563),(194716,171433),(196923,173393),(196935,173403),(199108,175330),(201282,177238),(201284,177239),(203413,179103),(205633,181068),(209984,184879),(214295,188658),(214335,188692),(218683,192520),(218687,192524),(218688,192525),(223041,196357),(227396,200188),(229563,202112),(231751,204045),(236107,207887),(236108,207888),(238276,209773),(240465,211698),(244824,215545),(249183,219399),(253544,223228),(257905,227093)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check052 :
-    PLift (groupData 9255617 257905 4319 4362 g052 points052) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts052 :
-    compareNamed primeRoster 19 18 9255617 257905 points052 := by
-  decide +kernel
-
-private theorem cover052 : covers 4319 4362 :=
-  @groupChecked primeRoster 5000 18 9255617 257905 4319 4362 g052 points052
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check052.down counts052
-
-private def g053 : List Row :=
-  [⟨4363,4355,0,15371⟩,
-  ⟨4364,4363,17303,19214⟩,
-  ⟨4365,4364,21136,23056⟩,
-  ⟨4366,4364,23055,26912⟩,
-  ⟨4367,4366,28852,30773⟩,
-  ⟨4368,4364,26911,34616⟩,
-  ⟨4369,4365,30771,38448⟩,
-  ⟨4370,4362,26905,42304⟩,
-  ⟨4371,4358,21117,46170⟩,
-  ⟨4372,4368,42302,50033⟩,
-  ⟨4373,4367,42300,53860⟩,
-  ⟨4374,4370,50031,57728⟩,
-  ⟨4375,4370,51955,61574⟩,
-  ⟨4376,4369,51953,65422⟩,
-  ⟨4377,4376,67358,69266⟩,
-  ⟨4378,4372,61570,73133⟩,
-  ⟨4379,4376,71197,76997⟩,
-  ⟨4380,4379,78936,80855⟩,
-  ⟨4381,4378,78936,84711⟩,
-  ⟨4382,4381,86638,88552⟩,
-  ⟨4383,4382,90481,92446⟩,
-  ⟨4384,4383,94368,96309⟩,
-  ⟨4385,4384,98242,100172⟩,
-  ⟨4386,4383,98241,104033⟩,
-  ⟨4387,4386,105981,107898⟩,
-  ⟨4388,4377,90466,111757⟩,
-  ⟨4389,4386,109830,115617⟩,
-  ⟨4390,4380,100161,119494⟩,
-  ⟨4391,4385,111753,123359⟩,
-  ⟨4392,4355,55639,127242⟩,
-  ⟨4393,4378,102081,131106⟩,
-  ⟨4394,4393,133033,134953⟩,
-  ⟨4395,4394,136894,138821⟩,
-  ⟨4396,4360,72990,142681⟩,
-  ⟨4397,4387,127231,146559⟩,
-  ⟨4398,4390,134945,150438⟩,
-  ⟨4399,4390,136885,154330⟩,
-  ⟨4400,4387,133014,158181⟩,
-  ⟨4401,4394,148495,162052⟩,
-  ⟨4402,4394,150431,165940⟩,
-  ⟨4403,4402,167874,169795⟩,
-  ⟨4404,4398,162048,173663⟩,
-  ⟨4405,4404,175618,177564⟩,
-  ⟨4406,4405,179491,181425⟩,
-  ⟨4407,4406,183367,185288⟩,
-  ⟨4408,4402,177560,189187⟩,
-  ⟨4409,4400,175608,193056⟩,
-  ⟨4410,4409,194979,196927⟩,
-  ⟨4411,4403,185281,200814⟩,
-  ⟨4412,4407,194976,204715⟩,
-  ⟨4413,4411,204715,208607⟩,
-  ⟨4414,4406,196920,212477⟩,
-  ⟨4415,4413,212477,216401⟩,
-  ⟨4416,4409,206654,220287⟩,
-  ⟨4417,4409,208599,224180⟩,
-  ⟨4418,4412,216397,228068⟩]
-
-private def points053 : List (ℕ × ℕ) := [(0,0),(17452,15371),(19633,17303),(21815,19214),(23976,21117),(23997,21136),(26179,23055),(26180,23056),(30537,26905),(30543,26911),(30545,26912),(32728,28852),(34910,30771),(34912,30773),(39279,34616),(43648,38448),(48013,42300),(48015,42302),(48017,42304),(52388,46170),(56757,50031),(56759,50033),(58939,51953),(58942,51955),(61132,53860),(63147,55639),(65505,57728),(69875,61570),(69880,61574),(74255,65422),(76443,67358),(78632,69266),(80819,71197),(82847,72990),(83009,73133),(87388,76997),(89576,78936),(89577,78936),(91767,80855),(96148,84711),(98338,86638),(100529,88552),(102705,90466),(102720,90481),(104912,92446),(107103,94368),(109295,96309),(111486,98241),(111487,98242),(113667,100161),(113680,100172),(115844,102081),(118065,104033),(120258,105981),(122452,107898),(124644,109830),(126835,111753),(126839,111757),(131228,115617),(135617,119494),(140008,123359),(144387,127231),(144399,127242),(148792,131106),(150967,133014),(150988,133033),(153177,134945),(153185,134953),(155372,136885),(155382,136894),(157580,138821),(161975,142681),(166372,146559),(168564,148495),(170761,150431),(170769,150438),(175168,154330),(179567,158181),(183963,162048),(183968,162052),(188369,165940),(190570,167874),(192772,169795),(197175,173663),(199367,175608),(199377,175618),(201575,177560),(201580,177564),(203782,179491),(205985,181425),(208188,183367),(210384,185281),(210392,185288),(214799,189187),(219208,193056),(221409,194976),(221412,194979),(223609,196920),(223617,196927),(228028,200814),(232439,204715),(234639,206654),(236844,208599),(236852,208607),(241265,212477),(245675,216397),(245680,216401),(250095,220287),(254512,224180),(258929,228068)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check053 :
-    PLift (groupData 9500433 258929 4363 4418 g053 points053) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts053 :
-    compareNamed primeRoster 19 18 9500433 258929 points053 := by
-  decide +kernel
-
-private theorem cover053 : covers 4363 4418 :=
-  @groupChecked primeRoster 5000 18 9500433 258929 4363 4418 g053 points053
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check053.down counts053
-
-private def g054 : List Row :=
-  [⟨4419,4414,1949,11694⟩,
-  ⟨4420,4412,0,15591⟩,
-  ⟨4421,4416,9742,19492⟩,
-  ⟨4422,4413,5840,23398⟩,
-  ⟨4423,4419,19490,27315⟩,
-  ⟨4424,4415,13633,31208⟩,
-  ⟨4425,4420,25356,35136⟩,
-  ⟨4426,4424,35135,39040⟩,
-  ⟨4427,4425,39040,42926⟩,
-  ⟨4428,4427,44877,46808⟩,
-  ⟨4429,4428,48761,50725⟩,
-  ⟨4430,4429,52655,54607⟩,
-  ⟨4431,4423,42919,58506⟩,
-  ⟨4432,4426,50720,62415⟩,
-  ⟨4433,4421,42909,66340⟩,
-  ⟨4434,4430,62413,70248⟩,
-  ⟨4435,4434,72204,74139⟩,
-  ⟨4436,4432,70246,78057⟩,
-  ⟨4437,4436,80017,81973⟩,
-  ⟨4438,4429,68279,85867⟩,
-  ⟨4439,4424,60442,89768⟩,
-  ⟨4440,4432,78050,93667⟩,
-  ⟨4441,4438,91718,97593⟩,
-  ⟨4442,4434,85860,101517⟩,
-  ⟨4443,4439,97591,105428⟩,
-  ⟨4444,4443,107380,109325⟩,
-  ⟨4445,4403,31015,113241⟩,
-  ⟨4446,4442,109324,117153⟩,
-  ⟨4447,4446,119103,121064⟩,
-  ⟨4448,4444,117151,124996⟩,
-  ⟨4449,4441,113234,128887⟩,
-  ⟨4450,4443,119098,132800⟩,
-  ⟨4451,4449,132800,136710⟩,
-  ⟨4452,4449,134741,140646⟩,
-  ⟨4453,4446,130846,144559⟩,
-  ⟨4454,4445,130842,148496⟩,
-  ⟨4455,4454,150463,152414⟩,
-  ⟨4456,4454,152413,156328⟩,
-  ⟨4457,4451,148493,160255⟩,
-  ⟨4458,4456,160254,164189⟩,
-  ⟨4459,4452,154364,168124⟩,
-  ⟨4460,4443,138643,172034⟩,
-  ⟨4461,4455,164186,176002⟩,
-  ⟨4462,4457,170060,179926⟩,
-  ⟨4463,4458,174014,183845⟩,
-  ⟨4464,4454,168111,187760⟩,
-  ⟨4465,4464,189739,191695⟩,
-  ⟨4466,4462,187758,195627⟩,
-  ⟨4467,4457,179915,199567⟩,
-  ⟨4468,4457,181877,203480⟩,
-  ⟨4469,4447,164139,207437⟩,
-  ⟨4470,4465,201516,211370⟩,
-  ⟨4471,4468,209418,215302⟩,
-  ⟨4472,4457,189713,219234⟩,
-  ⟨4473,4466,209414,223181⟩,
-  ⟨4474,4455,189698,227124⟩]
-
-private def points054 : List (ℕ × ℕ) := [(0,0),(2213,1949),(6623,5840),(11048,9742),(13261,11694),(15460,13633),(17680,15591),(22099,19490),(22101,19492),(26522,23398),(28730,25356),(30945,27315),(35148,31015),(35368,31208),(39792,35135),(39793,35136),(44218,39040),(48627,42909),(48637,42919),(48645,42926),(50858,44877),(53072,46808),(55286,48761),(57496,50720),(57501,50725),(59715,52655),(61930,54607),(66361,58506),(68548,60442),(70790,62413),(70792,62415),(75225,66340),(77431,68279),(79656,70246),(79658,70248),(81875,72204),(84093,74139),(88520,78050),(88528,78057),(90746,80017),(92965,81973),(97394,85860),(97402,85867),(101841,89768),(104059,91718),(106280,93667),(110719,97591),(110721,97593),(115162,101517),(119605,105428),(121826,107380),(124046,109324),(124048,109325),(128485,113234),(128493,113241),(132936,117151),(132938,117153),(135155,119098),(135161,119103),(137385,121064),(141832,124996),(146281,128887),(148495,130842),(148499,130846),(150730,132800),(152954,134741),(155181,136710),(157370,138643),(159632,140646),(164085,144559),(168534,148493),(168538,148496),(170765,150463),(172992,152413),(172993,152414),(175214,154364),(177448,156328),(181904,160254),(181905,160255),(186302,164139),(186358,164186),(186362,164189),(190808,168111),(190821,168124),(193047,170060),(195280,172034),(197507,174014),(199741,176002),(204190,179915),(204202,179926),(206418,181877),(208665,183845),(213126,187758),(213128,187760),(215315,189698),(215332,189713),(215360,189739),(217593,191695),(222058,195627),(226525,199567),(228755,201516),(230992,203480),(235461,207437),(237689,209414),(237694,209418),(239930,211370),(244401,215302),(248872,219234),(253345,223181),(257818,227124)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check054 :
-    PLift (groupData 9750520 257818 4419 4474 g054 points054) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts054 :
-    compareNamed primeRoster 19 18 9750520 257818 points054 := by
-  decide +kernel
-
-private theorem cover054 : covers 4419 4474 :=
-  @groupChecked primeRoster 5000 18 9750520 257818 4419 4474 g054 points054
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check054.down counts054
-
-private def g055 : List Row :=
-  [⟨4475,4471,2,7889⟩,
-  ⟨4476,4470,0,11809⟩,
-  ⟨4477,4473,7887,15750⟩,
-  ⟨4478,4470,3939,19690⟩,
-  ⟨4479,4478,21676,23653⟩,
-  ⟨4480,4479,25624,27595⟩,
-  ⟨4481,4469,7873,31530⟩,
-  ⟨4482,4475,21671,35487⟩,
-  ⟨4483,4482,37463,39428⟩,
-  ⟨4484,4483,41405,43370⟩,
-  ⟨4485,4475,27586,47340⟩,
-  ⟨4486,4471,21649,51305⟩,
-  ⟨4487,4479,39420,55255⟩,
-  ⟨4488,4460,3862,59237⟩,
-  ⟨4489,4470,25582,63177⟩,
-  ⟨4490,4474,35456,67135⟩,
-  ⟨4491,4484,57231,71077⟩,
-  ⟨4492,4467,25554,75015⟩,
-  ⟨4493,4489,71075,78970⟩,
-  ⟨4494,4488,71072,82947⟩,
-  ⟨4495,4489,75011,86899⟩,
-  ⟨4496,4489,76981,90894⟩,
-  ⟨4497,4483,67113,94865⟩,
-  ⟨4498,4492,86895,98836⟩,
-  ⟨4499,4498,100809,102782⟩,
-  ⟨4500,4494,94860,106751⟩,
-  ⟨4501,4492,92884,110722⟩,
-  ⟨4502,4500,110721,114682⟩,
-  ⟨4503,4501,114682,118664⟩,
-  ⟨4504,4501,116683,122618⟩,
-  ⟨4505,4498,112685,126606⟩,
-  ⟨4506,4499,116678,130582⟩,
-  ⟨4507,4504,128589,134539⟩,
-  ⟨4508,4507,136517,138500⟩,
-  ⟨4509,4503,130579,142497⟩,
-  ⟨4510,4509,144488,146486⟩,
-  ⟨4511,4509,146486,150450⟩,
-  ⟨4512,4510,150449,154420⟩,
-  ⟨4513,4508,148462,158378⟩,
-  ⟨4514,4505,144481,162357⟩,
-  ⟨4515,4488,112612,166336⟩,
-  ⟨4516,4495,128540,170317⟩,
-  ⟨4517,4493,126543,174298⟩,
-  ⟨4518,4516,174297,178294⟩,
-  ⟨4519,4514,172303,182294⟩,
-  ⟨4520,4518,182293,186272⟩,
-  ⟨4521,4511,170306,190278⟩,
-  ⟨4522,4518,186270,194265⟩,
-  ⟨4523,4515,182287,198242⟩,
-  ⟨4524,4518,190274,202233⟩,
-  ⟨4525,4519,194261,206209⟩,
-  ⟨4526,4518,194258,210219⟩,
-  ⟨4527,4523,206207,214200⟩,
-  ⟨4528,4522,206204,218191⟩,
-  ⟨4529,4524,212219,222181⟩,
-  ⟨4530,4528,222180,226141⟩,
-  ⟨4531,4530,228135,230144⟩]
-
-private def points055 : List (ℕ × ℕ) := [(0,0),(3,2),(4380,3862),(4470,3939),(8935,7873),(8951,7887),(8953,7889),(13428,11809),(17905,15750),(22382,19690),(24593,21649),(24615,21671),(24621,21676),(26861,23653),(29022,25554),(29055,25582),(29100,25624),(31328,27586),(31340,27595),(35821,31530),(40270,35456),(40302,35487),(42543,37463),(44777,39420),(44785,39428),(47026,41405),(49268,43370),(53753,47340),(58238,51305),(62725,55255),(64962,57231),(67212,59237),(71701,63177),(76166,67113),(76190,67135),(80676,71072),(80679,71075),(80681,71077),(85168,75011),(85172,75015),(87412,76981),(89665,78970),(94158,82947),(98648,86895),(98653,86899),(103148,90894),(105386,92884),(107640,94860),(107645,94865),(112142,98836),(114391,100809),(116641,102782),(121140,106751),(125640,110721),(125641,110722),(127800,112612),(127885,112685),(130142,114682),(132387,116678),(132392,116683),(134645,118664),(139148,122618),(143581,126543),(143653,126606),(145850,128540),(145904,128589),(148154,130579),(148158,130582),(152665,134539),(154918,136517),(157172,138500),(161681,142497),(163925,144481),(163935,144488),(166190,146486),(168442,148462),(170700,150449),(170701,150450),(175212,154420),(179725,158378),(184238,162357),(188753,166336),(193256,170306),(193268,170317),(195523,172303),(197784,174297),(197785,174298),(202302,178294),(206813,182287),(206820,182293),(206821,182294),(211338,186270),(211340,186272),(215856,190274),(215861,190278),(220374,194258),(220378,194261),(220382,194265),(224905,198242),(229428,202233),(233948,206204),(233951,206207),(233953,206209),(238478,210219),(240738,212219),(243005,214200),(247532,218191),(252060,222180),(252061,222181),(256590,226141),(258855,228135),(261121,230144)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check055 :
-    PLift (groupData 10003860 261121 4475 4531 g055 points055) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts055 :
-    compareNamed primeRoster 19 18 10003860 261121 points055 := by
-  decide +kernel
-
-private theorem cover055 : covers 4475 4531 :=
-  @groupChecked primeRoster 5000 18 10003860 261121 4475 4531 g055 points055
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check055.down counts055
-
-private def g056 : List Row :=
-  [⟨4532,4524,0,15975⟩,
-  ⟨4533,4528,9950,19964⟩,
-  ⟨4534,4532,19963,23956⟩,
-  ⟨4535,4533,23956,27950⟩,
-  ⟨4536,4532,23955,31934⟩,
-  ⟨4537,4536,33939,35945⟩,
-  ⟨4538,4535,33938,39918⟩,
-  ⟨4539,4532,29935,43921⟩,
-  ⟨4540,4538,43920,47939⟩,
-  ⟨4541,4540,49935,51949⟩,
-  ⟨4542,4529,29924,55920⟩,
-  ⟨4543,4535,43915,59934⟩,
-  ⟨4544,4534,43910,63971⟩,
-  ⟨4545,4542,61941,67962⟩,
-  ⟨4546,4536,51939,71982⟩,
-  ⟨4547,4543,67960,75961⟩,
-  ⟨4548,4547,77950,79941⟩,
-  ⟨4549,4545,75959,83940⟩,
-  ⟨4550,4548,83939,87932⟩,
-  ⟨4551,4539,67945,91932⟩,
-  ⟨4552,4543,77940,95947⟩,
-  ⟨4553,4549,91931,99950⟩,
-  ⟨4554,4540,75941,103972⟩,
-  ⟨4555,4548,93932,107998⟩,
-  ⟨4556,4555,109997,111998⟩,
-  ⟨4557,4556,114015,116017⟩,
-  ⟨4558,4551,105981,120045⟩,
-  ⟨4559,4553,111994,124074⟩,
-  ⟨4560,4559,126078,128077⟩,
-  ⟨4561,4557,124072,132101⟩,
-  ⟨4562,4532,75866,136129⟩,
-  ⟨4563,4556,126074,140168⟩,
-  ⟨4564,4533,81829,144202⟩,
-  ⟨4565,4561,140167,148236⟩,
-  ⟨4566,4556,132090,152231⟩,
-  ⟨4567,4554,130081,156276⟩,
-  ⟨4568,4566,156275,160280⟩,
-  ⟨4569,4568,162290,164306⟩,
-  ⟨4570,4566,160279,168322⟩,
-  ⟨4571,4570,170331,172354⟩,
-  ⟨4572,4554,140131,176390⟩,
-  ⟨4573,4569,172352,180437⟩,
-  ⟨4574,4571,178407,184459⟩,
-  ⟨4575,4571,180435,188488⟩,
-  ⟨4576,4575,190501,192526⟩,
-  ⟨4577,4559,160244,196576⟩,
-  ⟨4578,4575,194564,200604⟩,
-  ⟨4579,4572,190496,204650⟩,
-  ⟨4580,4570,188477,208694⟩,
-  ⟨4581,4580,210699,212707⟩,
-  ⟨4582,4573,198578,216738⟩,
-  ⟨4583,4532,117745,220783⟩,
-  ⟨4584,4577,210693,224806⟩,
-  ⟨4585,4577,212700,228833⟩]
-
-private def points056 : List (ℕ × ℕ) := [(0,0),(11328,9950),(18128,15975),(22660,19963),(22661,19964),(27192,23955),(27194,23956),(31729,27950),(33975,29924),(33990,29935),(36264,31934),(38531,33938),(38532,33939),(40801,35945),(45338,39918),(49864,43910),(49869,43915),(49876,43920),(49877,43921),(54416,47939),(56686,49935),(58944,51939),(58957,51949),(63498,55920),(68041,59934),(70311,61941),(72584,63971),(77111,67945),(77127,67960),(77129,67962),(81674,71982),(86108,75866),(86196,75941),(86219,75959),(86221,75961),(88484,77940),(88494,77950),(90768,79941),(92922,81829),(95316,83939),(95317,83940),(99866,87932),(104415,91931),(104417,91932),(106686,93932),(108968,95947),(113521,99950),(118074,103972),(120345,105981),(122629,107998),(124906,109997),(127180,111994),(127184,111998),(129462,114015),(131741,116017),(133694,117745),(136298,120045),(140855,124072),(140857,124074),(143130,126074),(143136,126078),(145416,128077),(147675,130081),(149964,132090),(149977,132101),(154538,136129),(159060,140131),(159099,140167),(159101,140168),(163664,144202),(168229,148236),(172794,152231),(177360,156275),(177361,156276),(181888,160244),(181926,160279),(181928,160280),(184212,162290),(186497,164306),(191066,168322),(193351,170331),(195635,172352),(195637,172354),(200208,176390),(202493,178407),(204779,180435),(204781,180437),(209354,184459),(213916,188477),(213929,188488),(216210,190496),(216216,190501),(218504,192526),(220791,194564),(223081,196576),(225359,198578),(227658,200604),(232237,204650),(236816,208694),(239100,210693),(239106,210699),(241389,212700),(241397,212707),(245978,216738),(250561,220783),(255144,224806),(259729,228833)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check056 :
-    PLift (groupData 10251384 259729 4532 4585 g056 points056) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts056 :
-    compareNamed primeRoster 19 18 10251384 259729 points056 := by
-  decide +kernel
-
-private theorem cover056 : covers 4532 4585 :=
-  @groupChecked primeRoster 5000 18 10251384 259729 4532 4585 g056 points056
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check056.down counts056
-
-private def g057 : List Row :=
-  [⟨4586,4569,20437,54769⟩,
-  ⟨4587,4577,38610,58804⟩,
-  ⟨4588,4584,54768,62853⟩,
-  ⟨4589,4587,62853,66885⟩,
-  ⟨4590,4586,62851,70922⟩,
-  ⟨4591,4588,68892,74982⟩,
-  ⟨4592,4570,34535,79036⟩,
-  ⟨4593,4572,40602,83112⟩,
-  ⟨4594,4592,83111,87148⟩,
-  ⟨4595,4580,60800,91212⟩,
-  ⟨4596,4593,89168,95235⟩,
-  ⟨4597,4590,85121,99304⟩,
-  ⟨4598,4547,0,103348⟩,
-  ⟨4599,4598,105366,107397⟩,
-  ⟨4600,4598,107396,111487⟩,
-  ⟨4601,4594,101318,115549⟩,
-  ⟨4602,4593,101314,119582⟩,
-  ⟨4603,4592,101309,123657⟩,
-  ⟨4604,4579,76949,127706⟩,
-  ⟨4605,4601,123655,131768⟩,
-  ⟨4606,4605,133806,135840⟩,
-  ⟨4607,4604,133805,139919⟩,
-  ⟨4608,4562,50484,143981⟩,
-  ⟨4609,4600,129732,148050⟩,
-  ⟨4610,4600,131756,152123⟩,
-  ⟨4611,4610,154139,156168⟩,
-  ⟨4612,4596,127681,160220⟩,
-  ⟨4613,4609,156166,164263⟩,
-  ⟨4614,4609,158186,168312⟩,
-  ⟨4615,4601,143962,172378⟩,
-  ⟨4616,4603,150066,176453⟩,
-  ⟨4617,4592,129672,180516⟩,
-  ⟨4618,4603,154117,184599⟩,
-  ⟨4619,4613,176449,188685⟩,
-  ⟨4620,4603,158159,192738⟩,
-  ⟨4621,4595,143910,196824⟩,
-  ⟨4622,4612,180504,200907⟩,
-  ⟨4623,4622,202939,204974⟩,
-  ⟨4624,4615,190709,209044⟩,
-  ⟨4625,4614,190706,213107⟩,
-  ⟨4626,4620,204969,217190⟩,
-  ⟨4627,4624,215153,221283⟩,
-  ⟨4628,4618,204961,225352⟩,
-  ⟨4629,4622,215148,229449⟩]
-
-private def points057 : List (ℕ × ℕ) := [(0,0),(23164,20437),(39167,34535),(43797,38610),(46045,40602),(57295,50484),(62143,54768),(62145,54769),(66732,58804),(68997,60800),(71317,62851),(71319,62853),(75908,66885),(78201,68892),(80497,70922),(85088,74982),(87305,76949),(89679,79036),(94271,83111),(94272,83112),(96562,85121),(98865,87148),(101161,89168),(103460,91212),(108055,95235),(112652,99304),(114935,101309),(114940,101314),(114944,101318),(117249,103348),(119548,105366),(121847,107396),(121848,107397),(126447,111487),(131048,115549),(135649,119582),(140250,123655),(140252,123657),(144823,127681),(144855,127706),(147079,129672),(147147,129732),(149447,131756),(149460,131768),(151761,133805),(151762,133806),(154065,135840),(158672,139919),(163195,143910),(163255,143962),(163279,143981),(167888,148050),(170171,150066),(172497,152123),(174774,154117),(174802,154139),(177106,156166),(177108,156168),(179377,158159),(179410,158186),(181719,160220),(186332,164263),(190945,168312),(195560,172378),(200171,176449),(200175,176453),(204779,180504),(204792,180516),(209409,184599),(214028,188685),(216322,190706),(216327,190709),(218647,192738),(223268,196824),(227889,200907),(230200,202939),(232499,204961),(232507,204969),(232512,204974),(237135,209044),(241760,213107),(244066,215148),(244071,215153),(246385,217190),(251012,221283),(255639,225352),(260268,229449)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check057 :
-    PLift (groupData 10453553 260268 4586 4629 g057 points057) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts057 :
-    compareNamed primeRoster 19 18 10453553 260268 points057 := by
-  decide +kernel
-
-private theorem cover057 : covers 4586 4629 :=
-  @groupChecked primeRoster 5000 18 10453553 260268 4586 4629 g057 points057
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check057.down counts057
-
-private def g058 : List Row :=
-  [⟨4630,4627,28601,34719⟩,
-  ⟨4631,4622,20421,38788⟩,
-  ⟨4632,4630,38787,42856⟩,
-  ⟨4633,4610,0,46913⟩,
-  ⟨4634,4626,34711,50996⟩,
-  ⟨4635,4618,20397,55066⟩,
-  ⟨4636,4634,55065,59160⟩,
-  ⟨4637,4630,48951,63248⟩,
-  ⟨4638,4612,14227,67370⟩,
-  ⟨4639,4638,69420,71469⟩,
-  ⟨4640,4632,59152,75569⟩,
-  ⟨4641,4640,77608,79658⟩,
-  ⟨4642,4630,59145,83744⟩,
-  ⟨4643,4640,81704,87848⟩,
-  ⟨4644,4641,85787,91932⟩,
-  ⟨4645,4641,87847,96040⟩,
-  ⟨4646,4642,91930,100119⟩,
-  ⟨4647,4646,102165,104208⟩,
-  ⟨4648,4646,104207,108314⟩,
-  ⟨4649,4645,104206,112381⟩,
-  ⟨4650,4636,87826,116499⟩,
-  ⟨4651,4650,118547,120590⟩,
-  ⟨4652,4651,122651,124700⟩,
-  ⟨4653,4626,73440,128823⟩,
-  ⟨4654,4636,96004,132917⟩,
-  ⟨4655,4654,134971,137028⟩,
-  ⟨4656,4655,139065,141110⟩,
-  ⟨4657,4656,143162,145228⟩,
-  ⟨4658,4642,116468,149323⟩,
-  ⟨4659,4647,128807,153418⟩,
-  ⟨4660,4642,120553,157526⟩,
-  ⟨4661,4658,155463,161632⟩,
-  ⟨4662,4657,155461,165743⟩,
-  ⟨4663,4662,167789,169844⟩,
-  ⟨4664,4662,169843,173944⟩,
-  ⟨4665,4661,169842,178081⟩,
-  ⟨4666,4665,180119,182181⟩,
-  ⟨4667,4659,169836,186283⟩,
-  ⟨4668,4666,186282,190393⟩,
-  ⟨4669,4665,186282,194511⟩,
-  ⟨4670,4657,171871,198645⟩,
-  ⟨4671,4668,196587,202767⟩,
-  ⟨4672,4659,180101,206862⟩,
-  ⟨4673,4672,208937,210993⟩,
-  ⟨4674,4652,169789,215112⟩,
-  ⟨4675,4669,206859,219227⟩,
-  ⟨4676,4675,221291,223358⟩,
-  ⟨4677,4674,221290,227467⟩]
-
-private def points058 : List (ℕ × ℕ) := [(0,0),(16163,14227),(23150,20397),(23176,20421),(32440,28601),(39377,34711),(39385,34719),(44015,38787),(44016,38788),(48647,42856),(53280,46913),(55590,48951),(57913,50996),(62547,55065),(62548,55066),(67165,59145),(67175,59152),(67183,59160),(71820,63248),(76457,67370),(78776,69420),(81096,71469),(83324,73440),(85735,75569),(88055,77608),(90376,79658),(92695,81704),(95017,83744),(97337,85787),(99635,87826),(99658,87847),(99660,87848),(104301,91930),(104303,91932),(108907,96004),(108948,96040),(113593,100119),(115916,102165),(118238,104206),(118239,104207),(118240,104208),(122887,108314),(127536,112381),(132153,116468),(132185,116499),(134510,118547),(136795,120553),(136836,120590),(139161,122651),(141487,124700),(146122,128807),(146140,128823),(150793,132917),(153120,134971),(155448,137028),(157775,139065),(160103,141110),(162431,143162),(164760,145228),(169417,149323),(174076,153418),(176402,155461),(176404,155463),(178735,157526),(183396,161632),(188057,165743),(190388,167789),(192659,169789),(192712,169836),(192718,169842),(192719,169843),(192720,169844),(195030,171871),(197383,173944),(202048,178081),(204359,180101),(204380,180119),(206713,182181),(211378,186282),(211379,186282),(211380,186283),(216047,190393),(220716,194511),(223049,196587),(225385,198645),(230056,202767),(234723,206859),(234727,206862),(237063,208937),(239400,210993),(244073,215112),(248748,219227),(251084,221290),(251085,221291),(253423,223358),(258100,227467)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check058 :
-    PLift (groupData 10679065 258100 4630 4677 g058 points058) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts058 :
-    compareNamed primeRoster 19 18 10679065 258100 points058 := by
-  decide +kernel
-
-private theorem cover058 : covers 4630 4677 :=
-  @groupChecked primeRoster 5000 18 10679065 258100 4630 4677 g058 points058
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check058.down counts058
-
-private def g059 : List Row :=
-  [⟨4678,4670,12374,28865⟩,
-  ⟨4679,4663,8,32983⟩,
-  ⟨4680,4662,0,37127⟩,
-  ⟨4681,4675,28862,41248⟩,
-  ⟨4682,4675,30905,45359⟩,
-  ⟨4683,4680,43282,49484⟩,
-  ⟨4684,4675,35044,53579⟩,
-  ⟨4685,4679,45356,57688⟩,
-  ⟨4686,4684,57687,61826⟩,
-  ⟨4687,4686,63898,65973⟩,
-  ⟨4688,4677,47395,70112⟩,
-  ⟨4689,4678,51521,74250⟩,
-  ⟨4690,4686,70110,78393⟩,
-  ⟨4691,4690,80441,82516⟩,
-  ⟨4692,4682,65960,86643⟩,
-  ⟨4693,4691,86643,90779⟩,
-  ⟨4694,4692,90778,94901⟩,
-  ⟨4695,4694,96966,99037⟩,
-  ⟨4696,4688,86636,103147⟩,
-  ⟨4697,4685,82499,107310⟩,
-  ⟨4698,4692,99033,111464⟩,
-  ⟨4699,4688,92838,115634⟩,
-  ⟨4700,4699,117708,119795⟩,
-  ⟨4701,4683,86609,123945⟩,
-  ⟨4702,4699,121871,128113⟩,
-  ⟨4703,4694,113527,132250⟩,
-  ⟨4704,4695,117700,136401⟩,
-  ⟨4705,4667,61665,140547⟩,
-  ⟨4706,4681,92783,144691⟩,
-  ⟨4707,4706,146773,148856⟩,
-  ⟨4708,4704,144690,153009⟩,
-  ⟨4709,4708,155081,157155⟩,
-  ⟨4710,4708,157154,161301⟩,
-  ⟨4711,4708,159241,165469⟩,
-  ⟨4712,4711,167563,169656⟩,
-  ⟨4713,4701,148842,173813⟩,
-  ⟨4714,4711,171723,177983⟩,
-  ⟨4715,4714,180055,182144⟩,
-  ⟨4716,4711,175896,186313⟩,
-  ⟨4717,4689,132167,190478⟩,
-  ⟨4718,4713,184226,194640⟩,
-  ⟨4719,4717,194640,198796⟩,
-  ⟨4720,4712,186307,202950⟩,
-  ⟨4721,4693,148770,207137⟩,
-  ⟨4722,4698,161237,211294⟩,
-  ⟨4723,4722,213366,215447⟩,
-  ⟨4724,4714,198786,219609⟩,
-  ⟨4725,4696,163294,223748⟩,
-  ⟨4726,4718,211287,227940⟩]
-
-private def points059 : List (ℕ × ℕ) := [(0,0),(9,8),(14050,12374),(32758,28862),(32762,28865),(35095,30905),(37441,32983),(39770,35044),(42120,37127),(46801,41248),(49140,43282),(51478,45356),(51482,45359),(53808,47395),(56165,49484),(58491,51521),(60848,53579),(65532,57687),(65533,57688),(70038,61665),(70218,61826),(72561,63898),(74892,65960),(74905,65973),(79590,70110),(79592,70112),(84281,74250),(88970,78393),(91315,80441),(93643,82499),(93661,82516),(98312,86609),(98344,86636),(98352,86643),(103044,90778),(103045,90779),(105313,92783),(105376,92838),(107738,94901),(110085,96966),(112428,99033),(112433,99037),(117128,103147),(121825,107310),(126522,111464),(128861,113527),(131221,115634),(133560,117700),(133570,117708),(135920,119795),(138269,121871),(140621,123945),(145322,128113),(149927,132167),(150025,132250),(154728,136401),(159433,140547),(164136,144690),(164138,144691),(166491,146773),(168747,148770),(168827,148842),(168845,148856),(173552,153009),(175906,155081),(178260,157154),(178261,157155),(180614,159241),(182898,161237),(182970,161301),(185220,163294),(187681,165469),(190036,167563),(192392,169656),(194747,171723),(197105,173813),(199458,175896),(201818,177983),(204175,180055),(206533,182144),(208887,184226),(211240,186307),(211248,186313),(215965,190478),(220682,194640),(225388,198786),(225401,198796),(230120,202950),(234841,207137),(239554,211287),(239562,211294),(241923,213366),(244285,215447),(249008,219609),(253733,223748),(258458,227940)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check059 :
-    PLift (groupData 10909080 258458 4678 4726 g059 points059) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts059 :
-    compareNamed primeRoster 19 18 10909080 258458 points059 := by
-  decide +kernel
-
-private theorem cover059 : covers 4678 4726 :=
-  @groupChecked primeRoster 5000 18 10909080 258458 4678 4726 g059 points059
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check059.down counts059
-
-private def g060 : List Row :=
-  [⟨4727,4722,0,10445⟩,
-  ⟨4728,4723,4153,14612⟩,
-  ⟨4729,4724,8339,18795⟩,
-  ⟨4730,4721,4146,22964⟩,
-  ⟨4731,4724,12531,27139⟩,
-  ⟨4732,4718,2051,31322⟩,
-  ⟨4733,4731,31322,35486⟩,
-  ⟨4734,4733,37582,39666⟩,
-  ⟨4735,4734,41765,43840⟩,
-  ⟨4736,4733,41765,48030⟩,
-  ⟨4737,4729,35478,52213⟩,
-  ⟨4738,4719,16665,56397⟩,
-  ⟨4739,4718,16657,60578⟩,
-  ⟨4740,4738,60577,64754⟩,
-  ⟨4741,4740,66842,68950⟩,
-  ⟨4742,4738,64752,73107⟩,
-  ⟨4743,4729,48007,77301⟩,
-  ⟨4744,4722,35431,81482⟩,
-  ⟨4745,4736,66833,85665⟩,
-  ⟨4746,4742,81480,89843⟩,
-  ⟨4747,4738,75206,94025⟩,
-  ⟨4748,4746,94024,98209⟩,
-  ⟨4749,4728,58450,102376⟩,
-  ⟨4750,4728,60526,106565⟩,
-  ⟨4751,4746,100285,110734⟩,
-  ⟨4752,4750,110733,114944⟩,
-  ⟨4753,4712,33232,119118⟩,
-  ⟨4754,4743,100274,123312⟩,
-  ⟨4755,4754,125410,127505⟩,
-  ⟨4756,4752,123310,131705⟩,
-  ⟨4757,4753,127504,135865⟩,
-  ⟨4758,4756,135864,140075⟩,
-  ⟨4759,4758,142197,144306⟩,
-  ⟨4760,4726,77172,148505⟩,
-  ⟨4761,4736,100220,152690⟩,
-  ⟨4762,4737,104398,156896⟩,
-  ⟨4763,4762,158968,161093⟩,
-  ⟨4764,4755,146380,165267⟩,
-  ⟨4765,4752,142178,169460⟩,
-  ⟨4766,4749,137932,173660⟩,
-  ⟨4767,4764,171550,177872⟩,
-  ⟨4768,4763,171548,182069⟩,
-  ⟨4769,4767,182069,186269⟩,
-  ⟨4770,4748,144253,190476⟩,
-  ⟨4771,4765,182065,194679⟩,
-  ⟨4772,4758,169439,198900⟩,
-  ⟨4773,4756,167324,203108⟩,
-  ⟨4774,4773,205223,207327⟩,
-  ⟨4775,4771,203106,211559⟩,
-  ⟨4776,4775,213661,215772⟩,
-  ⟨4777,4753,169400,219991⟩,
-  ⟨4778,4760,186234,224215⟩,
-  ⟨4779,4771,211552,228429⟩]
-
-private def points060 : List (ℕ × ℕ) := [(0,0),(2341,2051),(4718,4146),(4725,4153),(9451,8339),(11818,10445),(14175,12531),(16545,14612),(18854,16657),(18864,16665),(21274,18795),(26003,22964),(30734,27139),(35465,31322),(37621,33232),(40137,35431),(40190,35478),(40198,35486),(42564,37582),(44931,39666),(47297,41765),(47298,41765),(49666,43840),(54377,48007),(54401,48030),(59138,52213),(63875,56397),(66189,58450),(68553,60526),(68613,60577),(68614,60578),(73351,64752),(73353,64754),(75713,66833),(75723,66842),(78094,68950),(82835,73107),(85196,75206),(87433,77172),(87578,77301),(92319,81480),(92321,81482),(97066,85665),(101811,89843),(106557,94024),(106558,94025),(111305,98209),(113601,100220),(113664,100274),(113676,100285),(116054,102376),(118350,104398),(120803,106565),(125553,110733),(125554,110734),(130305,114944),(135058,119118),(139809,123310),(139811,123312),(142188,125410),(144564,127504),(144566,127505),(149321,131705),(154077,135864),(154078,135865),(156420,137932),(158835,140075),(161193,142178),(161214,142197),(163533,144253),(163594,144306),(165963,146380),(168353,148505),(173114,152690),(177875,156896),(180256,158968),(182638,161093),(187401,165267),(189747,167324),(192094,169400),(192141,169439),(192166,169460),(194545,171548),(194547,171550),(196931,173660),(201698,177872),(206461,182065),(206465,182069),(211193,186234),(211234,186269),(216003,190476),(220774,194679),(225545,198900),(230316,203106),(230318,203108),(232704,205223),(235091,207327),(239858,211552),(239866,211559),(242253,213661),(244641,215772),(249418,219991),(254195,224215),(258974,228429)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check060 :
-    PLift (groupData 11160447 258974 4727 4779 g060 points060) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts060 :
-    compareNamed primeRoster 19 18 11160447 258974 points060 := by
-  decide +kernel
-
-private theorem cover060 : covers 4727 4779 :=
-  @groupChecked primeRoster 5000 18 11160447 258974 4727 4779 g060 points060
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check060.down counts060
-
-private def g061 : List Row :=
-  [⟨4780,4775,0,10523⟩,
-  ⟨4781,4779,10523,14735⟩,
-  ⟨4782,4776,6336,18949⟩,
-  ⟨4783,4779,14733,23170⟩,
-  ⟨4784,4780,18947,27392⟩,
-  ⟨4785,4782,25279,31598⟩,
-  ⟨4786,4770,2097,35824⟩,
-  ⟨4787,4780,25275,40037⟩,
-  ⟨4788,4787,42131,44256⟩,
-  ⟨4789,4779,27381,48483⟩,
-  ⟨4790,4789,50606,52708⟩,
-  ⟨4791,4788,50605,56933⟩,
-  ⟨4792,4780,35809,61172⟩,
-  ⟨4793,4791,61172,65394⟩,
-  ⟨4794,4793,67511,69625⟩,
-  ⟨4795,4791,65393,73866⟩,
-  ⟨4796,4789,63282,78089⟩,
-  ⟨4797,4787,61160,82284⟩,
-  ⟨4798,4785,59033,86511⟩,
-  ⟨4799,4790,71730,90735⟩,
-  ⟨4800,4798,90734,94971⟩,
-  ⟨4801,4797,90733,99206⟩,
-  ⟨4802,4789,75952,103432⟩,
-  ⟨4803,4794,88606,107677⟩,
-  ⟨4804,4789,80163,111896⟩,
-  ⟨4805,4804,114029,116163⟩,
-  ⟨4806,4805,118290,120416⟩,
-  ⟨4807,4800,109785,124659⟩,
-  ⟨4808,4805,122532,128887⟩,
-  ⟨4809,4805,124658,133153⟩,
-  ⟨4810,4798,111881,137394⟩,
-  ⟨4811,4806,131012,141631⟩,
-  ⟨4812,4807,135276,145877⟩,
-  ⟨4813,4769,56717,150100⟩,
-  ⟨4814,4812,150099,154320⟩,
-  ⟨4815,4814,156458,158583⟩,
-  ⟨4816,4804,137378,162861⟩,
-  ⟨4817,4811,154316,167104⟩,
-  ⟨4818,4817,169243,171383⟩,
-  ⟨4819,4815,167102,175617⟩,
-  ⟨4820,4810,158570,179881⟩,
-  ⟨4821,4817,175615,184134⟩,
-  ⟨4822,4810,162845,188388⟩,
-  ⟨4823,4806,156426,192633⟩,
-  ⟨4824,4821,190508,196881⟩,
-  ⟨4825,4816,181988,201108⟩,
-  ⟨4826,4821,194748,205366⟩,
-  ⟨4827,4817,188379,209627⟩,
-  ⟨4828,4827,211758,213865⟩,
-  ⟨4829,4820,198986,218126⟩,
-  ⟨4830,4821,203221,222377⟩,
-  ⟨4831,4828,220248,226656⟩,
-  ⟨4832,4827,220246,230927⟩]
-
-private def points061 : List (ℕ × ℕ) := [(0,0),(2360,2097),(7166,6336),(11950,10523),(16729,14733),(16731,14735),(21510,18947),(21512,18949),(26295,23170),(28680,25275),(28685,25279),(31066,27381),(31078,27392),(35863,31598),(40630,35809),(40648,35824),(45435,40037),(47828,42131),(50222,44256),(55011,48483),(57404,50605),(57405,50606),(59800,52708),(64349,56717),(64591,56933),(66965,59033),(69370,61160),(69382,61172),(71772,63282),(74173,65393),(74175,65394),(76571,67511),(78968,69625),(81355,71730),(83763,73866),(86139,75952),(88558,78089),(90928,80163),(93355,82284),(98152,86511),(100541,88606),(102949,90733),(102950,90734),(102951,90735),(107750,94971),(112551,99206),(117352,103432),(122155,107677),(124550,109785),(126940,111881),(126958,111896),(129360,114029),(131763,116163),(134165,118290),(136568,120416),(138970,122532),(141373,124658),(141375,124659),(146182,128887),(148583,131012),(150991,133153),(153392,135276),(155782,137378),(155800,137394),(160611,141631),(165422,145877),(170234,150099),(170235,150100),(175044,154316),(175048,154320),(177419,156426),(177455,156458),(179850,158570),(179863,158583),(184660,162845),(184678,162861),(189493,167102),(189495,167104),(191903,169243),(194312,171383),(199129,175615),(199131,175617),(203950,179881),(206350,181988),(208771,184134),(213580,188379),(213592,188388),(216002,190508),(218415,192633),(220823,194748),(223238,196881),(225640,198986),(228063,201108),(230465,203221),(232888,205366),(237715,209627),(240128,211758),(242542,213865),(247371,218126),(249782,220246),(249784,220248),(252200,222377),(257031,226656),(261862,230927)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check061 :
-    PLift (groupData 11412250 261862 4780 4832 g061 points061) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts061 :
-    compareNamed primeRoster 19 18 11412250 261862 points061 := by
-  decide +kernel
-
-private theorem cover061 : covers 4780 4832 :=
-  @groupChecked primeRoster 5000 18 11412250 261862 4780 4832 g061 points061
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check061.down counts061
-
-private def g062 : List Row :=
-  [⟨4833,4831,6417,10649⟩,
-  ⟨4834,4827,0,14916⟩,
-  ⟨4835,4834,17026,19163⟩,
-  ⟨4836,4833,17026,23459⟩,
-  ⟨4837,4827,6405,27747⟩,
-  ⟨4838,4836,27746,32027⟩,
-  ⟨4839,4836,29892,36298⟩,
-  ⟨4840,4834,27744,40565⟩,
-  ⟨4841,4826,12751,44842⟩,
-  ⟨4842,4838,40563,49094⟩,
-  ⟨4843,4831,27733,53378⟩,
-  ⟨4844,4839,46976,57635⟩,
-  ⟨4845,4836,42709,61891⟩,
-  ⟨4846,4841,55496,66158⟩,
-  ⟨4847,4846,68312,70459⟩,
-  ⟨4848,4847,72592,74735⟩,
-  ⟨4849,4838,55486,79019⟩,
-  ⟨4850,4838,57619,83306⟩,
-  ⟨4851,4844,72586,87572⟩,
-  ⟨4852,4846,79014,91837⟩,
-  ⟨4853,4839,66135,96117⟩,
-  ⟨4854,4849,89714,100410⟩,
-  ⟨4855,4852,98265,104691⟩,
-  ⟨4856,4851,98263,108970⟩,
-  ⟨4857,4848,93981,113295⟩,
-  ⟨4858,4855,111140,117550⟩,
-  ⟨4859,4854,111138,121847⟩,
-  ⟨4860,4843,89682,126131⟩,
-  ⟨4861,4859,126131,130405⟩,
-  ⟨4862,4832,70359,134708⟩,
-  ⟨4863,4861,134708,139008⟩,
-  ⟨4864,4851,115394,143291⟩,
-  ⟨4865,4857,130398,147561⟩,
-  ⟨4866,4834,83192,151845⟩,
-  ⟨4867,4862,145422,156151⟩,
-  ⟨4868,4867,158295,160446⟩,
-  ⟨4869,4855,134686,164742⟩,
-  ⟨4870,4865,158292,169058⟩,
-  ⟨4871,4869,169058,173360⟩,
-  ⟨4872,4868,169056,177671⟩,
-  ⟨4873,4832,93805,181971⟩,
-  ⟨4874,4868,173355,186268⟩,
-  ⟨4875,4869,177667,190569⟩,
-  ⟨4876,4874,190568,194867⟩,
-  ⟨4877,4863,169036,199156⟩,
-  ⟨4878,4873,192712,203478⟩,
-  ⟨4879,4874,197007,207782⟩,
-  ⟨4880,4879,209933,212090⟩,
-  ⟨4881,4880,214240,216370⟩,
-  ⟨4882,4864,181937,220708⟩,
-  ⟨4883,4881,220708,225020⟩,
-  ⟨4884,4882,225019,229356⟩]
-
-private def points062 : List (ℕ × ℕ) := [(0,0),(7241,6405),(7253,6417),(12086,10649),(14474,12751),(16919,14916),(19335,17026),(19336,17026),(21754,19163),(26589,23459),(31408,27733),(31421,27744),(31425,27746),(31426,27747),(33843,29892),(36263,32027),(41102,36298),(45939,40563),(45941,40565),(48351,42709),(50782,44842),(53199,46976),(55623,49094),(60466,53378),(62872,55486),(62884,55496),(65291,57619),(65309,57635),(70154,61891),(74975,66135),(74999,66158),(77422,68312),(79733,70359),(79846,70459),(82263,72586),(82269,72592),(84693,74735),(89537,79014),(89542,79019),(94263,83192),(94391,83306),(99242,87572),(101631,89682),(101664,89714),(104093,91837),(106309,93805),(106509,93981),(108946,96117),(111369,98263),(111371,98265),(113799,100410),(118654,104691),(123509,108970),(125934,111138),(125936,111140),(128366,113295),(130773,115394),(133223,117550),(138082,121847),(142941,126131),(147794,130398),(147802,130405),(152639,134686),(152663,134708),(157526,139008),(162389,143291),(164818,145422),(167254,147561),(172119,151845),(176986,156151),(179416,158292),(179419,158295),(181853,160446),(186722,164742),(191567,169036),(191589,169056),(191591,169058),(196457,173355),(196462,173360),(201329,177667),(201333,177671),(206165,181937),(206206,181971),(211079,186268),(215953,190568),(215954,190569),(218388,192712),(220829,194867),(223264,197007),(225706,199156),(230583,203478),(235462,207782),(237901,209933),(240341,212090),(242781,214240),(245222,216370),(250103,220708),(254985,225019),(254986,225020),(259869,229356)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check062 :
-    PLift (groupData 11666859 259869 4833 4884 g062 points062) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts062 :
-    compareNamed primeRoster 19 18 11666859 259869 points062 := by
-  decide +kernel
-
-private theorem cover062 : covers 4833 4884 :=
-  @groupChecked primeRoster 5000 18 11666859 259869 4833 4884 g062 points062
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check062.down counts062
-
-private def g063 : List Row :=
-  [⟨4885,4874,0,23749⟩,
-  ⟨4886,4879,12948,28046⟩,
-  ⟨4887,4875,6436,32367⟩,
-  ⟨4888,4886,32366,36661⟩,
-  ⟨4889,4885,32365,40972⟩,
-  ⟨4890,4888,40971,45254⟩,
-  ⟨4891,4885,36657,49577⟩,
-  ⟨4892,4873,12913,53886⟩,
-  ⟨4893,4880,30193,58201⟩,
-  ⟨4894,4893,60371,62525⟩,
-  ⟨4895,4888,51728,66864⟩,
-  ⟨4896,4894,66863,71188⟩,
-  ⟨4897,4889,58196,75511⟩,
-  ⟨4898,4891,64686,79826⟩,
-  ⟨4899,4896,77662,84134⟩,
-  ⟨4900,4892,71180,88433⟩,
-  ⟨4901,4899,88433,92771⟩,
-  ⟨4902,4884,58171,97100⟩,
-  ⟨4903,4901,97100,101416⟩,
-  ⟨4904,4900,97098,105753⟩,
-  ⟨4905,4900,99272,110064⟩,
-  ⟨4906,4904,110063,114392⟩,
-  ⟨4907,4905,114392,118712⟩,
-  ⟨4908,4907,120884,123045⟩,
-  ⟨4909,4905,118710,127411⟩,
-  ⟨4910,4893,94899,131745⟩,
-  ⟨4911,4906,125234,136065⟩,
-  ⟨4912,4911,138257,140442⟩,
-  ⟨4913,4908,133905,144755⟩,
-  ⟨4914,4913,146944,149084⟩,
-  ⟨4915,4908,138251,153401⟩,
-  ⟨4916,4914,153400,157717⟩,
-  ⟨4917,4916,159892,162080⟩,
-  ⟨4918,4911,151247,166407⟩,
-  ⟨4919,4917,166407,170739⟩,
-  ⟨4920,4906,144736,175097⟩,
-  ⟨4921,4912,159882,179436⟩,
-  ⟨4922,4920,179435,183770⟩,
-  ⟨4923,4921,183770,188092⟩,
-  ⟨4924,4911,164214,192441⟩,
-  ⟨4925,4895,131648,196776⟩,
-  ⟨4926,4924,196775,201138⟩,
-  ⟨4927,4916,181588,205484⟩,
-  ⟨4928,4924,201136,209799⟩,
-  ⟨4929,4919,192430,214148⟩,
-  ⟨4930,4928,214147,218490⟩,
-  ⟨4931,4928,216320,222836⟩,
-  ⟨4932,4930,222835,227198⟩]
-
-private def points063 : List (ℕ × ℕ) := [(0,0),(7318,6436),(14613,12913),(14652,12948),(26868,23749),(31753,28046),(34175,30193),(36638,32365),(36639,32366),(36640,32367),(41523,36657),(41527,36661),(46415,40971),(46416,40972),(51305,45254),(56196,49577),(58635,51728),(61087,53886),(65939,58171),(65972,58196),(65980,58201),(68426,60371),(70873,62525),(73314,64686),(75767,66863),(75768,66864),(80655,71180),(80663,71188),(85560,75511),(88007,77662),(90457,79826),(95356,84134),(100255,88433),(105156,92771),(107570,94899),(110055,97098),(110057,97100),(112505,99272),(114960,101416),(119863,105753),(124767,110063),(124768,110064),(129673,114392),(134578,118710),(134580,118712),(137033,120884),(139487,123045),(141938,125234),(144396,127411),(149193,131648),(149305,131745),(151757,133905),(154216,136065),(156665,138251),(156671,138257),(159127,140442),(164015,144736),(164040,144755),(166496,146944),(168953,149084),(171404,151247),(173867,153400),(173868,153401),(178783,157717),(181231,159882),(181241,159892),(183700,162080),(186137,164214),(188617,166407),(193536,170739),(198455,175097),(203375,179435),(203376,179436),(205821,181588),(208297,183770),(213220,188092),(218131,192430),(218143,192441),(223067,196775),(223068,196776),(227991,201136),(227993,201138),(232920,205484),(237847,209799),(242775,214147),(242776,214148),(245239,216320),(247705,218490),(252635,222835),(252636,222836),(257567,227198)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check063 :
-    PLift (groupData 11904745 257567 4885 4932 g063 points063) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts063 :
-    compareNamed primeRoster 19 18 11904745 257567 points063 := by
-  decide +kernel
-
-private theorem cover063 : covers 4885 4932 :=
-  @groupChecked primeRoster 5000 18 11904745 257567 4885 4932 g063 points063
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check063.down counts063
-
-private def g064 : List Row :=
-  [⟨4933,4928,67447,78341⟩,
-  ⟨4934,4905,19614,82696⟩,
-  ⟨4935,4931,78339,87046⟩,
-  ⟨4936,4894,0,91393⟩,
-  ⟨4937,4933,87045,95756⟩,
-  ⟨4938,4937,97946,100108⟩,
-  ⟨4939,4937,100108,104460⟩,
-  ⟨4940,4907,36930,108811⟩,
-  ⟨4941,4938,106642,113167⟩,
-  ⟨4942,4933,97936,117528⟩,
-  ⟨4943,4926,84848,121891⟩,
-  ⟨4944,4943,124070,126265⟩,
-  ⟨4945,4938,115329,130640⟩,
-  ⟨4946,4921,80443,135031⟩,
-  ⟨4947,4946,137203,139406⟩,
-  ⟨4948,4943,132836,143755⟩,
-  ⟨4949,4947,143755,148111⟩,
-  ⟨4950,4947,145915,152481⟩,
-  ⟨4951,4950,154657,156840⟩,
-  ⟨4952,4950,156839,161220⟩,
-  ⟨4953,4950,159034,165583⟩,
-  ⟨4954,4948,156837,169952⟩,
-  ⟨4955,4932,124013,174305⟩,
-  ⟨4956,4940,143727,178696⟩,
-  ⟨4957,4946,159020,183075⟩,
-  ⟨4958,4955,180880,187436⟩,
-  ⟨4959,4958,189628,191827⟩,
-  ⟨4960,4957,189627,196204⟩,
-  ⟨4961,4944,163366,200598⟩,
-  ⟨4962,4960,200597,204982⟩,
-  ⟨4963,4955,191820,209333⟩,
-  ⟨4964,4960,204980,213737⟩,
-  ⟨4965,4964,215927,218133⟩,
-  ⟨4966,4960,209329,222506⟩,
-  ⟨4967,4966,224700,226873⟩,
-  ⟨4968,4966,226872,231241⟩]
-
-private def points064 : List (ℕ × ℕ) := [(0,0),(22243,19614),(41898,36930),(76520,67447),(88851,78339),(88853,78341),(91241,80443),(93786,82696),(96217,84848),(98719,87045),(98721,87046),(103656,91393),(108593,95756),(111051,97936),(111061,97946),(113530,100108),(118469,104460),(120937,106642),(123408,108811),(128349,113167),(130813,115329),(133290,117528),(138233,121891),(140638,124013),(140704,124070),(143176,126265),(148121,130640),(150590,132836),(153066,135031),(155539,137203),(158013,139406),(162928,143727),(162960,143755),(165433,145915),(167909,148111),(172858,152481),(175333,154657),(177804,156837),(177808,156839),(177809,156840),(180269,159020),(180283,159034),(182760,161220),(185200,163366),(187713,165583),(192666,169952),(197621,174305),(202576,178696),(205053,180880),(207533,183075),(212490,187436),(214968,189627),(214969,189628),(217441,191820),(217449,191827),(222408,196204),(227368,200597),(227369,200598),(232328,204980),(232330,204982),(237288,209329),(237293,209333),(242256,213737),(244738,215927),(247221,218133),(252186,222506),(254669,224700),(257152,226872),(257153,226873),(262120,231241)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check064 :
-    PLift (groupData 12078392 262120 4933 4968 g064 points064) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts064 :
-    compareNamed primeRoster 19 18 12078392 262120 points064 := by
-  decide +kernel
-
-private theorem cover064 : covers 4933 4968 :=
-  @groupChecked primeRoster 5000 18 12078392 262120 4933 4968 g064 points064
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check064.down counts064
-
-private def g065 : List Row :=
-  [⟨4969,4968,39534,41712⟩,
-  ⟨4970,4965,35168,46106⟩,
-  ⟨4971,4965,37356,50482⟩,
-  ⟨4972,4971,52661,54870⟩,
-  ⟨4973,4970,52660,59239⟩,
-  ⟨4974,4973,61443,63659⟩,
-  ⟨4975,4973,63659,68041⟩,
-  ⟨4976,4966,50471,72448⟩,
-  ⟨4977,4942,0,76827⟩,
-  ⟨4978,4975,74640,81196⟩,
-  ⟨4979,4973,72444,85592⟩,
-  ⟨4980,4979,87787,90000⟩,
-  ⟨4981,4980,92221,94401⟩,
-  ⟨4982,4970,72432,98797⟩,
-  ⟨4983,4957,46031,103219⟩,
-  ⟨4984,4979,96591,107624⟩,
-  ⟨4985,4964,65802,112044⟩,
-  ⟨4986,4983,109837,116409⟩,
-  ⟨4987,4979,103211,120818⟩,
-  ⟨4988,4979,105426,125209⟩,
-  ⟨4989,4988,127420,129622⟩,
-  ⟨4990,4983,118615,134027⟩,
-  ⟨4991,4958,65729,138432⟩,
-  ⟨4992,4990,138431,142876⟩,
-  ⟨4993,4984,127411,147271⟩,
-  ⟨4994,4993,149480,151684⟩,
-  ⟨4995,4993,151684,156110⟩,
-  ⟨4996,4992,151682,160503⟩,
-  ⟨4997,4995,160503,164901⟩,
-  ⟨4998,4968,103115,169282⟩,
-  ⟨4999,4994,162702,173719⟩,
-  ⟨5000,4999,175918,178147⟩]
-
-private def points065 : List (ℕ × ℕ) := [(0,0),(39858,35168),(42341,37356),(44829,39534),(47314,41712),(52199,46031),(52283,46106),(57241,50471),(57254,50482),(59738,52660),(59739,52661),(62225,54870),(67198,59239),(69684,61443),(72171,63659),(74522,65729),(74603,65802),(77146,68041),(82103,72432),(82117,72444),(82121,72448),(84608,74640),(87098,76827),(92075,81196),(97054,85592),(99543,87787),(102033,90000),(104523,92221),(107014,94401),(109501,96591),(111995,98797),(116865,103115),(116970,103211),(116978,103219),(119459,105426),(121961,107624),(124452,109837),(126946,112044),(131931,116409),(134418,118615),(136918,120818),(141905,125209),(144389,127411),(144399,127420),(146894,129622),(151883,134027),(156873,138431),(156874,138432),(161865,142876),(166858,147271),(169354,149480),(171849,151682),(171851,151684),(176846,156110),(181841,160503),(184336,162702),(186838,164901),(191835,169282),(196834,173719),(199333,175918),(201833,178147)]
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private def check065 :
-    PLift (groupData 12298167 201833 4969 5000 g065 points065) :=
-  ⟨by decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 10000000 in
-private theorem counts065 :
-    compareNamed primeRoster 19 18 12298167 201833 points065 := by
-  decide +kernel
-
-private theorem cover065 : covers 4969 5000 :=
-  @groupChecked primeRoster 5000 18 12298167 201833 4969 5000 g065 points065
-    roster_prime roster_complete (by decide) (by decide) (by decide)
-    check065.down counts065
-
-theorem covering : covers 3 5000 :=
-  (@covers_join 3 3097 5000 (@covers_join 3 1538 3097 (@covers_join 3 770 1538 (@covers_join 3 386 770 (@covers_join 3 194 386 (@covers_join 3 98 194 cover000 cover001) (@covers_join 195 290 386 cover002 cover003)) (@covers_join 387 578 770 (@covers_join 387 482 578 cover004 cover005) (@covers_join 579 674 770 cover006 cover007))) (@covers_join 771 1154 1538 (@covers_join 771 962 1154 (@covers_join 771 866 962 cover008 cover009) (@covers_join 963 1058 1154 cover010 cover011)) (@covers_join 1155 1346 1538 (@covers_join 1155 1250 1346 cover012 cover013) (@covers_join 1347 1442 1538 cover014 cover015)))) (@covers_join 1539 2306 3097 (@covers_join 1539 1922 2306 (@covers_join 1539 1730 1922 (@covers_join 1539 1634 1730 cover016 cover017) (@covers_join 1731 1826 1922 cover018 cover019)) (@covers_join 1923 2114 2306 (@covers_join 1923 2018 2114 cover020 cover021) (@covers_join 2115 2210 2306 cover022 cover023))) (@covers_join 2307 2686 3097 (@covers_join 2307 2498 2686 (@covers_join 2307 2402 2498 cover024 cover025) (@covers_join 2499 2594 2686 cover026 cover027)) (@covers_join 2687 2866 3097 (@covers_join 2687 2776 2866 cover028 cover029) (@covers_join 2867 2931 3097 cover030 (@covers_join 2932 3014 3097 cover031 cover032)))))) (@covers_join 3098 4149 5000 (@covers_join 3098 3665 4149 (@covers_join 3098 3394 3665 (@covers_join 3098 3253 3394 (@covers_join 3098 3180 3253 cover033 cover034) (@covers_join 3254 3325 3394 cover035 cover036)) (@covers_join 3395 3534 3665 (@covers_join 3395 3463 3534 cover037 cover038) (@covers_join 3535 3601 3665 cover039 cover040))) (@covers_join 3666 3910 4149 (@covers_join 3666 3797 3910 (@covers_join 3666 3732 3797 cover041 cover042) (@covers_join 3798 3857 3910 cover043 cover044)) (@covers_join 3911 4032 4149 (@covers_join 3911 3969 4032 cover045 cover046) (@covers_join 4033 4087 4149 cover047 cover048)))) (@covers_join 4150 4585 5000 (@covers_join 4150 4362 4585 (@covers_join 4150 4259 4362 (@covers_join 4150 4204 4259 cover049 cover050) (@covers_join 4260 4318 4362 cover051 cover052)) (@covers_join 4363 4474 4585 (@covers_join 4363 4418 4474 cover053 cover054) (@covers_join 4475 4531 4585 cover055 cover056))) (@covers_join 4586 4779 5000 (@covers_join 4586 4677 4779 (@covers_join 4586 4629 4677 cover057 cover058) (@covers_join 4678 4726 4779 cover059 cover060)) (@covers_join 4780 4884 5000 (@covers_join 4780 4832 4884 cover061 cover062) (@covers_join 4885 4932 5000 cover063 (@covers_join 4933 4968 5000 cover064 cover065)))))))
-
-end OMA.PackedPrimeCensus
+  intro i _
+  unfold lane
+  simp only [pow_zero, mul_one, pow_one, Nat.testBit_eq_decide_div_mod_eq]
+  have hlt : (x / 2 ^ i) % 2 < 2 := Nat.mod_lt _ (by decide)
+  by_cases h1 : (x / 2 ^ i) % 2 = 1
+  · simp [h1]
+  · have h0 : (x / 2 ^ i) % 2 = 0 := by omega
+    simp [h0]
+
+private def sliceMask (M lo hi : ℕ) : ℕ :=
+  (M >>> lo) &&& ((1 <<< (hi - lo)) - 1)
+
+private lemma sliceMask_lt {M lo hi : ℕ} (hhi : hi ≤ K) : sliceMask M lo hi < 2 ^ K := by
+  unfold sliceMask
+  apply Nat.lt_pow_two_of_testBit
+  intro b hb
+  rw [Nat.testBit_land, Nat.shiftLeft_eq, one_mul, Nat.testBit_two_pow_sub_one,
+    decide_eq_false (by omega : ¬ b < hi - lo), Bool.and_false]
+
+private def getAt {α : Type} : List α → ℕ → α → α
+  | [], _, d => d
+  | a :: _, 0, _ => a
+  | _ :: xs, n + 1, d => getAt xs n d
+
+private lemma getAt_mem {α : Type} : ∀ (L : List α) (idx : ℕ) (d : α),
+    idx < L.length → getAt L idx d ∈ L
+  | [], _, _, h => by simp at h
+  | _ :: _, 0, _, _ => List.mem_cons_self
+  | _ :: xs, n + 1, d, h => List.mem_cons_of_mem _ (getAt_mem xs n d (by simp at h; omega))
+
+private lemma getAt_of_ge {α : Type} : ∀ (L : List α) (idx : ℕ) (d : α),
+    L.length ≤ idx → getAt L idx d = d
+  | [], _, _, _ => rfl
+  | _ :: _, 0, _, h => by simp at h
+  | _ :: xs, n + 1, d, h => getAt_of_ge xs n d (by simp at h; omega)
+
+private lemma swarPop_sliceMask {base lo hi : ℕ} (hlo : lo ≤ hi) (hhi : hi ≤ K)
+    (hbound : 2 * (base + K) + 1 ≤ S_bound * S_bound) :
+    swarPop (sliceMask (primeChunk base) lo hi) =
+    ((Finset.Ico (base + lo) (base + hi)).filter (fun t => (2 * t + 1).Prime)).card := by
+  rw [swarPop_spec (sliceMask_lt hhi)]
+  refine Finset.card_bij (fun i _ => base + lo + i) ?_ ?_ ?_
+  · intro i hi_mem
+    simp only [Finset.mem_filter, Finset.mem_range, sliceMask, Nat.testBit_land,
+      Nat.testBit_shiftRight, Nat.shiftLeft_eq, one_mul, Nat.testBit_two_pow_sub_one,
+      Bool.and_eq_true, decide_eq_true_eq] at hi_mem
+    rcases hi_mem with ⟨_, hbit, hilt⟩
+    simp only [Finset.mem_filter, Finset.mem_Ico]
+    refine ⟨⟨by omega, by omega⟩, ?_⟩
+    have hprime := (primeChunk_iff (by omega : lo + i < K) (by omega)).mp hbit
+    simpa [Nat.add_assoc] using hprime
+  · intro a _ b _ hab; omega
+  · intro t ht
+    simp only [Finset.mem_filter, Finset.mem_Ico] at ht
+    refine ⟨t - (base + lo), ?_, by omega⟩
+    simp only [Finset.mem_filter, Finset.mem_range, sliceMask, Nat.testBit_land,
+      Nat.testBit_shiftRight, Nat.shiftLeft_eq, one_mul, Nat.testBit_two_pow_sub_one,
+      Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨by omega, ?_, by omega⟩
+    have hidx : base + (lo + (t - (base + lo))) = t := by omega
+    exact (primeChunk_iff (by omega : lo + (t - (base + lo)) < K) (by omega)).mpr (by rw [hidx]; exact ht.2)
+
+
+private lemma primeCounting_sub_eq_odd_Ico {a b : ℕ} (ha : 2 ≤ a) (hab : a ≤ b) :
+    Nat.primeCounting b - Nat.primeCounting a =
+    ((Finset.Ico ((a + 1) / 2) ((b + 1) / 2)).filter (fun t => (2 * t + 1).Prime)).card := by
+  have hdisj : Disjoint ((Finset.range (a + 1)).filter Nat.Prime) ((Finset.Ioc a b).filter Nat.Prime) := by
+    rw [Finset.disjoint_left]
+    intro x hx1 hx2
+    simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_Ioc] at hx1 hx2
+    omega
+  have hunion : (Finset.range (b + 1)).filter Nat.Prime =
+      (Finset.range (a + 1)).filter Nat.Prime ∪ (Finset.Ioc a b).filter Nat.Prime := by
+    ext x
+    simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_range, Finset.mem_Ioc]
+    constructor
+    · rintro ⟨hx, hp⟩
+      by_cases hxa : x < a + 1
+      · exact Or.inl ⟨hxa, hp⟩
+      · exact Or.inr ⟨⟨by omega, by omega⟩, hp⟩
+    · rintro (⟨hx, hp⟩ | ⟨⟨_, hx⟩, hp⟩)
+      · exact ⟨by omega, hp⟩
+      · exact ⟨by omega, hp⟩
+  have hcard : ((Finset.range (b + 1)).filter Nat.Prime).card =
+      ((Finset.range (a + 1)).filter Nat.Prime).card + ((Finset.Ioc a b).filter Nat.Prime).card := by
+    rw [hunion, Finset.card_union_of_disjoint hdisj]
+  have hca : Nat.primeCounting a = ((Finset.range (a + 1)).filter Nat.Prime).card := by
+    rw [Nat.primeCounting, Nat.primeCounting', Nat.count_eq_card_filter_range]
+  have hcb : Nat.primeCounting b = ((Finset.range (b + 1)).filter Nat.Prime).card := by
+    rw [Nat.primeCounting, Nat.primeCounting', Nat.count_eq_card_filter_range]
+  have hsub : Nat.primeCounting b - Nat.primeCounting a = ((Finset.Ioc a b).filter Nat.Prime).card := by
+    omega
+  rw [hsub]
+  refine Finset.card_bij (fun p _ => p / 2) ?_ ?_ ?_
+  · intro p hp
+    simp only [Finset.mem_filter, Finset.mem_Ioc] at hp
+    have hpne2 : p ≠ 2 := by omega
+    have hpodd : p % 2 = 1 := hp.2.mod_two_eq_one_iff_ne_two.mpr hpne2
+    simp only [Finset.mem_filter, Finset.mem_Ico]
+    exact ⟨⟨by omega, by omega⟩, by simpa [show 2 * (p / 2) + 1 = p by omega] using hp.2⟩
+  · intro p1 hp1 p2 hp2 heq
+    simp only [Finset.mem_filter, Finset.mem_Ioc] at hp1 hp2
+    have h1 : p1 % 2 = 1 := hp1.2.mod_two_eq_one_iff_ne_two.mpr (by omega)
+    have h2 : p2 % 2 = 1 := hp2.2.mod_two_eq_one_iff_ne_two.mpr (by omega)
+    omega
+  · intro t ht
+    simp only [Finset.mem_filter, Finset.mem_Ico] at ht
+    refine ⟨2 * t + 1, ?_, by omega⟩
+    simp only [Finset.mem_filter, Finset.mem_Ioc]
+    exact ⟨⟨by omega, by omega⟩, ht.2⟩
+
+private lemma odd_Ico_split {a m b : ℕ} (ham : a ≤ m) (hmb : m ≤ b) :
+    ((Finset.Ico a b).filter (fun t => (2 * t + 1).Prime)).card =
+    ((Finset.Ico a m).filter (fun t => (2 * t + 1).Prime)).card +
+    ((Finset.Ico m b).filter (fun t => (2 * t + 1).Prime)).card := by
+  have hdisj : Disjoint ((Finset.Ico a m).filter (fun t => (2 * t + 1).Prime))
+      ((Finset.Ico m b).filter (fun t => (2 * t + 1).Prime)) := by
+    rw [Finset.disjoint_left]
+    intro x hx1 hx2
+    simp only [Finset.mem_filter, Finset.mem_Ico] at hx1 hx2
+    omega
+  have hunion : (Finset.Ico a b).filter (fun t => (2 * t + 1).Prime) =
+      (Finset.Ico a m).filter (fun t => (2 * t + 1).Prime) ∪
+      (Finset.Ico m b).filter (fun t => (2 * t + 1).Prime) := by
+    ext x
+    simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_Ico]
+    constructor
+    · rintro ⟨⟨hx1, hx2⟩, hp⟩
+      by_cases hxm : x < m
+      · exact Or.inl ⟨⟨hx1, hxm⟩, hp⟩
+      · exact Or.inr ⟨⟨by omega, hx2⟩, hp⟩
+    · rintro (⟨⟨hx1, hx2⟩, hp⟩ | ⟨⟨hx1, hx2⟩, hp⟩)
+      · exact ⟨⟨hx1, by omega⟩, hp⟩
+      · exact ⟨⟨by omega, hx2⟩, hp⟩
+  rw [hunion, Finset.card_union_of_disjoint hdisj]
+
+private def getIntEntry (data idx : ℕ) : ℕ × ℕ × ℕ :=
+  let v := data >>> (52 * idx)
+  (v % 262144, (v >>> 18) % 524288, (v >>> 37) % 32768)
+
+private def checkIntLoop (M : ℕ) (ms : List (ℕ × ℕ)) : ℕ → ℕ → Bool
+  | _, 0 => true
+  | data, rem + 1 =>
+    let lo := data % 262144
+    let hi := (data >>> 18) % 524288
+    let cnt := (data >>> 37) % 32768
+    (lo ≤ hi) && (hi ≤ K) && (swarPopWith ms (sliceMask M lo hi) == cnt) &&
+    checkIntLoop M ms (data >>> 52) rem
+
+private lemma checkIntLoop_sound (M : ℕ) (ms : List (ℕ × ℕ)) :
+    ∀ rem data, checkIntLoop M ms data rem = true →
+    ∀ idx, idx < rem →
+      let e := getIntEntry data idx
+      e.1 ≤ e.2.1 ∧ e.2.1 ≤ K ∧ swarPopWith ms (sliceMask M e.1 e.2.1) = e.2.2
+  | 0, _, _, _, h => by omega
+  | rem + 1, data, hchk, idx, hlt => by
+    simp only [checkIntLoop, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hchk
+    rcases hchk with ⟨⟨⟨hlo, hhi⟩, hpop⟩, hrest⟩
+    cases idx with
+    | zero =>
+      simp only [getIntEntry, Nat.mul_zero, Nat.shiftRight_zero]
+      exact ⟨hlo, hhi, hpop⟩
+    | succ j =>
+      have ih := checkIntLoop_sound M ms rem (data >>> 52) hrest j (by omega)
+      have hsh : (data >>> 52) >>> (52 * j) = data >>> (52 * (j + 1)) := by
+        rw [← Nat.shiftRight_add]; congr 1; omega
+      simpa only [getIntEntry, hsh] using ih
+
+private def checkIntervalChunk (c data len : ℕ) : Bool :=
+  let M := primeChunk (c * K)
+  let ms := swarMasksFrom 0 D
+  checkIntLoop M ms data len
+
+private lemma checkIntervalChunk_sound (c data len : ℕ)
+    (hc : c < 48) (hchk : checkIntervalChunk c data len = true) :
+    ∀ idx < len,
+      let e := getIntEntry data idx
+      ((Finset.Ico (c * K + e.1) (c * K + e.2.1)).filter (fun t => (2 * t + 1).Prime)).card = e.2.2 := by
+  have hbound : 2 * (c * K + K) + 1 ≤ S_bound * S_bound := by
+    unfold K S_bound; omega
+  unfold checkIntervalChunk at hchk
+  intro idx hidx
+  have hspec := checkIntLoop_sound (primeChunk (c * K)) (swarMasksFrom 0 D) len data hchk idx hidx
+  rcases hspec with ⟨hlo, hhi, hpop⟩
+  rw [swarPopWith_eq] at hpop
+  dsimp only
+  rw [← hpop]
+  exact (swarPop_sliceMask hlo hhi hbound).symm
+
+private def iChunkData0 : ℕ := 0x1900003ffc8002500003ffa0008d00003fe54015aff3d7f8b8022afff23f8b600dafe88bf75002af00003f744006afd203f3180146fdd47f3170056fbb8bed7b006afb057eaae00cafa523e67c021ef99f7df8101a6f8ecbde1e0076f7883dcbc0146f83a7dcbb07aefc6c7d86a006af624bd72f005ef5737d46a021af6d67d467021af4117c95d01a6f360bc7fe0376f4c23c7f80076f2003c6a00146f2b07c69f006af1507c3e1005ef0a0bc1230232ef423b632030aeff17b62f00daede4bb4d80056ed367b37c0266ee937b21c0076ebda7ae0d0076e9d23a5ee043aec883a4880056e9257a33b02deeb2cba335026eea7f7a1de01a6e7203972001bee674794730362e7cc7946d04bee878b930f00cee47238f1c020ee51d78dc400c2e3c778c72006ae27278874006ae11e78325068ee5c8b81b201dee1c83807c012ee074b7dd90466e31cb7dcb00cadfcb77c88013adf223789200c2ddd0b74a00052dd2877350005edc80370b000dadbd876cc20056db30b6b7304cade7976a13005ed9e23663a01e2da897639c0076d894b6105006ad7ee75e6c006ad74835bd402fed93b75bce00c2d6a2757f2017ed5fcb52c601a6d55775033006ad368b4c59021ed4b234c560202d2c4744a60482d40d7420c00c2d0d8b40d4031ad22033e4000cecf9233bbc005ece4cb37ed0332ceef731910202cdaa730520716d17c72eea0056cbc4b2dcf01f6cc6672b470146cb23728c500ceca823278400b2c9e172502013ac940b213f05eacd083212400cac80031d80006ac76071c410052c6c0b19c30c3ed0357194b031ac8a07187d006ac582314ca00c2c3a670c200232c4e370c1c0416c62170ad50236c444b09a4012ec3083086c00cac0922ffd4018ec12f6ffd3006abff56fe9b03e6c26a6fd56057ac1ccaf5f8005ebce8af26b006abc4d6effe0296be202eff8006abbb22ed920676bf58ae8990472bd846e777060abebc6e7690116ba7cae6530182b9e26e2b70056b8ae6e1850236b9482dde8006ab77b6dcba012ab814adcb9054abb176db7001cab6496d32d0166b5b0ad1fe0382b6e22cf94015ab4802cd4000ceb350acae4005eb2b96c9b6045ab5186c61b006ab18b6c4ff03beb3e86c3c601deb2222c2a2004ab05e6c04c02eab0f4aba6a00feae9cab6f1021eaf326b5c400cead722b37403a6afc82b368017eacdd6aecf017eac48aac7e0116abb46ab570052aa8c6a9090112ab202a9080526ae076a7ca017ea9f8aa3460116a9656a2210112a8d229fd6005ea7aca9d8d0112a83f69d8c015aa68829590006aa564a946f005ea4d36922a0332a71a692200056a44228fe60166a320a87fe02dea3b1685b90112a200284a00056a0e0a8263027aa2906825d00529fc227dea005e9f3367baf01caa05167bac00a69e1667620005e9d8827504005e9cfa672cd04ae9ea4a6c1900b29b5226b1409c2a1706676e0f92a5f6666e203a69c6ca66a401069a38a6597011699ac6636704b29bdf66124020e992025df0043a9ac565de3005696f225ab202b6989465995004a96676588701a6977d6588400b295dca5548035e9808a553c005e955265434005e943e64fe50056932b64b9a020293b4a486003ce94c82474401a69190a40ed015a910863fdf034692a223fd400568ff863ed102f6921963ec700568ee963a9600568e622387a02ea908023870006a8d54a344503a68f70a321d008e8cce6312000528c4823014039a8ddb62bd8015a8bc262adb00528ab7629d201128b3ca29d100528a32227be005288a46218800a6882021e70009e879c61c62039e8928a193f01668718a1846014e86956163b004a858f61537012e86122143000b2850ca12280052848a611240056840820f1c07f689ad60dd100a6838660c1200a682836080801668304a08060056820220706009e81816040200568100a0301004a80806010000527f805fd01018a80001fb0000527e815f906014e7f009f806004a7e021f70a00567d049f31500e27d835f314005e7c081ef2400527b0c9eb37014e7b8a5ea3b008e7a8f5e848036e7c865e73f005e789c5e17801f679955e07c02967a121e078005277a45dd99009e77289dab4037679189d9af038278201d5d8009e75b75d4f201de76ad5d4ee0052753c9d3fd005274481d02c037676321ce36005672db5ca7a012e73549c98601ca73ce5c98402fe74c25c97c004a72621c896009271e95c5c2009271709c3e0014670f85c01f00526f909bd53004a6ea21b99a02de70801b99001826f195b7bc036270085b5d600e26db49b40b01de6e2b5b31c008e6cc81b14800526c525b05d021a6d3e5ae81009e6af21a9f4018e6b675a908004a69945a568003a69201a398009268ac5a0e202de6a7d5a0d602966a0899ff105566bdc99eec0052666c998cd018e6752198ca026667c5597e102f66838997dc018e66df5970101ca6588190c801c6651658f0400da643358e25011663c218b8000e262e0988df00ce62705871f0296635158557012e61209810601be619058104024a620018100060a64a497ff3008e5fd357d920116604217d90020260b157caf003a5ef657afc01665f6497941008e5e1a576b200e25dac974210bf665fa5735002de5e881718800e25cd2170ba016a5d3f570b8003e5bf896f09003e5b2016ba8012e5b8c56acf00e25ab45684a003e59dd5669e03a65c65566890092590756272003e589c9619d01de597215fee03465a4895f0e005257c815e4c012e583255d77007a56f495a2c0116575e55a2b003e568b5595a00525622157b6007655b955542008e5550953a0008e548015060011254e85505f003a53b094df300ce541854df2008652e2149ec003e527b5491f015a53495491c004a51ae545ec00ca5214945eb003e514814454003e507c94127004a501753f92021a50e253d2d00764f4d53ba2014e4fb213ad6014e4e845362601064e2013560004a4cf55330e03224ee89323601824d58930b802024dbc530b500864c2f52f3200fe4c9212f30004a4b6a52ce4014e4bcc92b5900d64a44926c901de4aa65254000ca4982123c2014e49e3523c00092492152302007a48605200000c2480011dc0008647a051d02020248c091cfa003a46e151ac600fe474091a060076462351712007645c4915980086456651420022a46821135a00864508112a809524b0811090003a444c91077007a43ef50e48003e439210d8e01f644aa50ccd0146433550935003e4220107c800b241c4504ea003e410d5037e00b241689037d02c242d89036f007640b21015c02ea427c5014b007640574fff2007a3ffc8fe8800863f480fbb8003a3eee4fb05003a3e3b4f83a003a3de20f6d603223fa24f55e007a3d894f4c2021a3e948f407007a3d308f360012e3cd84efee003e3bd08ee93016a3c800ede0012a3c284ed33007a3b794ec88003a3acb4ea7f021a3b220e66a007a39c80e5c8003a391c8e3c703323a1e4df0a003e37c88de7903e63a748de5501d238c74ddc9020238720dbce009e37200da880202381d4da7f007636cc4d9e2003e36254d7ee003a357f4d55705ae39724d50900e235d20d4b001ca36788d4aa03a637744d349003e34da4d2c4002634880d17c0146352c8d0d400b233934cc65011633e48cc6301ca34364cbbd00da32f14c93f014e33420c93c009232a08c89f009e32504c75f003e31b04c62100d631114c1cb023232000c1c0007630734c092003a30248bff5021e31608bf4c017e30c20beb600d62fd64bce7013a2f880ba7800e22eec8b946017e2f3a4b8a8017e2e520b512015a2db88b34c01122d6c4b2b602ce2e9f4b2a400d62d200b220021e2e054b216013a2cd44afc400e22c3d4ae9b00a62bf20ae06017e2c888ae01002e2b5c8acdd00ce2b124a9f7002e2a7e4a96500ca2ac80a8d0003e2a348a83f003a29a20a5f600ce29eb4a563006a29594a442002e29108a3b103ce2ba74a384002e28800a17000a6283849f3201d228c849e0c007627a949d88013a27f089c68006a271b49b52002e26d489ac5015a2762099a60092268e49893003a26024977d009226480977c002e24a88921901be253208fee018e24ed48f69008e23dc48dda02de257748dbf017e246448d4d036e25bc88d2c006a235548c48002e22cf48ab7015a239888ab1021a242008aa8005e228c88928012a231208924005222080871800e2224a48692002e21848858f014621c648380002e208088181008e20c148180017e2143480f9002e204048080005e200007f00020e210207e7200521fc047e02007a1f8087c85002e1ec347a8f00261e848799500da1f020799200261e464789c021a1f414771700261d8c875b700521d4f47448002e1d12073ce01821e08073c401661dca4734d00861c98870f700da1cd5470f5005e1c5c4708000261c200700801461be446c4c00521b3206bdc00521af746af200221a8246994020e1ba88690e01e21b6d4689d00521a4806838005219d48666c002e196206516007a199b4651502b61abc863a20086192946350002618b846270002e18800619000521848460420056181085f640056176b45cd200ca17a205c6202ce18f085c41002e16c805ab40026165c85907012e16fe45895018217348589000e21692457c4067a1a0e456a0007a15bd455b800ce15f2055b6013a16274554903ce17d945509008e1554453af018a15888520800261452050e200a614854507b01a614ec44fa6020e152004f38001a13ba44e8400b213ec84db9012a141f44d51004a135644c92004a12f344b08012e138804b0000da132484a40008612c204980002e12608492100921291448bf004a12304480004be14b884669009211d0445c300e21200045c0002610e48433500b2114204332016a11a0842cc003e10b64422000d611134421c01d21171440f80092105a43ffb00e2108803ff8001a0fa543e3b006a0fd203e3a0146102c83d7f006a0f7883cd700260f2003c2801a60fff43bbf01160f4c43a6d009e0ec88396f00220e47438c700e20e9d4381700260df24377401120e720371800ce0e1c83674020e0ef44365900220d748357f00a60dc80357c003a0d4b4348800220cd0832f101a60d9e4323b00c20cf9431fc012a0d22031a6003e0c58430c2007a0c80030c000da0ca84306d00160be202f3a00860c3082f3700220b9482e05006a0bbb42e0401120c0942d62005e0b6e42cd300220b2242c3d001a0afc82ba7009e0b4802ba400a60ad7429e8005e0a8d42958001a0a2002838008e0a6882835012a0ab2027e4002209fc427a900920a44427a6002209d88271b0022099202602007609b5425bb001a094c824ed007a096f42461002e092a42420003e08e642312007a090802310006a08c48220600220882021c60016080001fc000b2086141fba015a08a341f2c003a07e041f02001607c081ec300b2082041ebd001607a141e460022078201dca015a084081db5002e076341d12003a072641c200016070801be4001606ea41b6d00e2074481aed003a06cc81abc002e06af41a48005e0692019600016063c418b8007a0675418b500b20658817d3007a062001768002e05cd416c8005e05e8816c6002605b20165c00160597416270112060441577003e0562414eb006a057c814e90052054801450001605148141f002e04fb41388001604c9412f3008604e20125c0016049841230005604b0811fe016a052e411810016046841171002e0450810e400860480010e000160439410b60016040b40fff003e042200ffe004a03f480f1e001603c800ef4003a03de40ef3001a03b240e9d000e039c80e470022038740dc80026035d40d220016034880cf9000e033440ca8002e032000c3000d6037200bfa000e02d200b22003a02e540b21005602f880b1f0092030c40af5000e02bf40ad7002202ac80a68000e0288009fc003e029a409d7000a02648096f000e02534092a000e0242008e6000a022080861003e02314083f00ca02764082f000a021040820000e0200007e0002201f040782001a01e080744000e01b3406af002e01c2006ae005e01d14068e002201a480658000a01964063c000a018800604001a017a405b2000a016c80597000e015f40562000a0145404fb003e0152004c60026013880497000e012000468003a012c4044f0006011440439000e01088040b000e00fd403de000a00f2003b2001600dc80348000a00c80030c002e00d2402f7000400ab4029a001600b480299000a00a200276004a00be40270000a00994025300ce00e74021a000a0080001f000260088401df00220078401a3000a006940196002200708018600760090801760006005b4015f000a004e4012c002200548011e00060042400fd00520062000fc001a0048000f00006003c800e7000e0037400c800060032000be000a0028800900016002d4008f000600244008800040020000780004001c40069000400188005b000600154004e0004001200042000a000f400320006000c800280004000a40024000400080001c0004000640015000400048000c000600034000800040002000040004000140002
+private def iChunkLen0 : ℕ := 726
+set_option maxRecDepth 20000 in
+private lemma ichunk0_ok : checkIntervalChunk 0 iChunkData0 iChunkLen0 = true := by decide +kernel
+private def iChunkData1 : ℕ := 0x500003fffc0086ff007fa01012afe00bf404037100003f3ec04a300003f0000086fc023ee0a05b500003ebf400fef8083dc28009ef70a7da2d0526fb037da2301bef60cbd24105baf9067d03c06e2fa04bd0360092f3157ca5b009ef218bc6690d42fd017c6270376f4123c46c05c6f50f7c074012af0203bc9005baf11c7b0bc04b2ef247acd501d2ec323aae60382ed2d7a8ee0496ee28ba8ea008eea3cba6fd0376eb377a11c0116e84839d38012ee74e799520376e9427994e009ee46238f9601a6e55b78f9502cee654b8f930092e36978bb30236e270b81fe0092e080380100236e17877e1f008edf8877c31007ade90b7853008edca23709a0236dd9976eab01a6dbab768e40092d9be7650c0116d7d275b7202c2d8c835984018ad3fd74a3803ced5e774a33058ad6dcb48440a16dab4b48280086d120342980236d214740af060ad4f233eba0466d308b3cda008ecf38b3afb008ecd5233362022ace457317b008ecb6cb2bcd060ad02c72bbe0086ca7a7280402c2cc5f72801008ec9883243c008ec7a4b1caf0112c6b3717080112c5c2313440086c4d17116301bec3e0b09df008ec200306200092c020afea30236c1106fcc3066ec2f06f53b018abe422f36e01a6bd536efb4057abf316ea1402eabc64ae84102cebb766e48a007ab8acae0d70332ba882def81462c8966dc77030ab99a6db44008eb6d22d96e0296b7bf6d5b80116b5e56d3e2008eb4f8ad209008eb2346c6f90092ae876b84702a2b05d6b844066eb3202b660008ead9cab49d02b6af722b49a0676b148aaf0e0b5ab40c6a96e04beacb26a2500446abc82a08001a6a90b69eb503a6aade69eb003d6a822293ca021ea650a91fe009ea4802903003d6a7396902a02baa56868c8e0106a39868ac2008ea2b0a88f30076a0e2281ba0202a1c967feb03329ffb6751c00769d4827354031a9f14a718400929b7ca6c271346a9f4a6626008e99b2264fe03be9c62664f8018e98cd65dd803929a9765dd3017e97e8a5a4700929620256b801129458a4dd40c829e2e64d8d0556970464a3c01169292246bc011291af64332054a953c6432604d6937563dda00fe8e2663512007a8d44a334f04a290cca334501128c6362e0801f68b822270007a28fea62525008688e0621c001a689c0a21bf07ca8f08221a403fa8aa161c79020e8640a1206018a848220cce04be872060cc5018e83a36095401128108200a80076802a5feed00867f4c9fb770aee88001fb4008c685615f7de00fe7e6f5f648051a81e65f63c01067cb55ef6201067bd89ebf0031a7d921ebec094682c49ebc8007a79445e35901827a201e3580086778d5dc7e018e78689dc7d010676b21d75c009275d75d5a707ae7afc5d221011274225cd20008e73481cb6c041274fc9c64a007671949c49f011670bb5bf8802fe726e5bf8401066e309b56002fe6f095b1fc02ce6d585ab3e01666ba85a99206526fe21a97e02ce6c801a7e0007a69f95a636009269221a2da027a6ad09a2d7018e6774998cb00fe669e597200382684b5956e018264f258ec603fa65c8189c0007662721881e0272641c9881b02fe63475831e0182619d5817800fe5ff457c80020e60c897c7e007a5f2017ad800765e4c57789007a5ca5570ee01065aff568b202025bd2168b004665d7896703017e5a2c963c30182595a5607b017e57b6559ee016656e4956a9045a58881535c016a554215022007a53a094ce103ce561354b39010652d0548000466547154317007a506093fe30272513053ca3035e520013ca000864df35362f02724f915362c00924c5652fbc01824d2492fbb03e64ec212e1800924b8812c8400764aba5294d007a49ec92617007a491f522e2026648521194601de4785517af016a45ec512e700fe45201115001e2445450af3008642bd5095e05ba46b8907b6007a41f210632043a43888ffd301e241274fe4703be405c8f4ca007a3ba20ecf602663d348ecf304463ec80ecec008e3ad94e9d306aa3f924e82a01d23a108e1fe052a3c6b4e06100d638800dee000e237b84dbc2041639484d70c01e236294d26b036236f08d0d901d2349b4cc37014e33d48caab0df63dfe4c8b0015a330e4c793048235620c5fc02ba30bc8b9b001c62f320b6a0056632480b69000862da88b51903322ff74b513050e31824b50a01e22ce44ad6f052a2e6d4a8cc01ca2b5c4a753007629120a2c204a22c200a130006a284f49fb703322a9889fb101de278c8981e01d226ca495170076254649395060a29d549380015a230208782034623c34847b00d6200007d0000861f4047b81023220c047b7e031a218087b7b099a26080784c00e21dc147408099a24848725302ba1e808710800761c4346f8f007a1ac64699c02321b84866a101d21a080623000da188c85f3c0db2224145bd80322194a45ac800761598854e9034617cf454e3006a14dc451f8031a1712051f20076142004f08005e136444c19006a113204352023212a88434f0ef21d02042ca014e107743d7c00ca0fbc83c08015a0f02437ab006a0cd4831df071e11ed4304d00d60b6202aa404660e4802a9800da0aa9427c205ae0d8e4235b01be09f0821fe10d216554214c0296093841c3e014607c841ad2067a0c1b41ab701c6071081686006a05a20151a007604eb4123f01be043480b1e014e0212404060376037e40295098208800026007be065940000036202c80000001b8015c8000000ca00a740000
+private def iChunkLen1 : ℕ := 303
+set_option maxRecDepth 20000 in
+private lemma ichunk1_ok : checkIntervalChunk 1 iChunkData1 iChunkLen1 = true := by decide +kernel
+private def iChunkData2 : ℕ := 0x3500003ff5200ed00003fcdc01f6fe9b7f31502cefd623ebc00146faf0be6e0035efc297e46d021af8803dab00c5effd4bd33c0166f4d97ce8802baf610bce86020ef3a23c73e06b2f7487c4c60296f26b7bff70b02f9b87bfd902c2f134bbb1e0166eec83b64803eeed927a7c407faeffe7a2e30362eb277a08800a6e788b9bb907e2ec5cb946e00b2e520392180566e8bd78fa900a6e2b8b887b08aae9f2388660556e6547860d00b2e185783ae014ee05237c7c00cedf1f77a17099ae3ec76e0802badb8836490020ed924b5d690376da5675d670832ddecb5af60146d59175182016ad330748000376d460b459d0166cfa0b39c40a06d6c23374a03e6d0d0735040c2ed7f3734e0068ed200330400166cc1372b9203e6ce7172b8e0346cd423293214dedcba728bd015acae4b26d8015ac9b6722200146c88831d6800a6c75a71b0d014ec4ff70f4800a6c3d230cee0146c178b0130089ec62cafa1302a2c04c6f7cf05f2c2a56f56f057abf202e9c004bebcc8ae2c10166b9476e07200b2b81cade1d035eba722de1a057abb9d6dbc10836bdf46dbb70332b6f26d0220322b5c82cb7c00b2b24b6c6da00b2b1222c2360476b49e6c23001e2aff96b8f0013aaed0ab6a0066ab374ab69401deada86afaf00b2ab586ab11016aaa30aa424015aa90969f8806beac8029ae0009ea594a94050482a7e228f660146a46e68d20008ea34828ad405cea6bb6863300c2a0fca81a700a69fd767d120362a22267d0f03e69eb226d0c008e9b4466ac800b29a202663804969d8d66632066a9c68a5ac80322959224aea052a96b5648a10502946f63f9100b28ec4a38cf03ee910823688034a8fe663447071e922a62fb7084a934ca2fb1013a8c8222d8403228da362b4001468b61629020f6a97d8a28ba10be98fc628ae00a689206224000b2880021dc003be8a40a1b7c00c285c0a14c303ce84a16050e027a826360097009e7f081f9e4099e86e05f9c8065283821f79c00a67dea5f56d083281449e7f903ce7ccc9e5d003ce7baf5e15e012e78589dcf00aae80265da94009e76201d6480272773c5d40f015a75045cfa208327a921cd5601e273e89c8fd009e70975c02701de71b21c02600a66f7c9bbbd046672cd5bbb70c9279755b95701de6e625b2eb009e6b149aa1f06526c2e59ab607ae6d4819ab0047269fb5988b009e648018fd001de659858fcf00b262509871301de63685871206ee67c958704083268e2186fe065266b0984d8009e6139582b6013a5df49737800865bc816cf401d25cde56cf301ca5ab25644607ea602216432087e5f0b55db001d2588755b9d031a599c95b9b013a5772159740092565d5574b009e5548952f9027a54345482f0092520c54609009e50f8941bb01e24fe55392102de4ed21308a0892532012e50009e4a88127fc03824cac925d405564dbf523ab013a497652192039a4b9a5218e008e486491f6f013a442090c40026e453150c3f00a6431050a20059e4642105d607664753503af01de4200101a0014e40f04ff82030a3ed14f0ac01c63cb34ec74013a3a964e62004d23dc20e618008e39880e404008e365f4d76201d2376c8d7610bb63fe08d73500a635520d32e06e2387a4caba0b1e3ba48c8880272322c4c04f03a633388c04c04ca34454c04902ea31200ba08012e2f088b7f4008e2be74ad8703762dfd4ab6e066a30144a94e03822cf20a744013a29d24a320026e2adc8a31e00a628c80a10c009e26b4898bf01de27be498be01c623994883002ea229087fed024a218847ddf066e24a207bc207a225ab47bbc02721f78475a302fe1e7086f77057a208006f70026e1c62069500092184805f1401be194e45f1302ea1a5485f1104161b5b45f0e07ca1d6945ae8007a143204ebe04d2174244cad0092132d44aab04ca163c8489a012a1124440800092102003e7802de122883e7507a2153743a5400860e188365b00a60d154324e02f60f1c4324b008e0c1202e42012a0a0c8242803820b0f4201c0076070641a15008e06048160f03fa090a41609012a05034100806da0808007f0048a040200000036a0301400000242020080000012a010040000
+private def iChunkLen2 : ℕ := 232
+set_option maxRecDepth 20000 in
+private lemma ichunk2_ok : checkIntervalChunk 2 iChunkData2 iChunkLen2 = true := by decide +kernel
+private def iChunkData3 : ℕ := 0xcefe5e7f6a5028100003f6a203beffc83f0fc040500003f0f5018efcf4bee2c05af00003eb450182f5e87d200030af750bd1fe0182f4803cc60060af8b97cc5900cef3187c99100c2f1b0bc3f30eaafb8b7b88d0332f0497b5eb00caed7b7b31f0eaafa223b2f203e6eee23ad82017ee94839f8802f6eaae79f870476ec14b9f8400c2e7e279cbd054ae67cb86650182e24d783a206e2e51777b3e0566df8476a950886e0e8b64ff00cad89235f820556dcbc75f7c03eed9f5759f4087ede20359e80a2edb58b494704bed5ccb469406eed72f743cb00cecee3738ca04bed044b3080087ed1a6728320a12d3083282c1cbae3b232796017ecac0b258000c2c960722c00626cd8231ff800cac6a0717c103d6c800312400232c3e1707490d76cc216feea045ac2822f99400cabe666f6dc080ec540af6cd192ad46a6f654054ac1236f15e017ebbaa6e9320482bd082e3b8024aba4cae101022ab8ef6db8d018eb7922d8d4031ab6356cdef03ceb4d8ac5c50236b2202c0580232b0c46baea00c2ae0d6b57e024aaf68ab57d06beb37c6b574018eacb22ad5c00caa8a269fd41b46bfc4a9c7e03bea9fca9a6906b6ab57694fb018ea5ee6925200c2a494a8f9f0556a74828a3400b2a1e2284d6022aa33b684d500b2a08967f7303be9f30a6f4d01829c8026ca000c299d0a649305429dd86648d05429b28659d4018a97222572c047695cb6471c0766987964714018e907263c720466931e63c6e05ea9474a3c6a00b28dc763472030a8f1ca31c600b28b1d629cb00c28720219d8048289c8a172c00ca8478a0f3b060a887460c8d00b28325609ee047685cc6074402ea807f5f76710428c721f72c050281d21f4be01827dda5f22001827c881ecd800ca7b365ea351ba691c81e444015a78935dd08038279e49da63039a77421cfde0c827f2c9cfbd018274a09cd4000c26f609bae3052a72001b5a002326e115b069017e6cc21adcc077270b05a8860df675f15a5c80c7a73505a09800b2678819b84022a68d659b8300b2663a5964d07426b73593a6023664ec98be108aa6a24989360232610557c48050e62521771203a65fb8971e501f65d2016cb8036e5e6c56cb602b65bd4564f300b2593d5625e00ca555c952dd10a2639f5529b080e5a8894da5060257f214b18020e54125488b00ca517e54365022a52c814364021e4eeb533f505ae503492c3a0cfe56a752c1a03824c595248d02ce4b10921fe02b649c851cdf02c245f090d860b324da210d6805ae473850865039a4362100c200c23f8e4fbac0382421b4fba9039240d48f691017e3e480f40801663bbc8e9dc06563d024dd21016635644d08016ae48800d000023234200c8e809263a774c8d4017e32dc4c66200b231988c3db021a30554b9c1018e2f120b73c0d8a39320b48a00b22c8c8afad0c0e36a88af891be644a94aeef0ef237ed4aa6d04ca2dcf4a59602ea28c64990b022a27848968902ce264348f030be62b4a4825c041623c147ffc02c2200007600058a2140470fd00a61c4146e86021e1d8086e8503921ec046e830a5e250206e6a02361b020648e020219c345f940166188485d1800b2174645a9c021a1608050ac19f62a0804b0c02b614ca4493b03a61112037e602fe0fd54356f009e0d5c432f8021a0e98832f70652124f432ee188222808325f09c2138c82b7803620c2002428017e086d41cc8016605f7412f2034607320107a020e04bc80b9308ba09a8806970a2a0ae44069002b6038240437028a0248000000126010e40000
+private def iChunkLen3 : ℕ := 197
+set_option maxRecDepth 20000 in
+private lemma ichunk3_ok : checkIntervalChunk 3 iChunkData3 iChunkLen3 = true := by decide +kernel
+private def iChunkData4 : ℕ := 0xf100003fc41027affdd7f5f8029b00003f5f606e6fe48bdfda08a500003dfca00d6f7f8bdcbb027af98c7dcba00cef6657d66e0c1500003d2b800d6f4d23d022085afb203ccf00a2afcb47cceb00caf1acbc38d00cef01a7bd44043af33f7bd41039aecf67a74b02b6eb64ba42901c6e84239ac4035ee6b178e3f00e2e39078b200d06ee8838b040362e520b87fe00cae07077ea10362dd51768cb0946e200365a000cad7167593c05cedbc23593605bada33752fe04eed8a4b4fe401d2d3fa749b2036ed588349b000ced26cb46970e4edee0b467301a6cf523371400cecdc5733fb00dacc38b2dc9264ee9d371a3c05f2caac7150501bec608b11f4050ec920311f000cec2f2308b200c2bfdcafc5d05bac47d6fc571532d0df6f5e601bebe526f3200506c1676f31c0caac7946eff0027abcc82e9e404eebb3e6da8405c6b82b6cb2b00dab2086c51005ceb6a22c50a00dab0802bef00446b390abeed06b6b5196bbd900daabe96ac96043aaef86ac9300e2aa622a67a050ead70aa3681426b9b4a9d0a0182a754a973800d6a5ce6942c00caa44828e1405baa8db68e0e00c2a2c2687fd00da9e32275be05069fb766c9e06aaa13ca6c9a00d699a46638804469cad663850346969c64e5304d2982024e50027a9518a4b4d018292122423c00ca908f63f3701c68f0ca362806b29395636210fb69b28a32f700d68c0822d1c027a8a866210e05ce8d8a62109018a86022120408328904a05f4050284815fffc083687835fff400e280001fd0002667d009eb0503e67b815df0c099a7e805d607058a7a021d3160e9e81805cff8026e74081c72c041275865c72a075278835c723075277049c12d01be710c9be3c04ca728a5b84400ca6e121b54e00ce6b189a96902666c955a968017e66a4594a204ca699c5949e00ce6528991ab2306830098ad701a66232182dc13466f8f576c10d0668201710002725dc256e2b04125f3c96e29018a5c4816b3800ce566215696034a57db553a305ba5954950ad00e251f8544f001be4f0853642152660b7535ee00da4d90933530f925ace533260aca54e952d611e2e63ad5211400ce47b491be504ca4aa2118f40b4e5080118e00e965370918d000ca463e5160c0a4e4c1950a4807fa492b50766081243524f016063a3ef20e478098241dc8e46e030a3a944deaf07163c088d5f110d244c80d5c400d634c54d02e059e39200d028034a36388cd460c923d7d4c75d017e31df4c1b202fe33520c1b007fa37ac4c1a602662efa4b33b04a22c1649f0400ce27c209c2607162d8809c1c0b1e306c8992c03ee29334966008ba2aa488ad120a2406748a0e030a23704823f00ce209047f6103ce2200079a00886265147994027a1f20873e500ca1c4206e2a027a1db146e290a5224e086e1500ce1964862b5024a1ad3462b400ce168805744027217f645743018a151a44eb2018a123f44348018e10d203d94058a13ac83ab5024a0df882f57018e0c8c42c80017e0b20026d000ce084881e4b00ca06dd4189e071e09b440d3d0d5a0f6540d23058a0572001ee047c04074000002ea029c80000014e013240000
+private def iChunkLen4 : ℕ := 175
+set_option maxRecDepth 20000 in
+private lemma ichunk4_ok : checkIntervalChunk 4 iChunkData4 iChunkLen4 = true := by decide +kernel
+private def iChunkData5 : ℕ := 0x20f00003f83d020f00003f82f02c2feed7f15103e900003f14c01d2fd323eddc01e2f9bcbe00800daf6483d5ac066efb777d5a603a6f8027d2370106f2d4bc7df02b6f11b7ba1501deeda97afc202b6ebf0ba56f067aef623a56a0de2f48e79e7402dee6c8790d20202e510b8d640742ea3878d5d00dae1a23831a03a6e35977fab0952e88037fa001d2dfeb778d2066edc7e75a0103a6d5a7748f300d6d23d7458b080ed91274581039ed3f234220107ede34b3b2809fed75cb37d90496d088b3115113edac832a1c0742ced47200d063acd2031ca80652c9b8b0f110656c805708470392c49f704e700d6c13a7018402a2c2ecb018302c2bf882f3f41046cb6c6f06a00dabc24aed2f039abdd66e9cb01d2b7116d582058aba736d57e04a2b8c22d21e01c6b560acec000e2b3b06cb6001e2b0506ba8203ceb2002ba801a7ac6522b6ba02a2acf16a9a9039eab4229f90072eaea0a9f8a04aea993695790566a7e4a8b6401c6a2da684b20376a488284b001e2a12ca7dfc00ce9f7f67aa20aa2a6366708303769dd2269e002c29c256668800d698cc65fd802c29a78a5fd700e293c8a4bcb03829574648730902972023b1002a29072237c60652921d6311700e28b7262a7401be89c82207800fe881e61d25066a8d1ca1d1f00da84cb60fda03828674a0c8600e28322209360d5a8ec76091a00ce7c801eeb003767e285eb5f054a7fd09eb5c00ca79309e17304667ad85dad300e275e21d43a02ba77895d4390e2681795d0cd01d272949c3b801be70ee5bd2008d2743b5afe604726f481aca4063a6da259f7804ae6a57598e802b663c45853702c2622017ea80626656897ea307fa670d57e9f01ca607c57b6202c25ed89718d0f6a68b216ade01de59ef56132039e5b9216130058a5d355612e02c2584c95763037651c493a060b5656aa5302e23de6bfc92c3a0b5a5508129ac08ba502351ff40c2e536651fe800e2480011cc0099a4e821163202b6466050fc207fa49a05093c0aa24b40905f6036243214ff8b0ef24ce14fc2b01be3fe34f91208ba44c08f28c08ba41820e59c03823b080df3005423ca64df2e00ce37cc8dbf70272396a4dbf6089e3e448d8b001c6362f4d24800ce34920cf0e00ca31588c22900fe2fbc4bbb800e22e200b54802a22c844a86a01ca2ae88a53401ca294d49ec80c3e32f549eb000e226174952701c6247c88b8802a222e2481eb01ca1fae4785201d21ae20652400d61949461f3099e2148061e400ca17b085b9100d6161845530159e27b204e8200e212e844871027a1480048700e961e14841ef01d2115083ee40e9e1c7b43b9200da0af4828a503920c8b4257706260e220224601a607c8018c807ae095e408e80362049c805c611220fb94000006da063240000034203074000001a0017200000
+private def iChunkLen5 : ℕ := 157
+set_option maxRecDepth 20000 in
+private lemma ichunk5_ok : checkIntervalChunk 5 iChunkData5 iChunkLen5 = true := by decide +kernel
+private def iChunkData6 : ℕ := 0xfefea37f6cf047f00003ef52087500003e05501c6f72a7d53205cefae67d52e02eaf36f7c28d04d2f54cbc28b0c92fcc4bc2790982f9083bec802feedd8bac3706eeefb57a4c20412ea20399a002fee844795ea0feef19238aa80526e2b23783a0f3eebfc77821030adefcb70d3060ae0d776d1c03eedd22765b700fed96e762050106d794b5a9f06e2db483533402ead5bb74bd502ced20973d10050ed030b2e4d01f6caa8723420106c8d0b1f930cb6d3e231f7e07face5871bdd06dacc803183024bee48d708d403e6c522305d002dec34b7022407a2c6f96fe712a7ae668af9e501f6bf9e6f72003cec174af71e0496bbf26dd6f04a2ba1cad61b03beb8476d27304d2b6722c7760c7abdc82c7640116af202b8d805ceb2c8ab52c07a2b0f46a68d0202a9a569f4801dea7d2297fc05ceab78a97f81246b49d68ce001c6a25a682200106a08827e7c04b2a42ca7e7901e29ce4a6c4c0b3ea5ff66c3b15b2ad4c6612401de994225dc400e293d064ba003d695a0a47fe02029200240c001168e60a35e30f6a9b136322501f68c9162b0804d68ac2218f20aba9030618e603d688f3615571b0e9eb6614f7010681ba6034d06be8724a034703fa83881ffb01b4697715f81b02ea7fec9f4e102ea7e1f5edad0baa85565ea0300da78b89df4903d67a855dbaf06b67c521d81203e676ec5cd4f07a275201b7c003ce6fbd5b09b07ae73545b09500d66a5c9a5dd02f66c275a5dc09c271889a23c097a6df2193ec047268925906204a264fe5821701e2616b57e8802025fa21776405c66334977600c3e66c816c9c01e25a4856200010656b85575103d65880153c001de54f094ca402de5329541f900fe4dd4933c502ea4f9b533c400d64c0e52cac11f25c1092c7f00fe4a481259401f646bc913dc01e244f750cc802c243321022a0b5a48824f77f04b23de44e5e626d25dd94e51701d23a5c4e262020238988db5407a23c200d44001d235120cd3c04a236d54c9b40e263fa88c99b01e2334f4c63212ee416d4bef701be2fca4b82001f62e080b11801062c464ad9502de2a8489f890b4e318c89bf601e2270209504335251620859402de23808837f04b225414837d01de21c0480000b5a28c3478ef04d61e404678301de174345612104e20000448001d212080412803be13c6441270b4e190203a200d461ac143a1a0d4615848253c14fe1c808251801d2095541e620962104a41e5604b20b1201ae6010605dc413f80b2a0e8c8106e00fe042000d080a4e0ccf40cf90828079880000029202644000000ac00a880000
+private def iChunkLen6 : ℕ := 144
+set_option maxRecDepth 20000 in
+private lemma ichunk6_ok : checkIntervalChunk 6 iChunkData6 iChunkLen6 = true := by decide +kernel
+private def iChunkData7 : ℕ := 0x10700003fbf1067500003e7fd0322fa017dc09066afc00bd8080106f6037d40f030af8023d40e099afe007d4050bab00003d400021ef0083b828057af2067b42a022aee0a7b0320abaf404ba8300116e81239c4e0322ea0f79c4d0542ec0cb9c4b031ae61578c6802f6e418b84770116de24774990112da2d764be0332d63774cfc0556d83234cfa0e6ee020348f000fed2427451402fed43cb4513021ed048339380e6edc28b39200106ca5b7257a0332cc54b25790116c86231d96085ace4e7199d1cfae21c71943022ac669711c20106c278705f0051ac470afe0d031ac0802f6300412be886ea6300feba996e67602febc90ae6750332b6ab6cee40116b2be6c70c0542b0c82af84098eb4b4aaf7d0202aae76a3c810e2b8a22a3a80116a8f229fde0116a6fd6980b0a5eaed2694160506a314678c6071ea508a78c3021e9f2c674e201f69d38a6d14147aacdca6516060a9b45655ae113ea120242180412937a63e570626956ca3e5401068bb362aea0d3a975f62ad503ee8da4a270605de8f96627041246995221f1c020e87d161782021e85e0a0fc0075289c220bda113e9188203fc01127e209f4a3062682001f0c0083283f05f0bd054280105ece3020e7c315e908021e74765ca20063a78535ca1c02de72881be8c0b267a421be7e080e76649baaa00fe6eac9b6d7084e709a5a38d051a6ad21980608326cbf59429041266f898c7e03ee650c584cf05f263201757002fe5f489719d030a5d5d569f102fe5b72162460112579c95a9d05025987552f10e26613454f08052655b2543a2060a53c81382801f64e0b5308801064c2212cb601124a39525130d4251de515bb0c564ff4911ee050646685068e2bae68e54fe0c052a42984f7530b5648508f747021e3ec94f388050240b08efb70a1244800ebe002f63afb4e084072e39148c9b70ee63ce20ba7602022f974b6c803fa317c8b6c606e233624b2f802ba2db20ab6a020229e88a0100fee35480986015ce372e4892602fe225887e0d06e6243c4767c021e1e92072bc021e1caf46b320cfe26200675802021acc863a81136280445fc015322bcd45fad020e18ea45c2001f61708054980202116343e0800fe0f8203a4606ee152643a400602134483680185e20754273905ea0bc08187c04d209e0414be03e608000110009fa0da1410f6030a062040d42031a0440805c5028e0261400000088008200000
+private def iChunkLen7 : ℕ := 135
+set_option maxRecDepth 20000 in
+private lemma ichunk7_ok : checkIntervalChunk 7 iChunkData7 iChunkLen7 = true := by decide +kernel
+private def iChunkData8 : ℕ := 0x2dd00003f5380362ff823f14e034af9267d7e30796fd637d7de0a5f00003d7d50236f4ea7cb32057af7083c6f4012aee923b60e0fa6fb44bb1bc0232ec757a96206e2f0af7a95e0236ea58ba0f00c5ef2ccb9ca90362e83c794470472e620387a00322e4047836a012eddb2372920346dfcd77291045adb9775d87012ad548350ec067ad97cb4cb4115ae1e8b4432068ed32e73384036ecce2326f207aed114b26ed0116c8b0b1e91068ecac9711fc0332c69870dcf0bf6cefb70dc115e6d7627096f036ec480305700236be396f08807aec2686ec540236bc222e82c068ec050ae828021aba0b6dfd2021ab3c82c6c80466b5de6c6c7022ab1b26be720b1eb7f4ab610021ead876adc8021eab722a57408baaf9ca9d1a021ea53468c80066ea95d68c7c022aa32028430066aa748a842c021ea10c67be2020e9ce566b4801129ad226722011698bf65ed7055696aca45f9126a9ef8a354b09d6949a62d2006aa907662904058a8e64a24e302368a42220c405668c5361ca00106841060c2001067ff05fba1045a82001f78001127de09f363021e7bd15e708108286209da93024a77b35d692049679c21d690010675a49d27514c288315d24820d292881cde8011673965ca3c011271881c204012e6f7a5b9cd057a6d6c9a12b0202695219d1401166745598fb05666b5f598f801166538990c900fe5f14578390766632c570050aca612015b90023656e75537208ba5d089536a067658f214b44089e5afd54b41020e50c813af8065652d2532ce03224ebe52ebe00fe4aab5269a0c8e54dc92276010648a211e76022a469951242011240800fdf0034642884fdef098e44908eda9020e3c708e9a415264cb48e156075a3e784dd74034a365b4cd4407a23a694cd3f023234548c9380106324e4c52c087e38620c11802fe2e424ace602022c3c8a8dc01162a374a4d20952304809cb4021a262d490a2063a28320888c043a2020070600aa224288684805561e1c4644b043a1c18860460bb6222445c330346181205436021e140c84828084e1a1544821050e160f4442101160e064341506521008028080b7e120a41bf7022a06014100209820c0480bf7022a040080800066a0802007fc0a8c0a03400000212020040000
+private def iChunkLen8 : ℕ := 126
+set_option maxRecDepth 20000 in
+private lemma ichunk8_ok : checkIntervalChunk 8 iChunkData8 iChunkLen8 = true := by decide +kernel
+private def iChunkData9 : ℕ := 0x2f100003f4e9052d00003ec050496fc203dea00382f7a8bd13d0b96fe5c7ccbc012af3323c8520382f56d7c8510e6f00003c8360272eebcbb20805def0f77ad911186f9e47a49004b2ec827a0370116e80e79bc50112e5d4b92df0362e39b781150b4eea4837c980482e162373c0012edcf0b6f510382df2976f50012ed88035d900116d1d9742f605aed410b3a1707e2d64873a140376cd6b728640266cb34b23f80272c6c83124806e6c8fe7096e0362c25cafc311cbadab86fbe40106bdf22f35e0232bbbd6e62206bec0276e61e1822cfa22e182012eb0b8abe7b04a2b2ec6ba1306e6b5202ba10012eae856b5ae0b7eb7546b13c0dbeb988ab136093aac5228e18012aa388289bc0392a5ba689bb080eaa1f689b625a2c4926806d012a9f24a782f0476a156673cb0ec2a7eca6691024a98916598207f69cf36551b012e943064c6004969660a47fe09269ac2247f802368fd063682012e8da0a322307ca920022960024a8b7162508039284e4a067b05c6871360679036e82b65fdc3038280881f50c0ca689421f4fe06da7e5a5df4404be79ff5d69307f67c2c9d235049677d21cde0036e73789c0d703766f201af780a2a75a55af6f02366ac89a27404766cf45a273024a689d599c8035e667218cc6037664475841c0466621c9771e03465ff2572cb024a5dc816e7818b6714c565960272597495d2c05ae5b9e558d70376574b550350376552214792011650d093ef1036252f953ef001124c8012db001164a5852511057a4ea85250e06aa4830906e807be43e20f1660a0646094f162045a3f948ed1e07ca41bb4e8ce06da3d6e4dbee011236fc8d7a7036239224d7a6020e34d74cac80472308d4b10f06be32b20b10c06be2e6889fec156a3b4809b7c06da2a2008ed009022c4448ecd045a25d88864607be27fc481fc022a219207dbc044623b547dbb07ae1f6f45fd607a21b2a44ec907ae16e643dc007ae14c48353d057a108202cbe07a212a342cbb058a0c4081bbd07be0e6141bba026608000178004a20a204177f010605e041341012a03c080ac31dda1d4c801eb19fa19080000001bc01a140000
+private def iChunkLen9 : ℕ := 120
+set_option maxRecDepth 20000 in
+private lemma ichunk9_ok : checkIntervalChunk 9 iChunkData9 iChunkLen9 = true := by decide +kernel
+private def iChunkData10 : ℕ := 0x146fa287e3f1072900003e3880266f3223c32c0c0efc803c320099ef7d0bb9ca11df00003b9b2012aee74bb5251462fed87aba8012ae9c83a27404d2ec1e79dc70d46f0cb78fb81346f57978afd0376e51cb86710602e7727866f014edbc8b6a79012ad974761280892de1d757d2012ad4cc74e890fdae07234526026ed278b4094026ecdd232dfc04b2d02572dfb0d06d720329480382cb7f7200c0266c92cb1b68012ac6da716c40116c23670435036ec488304340272bd936ed0828d6e2c76ec78012eb6a0ad5e104a2b8f16d13f012eb2002c3600aaebb422c35611d2bfe4aba050266afb06b582072eb4506b57e0266ad60aac44012aa6736952f05eaa8c228bf2026ea1d667e2001169d3a6704d039a9f882704c013a9aeca6717130aab116625d012a989f65de20cfea424a5dd3013a9652254ae04ee91b8a347e0dfa9405618e3011683f220b3206e68888a0698084a863d5f8d711b68f6c5f8c104d281a75f4470dfa8ad45f437013a7ac81e68c13ea8d201e668012a787e5dd65097a7f5c9d8ca08367d125d4390ba276349ab1403926d109a68f096271a21a1f8012a688019d70014e6638594510bce6f5958fb6085a6ac858b2d011661a95821601465f62178fa0f3e63f09547f20f273eb54fa7084a5ad494b7704ae5648146f00aa2588e5394803624f775303d081e5402530380a5251bc91e0f17725d1b5195f06ee4aed5107c05f248a890bf502664420107700bb64d3210764039e41dc4f9da085a46644f9d504a2344a4bf17081e368c8ba8f0dfa3b120b60010523d554b5fa05ea2fc64a88704be2d848a406012e290209f861be63f98891ba037626c148d8009522b43488f90946248086dfa080e22404697d03821b808608503a6194145789245638cf457120bce200005300022a14c344a120b9e1dc044a0620a23208049b0036e128483c9b0a5e17020339a04b20e0802630022a074f414480b7e10464143c04ca0512002600b9e0bca402560a02098c80000031802d54000000be009880000
+private def iChunkLen10 : ℕ := 114
+set_option maxRecDepth 20000 in
+private lemma ichunk10_ok : checkIntervalChunk 10 iChunkData10 iChunkLen10 = true := by decide +kernel
+private def iChunkData11 : ℕ := 0x32f00003f37b013afa6cbe4cd066aff523e4ca015af3167c7750146f0a4bbdaf013aebc23aa261312fcdf7aa0a050eee337a543027ae95179b82012ee6e0b96a11052f5883968c0502e47077e3f0296df9077482063ae20036fa01cd6f7fa76f61013ad5d37526f0c56dd20b43cc026ed0f673a200b4ed8423353a04d2ce88326b004d2cc1a71cfb0c5ed364b1cf0026ec73f71348014ec4d230e6e063ac9acb0e6b1a06dab1704840656bff8ae7a5050ebd8c6e2cf0a06c2656e2c90266b8b46d92208babb202ca980626b3dd6b744012eac9caad9d039aaf076ad9c013aaa326a3f4014ea7c829a4c13deb648a8bb2026ea08b678881526b17227392012e9950a607108869bb964d2a0272948024860012e8fb0a39f31772a55e639c604ca92186352301468d4963056113e96e86183a087e8ae2209e6052681481f1f009c286149f1ea225a9e221f19008c67ee25d9f8013a754d5d06b08aa7c7c9d0653026a2f49cfad011670845bd48039e72e89bd471d62887b5aea919c683ae5a9f202a26bbc5a56205066e201a5600ee677b21a55004d6695899246024a6492188bc04be66f5588bb013a622f583f7013a5fcc97a6d013a56449544f013a53e354aca014e518214146012a4f21537c3125e5d6a52e2503be4cc0924bf100a58a6524ab014e480011b40027a45a050d02078e4a6050cfe012e4340908431da25b080f9c004ee3e820e710075240e14e70e43f67a174e0db051a3c234dd9703d639c48d8db026632aa4c13204d635080c1300146304c8bc77099e37664b7b503922def4a98d0266247c48880088a2935483c203a6222007a580d722b9207a4a0f9e26d885dfd0aca1d6884b3302660f48033b8088a13fc82eff0d5a18b202ef615ca1fc442a2a03a60cee4259e012e083b41c3a04be0a94817861336165740e050146038940973039205e20097210be11a2404aa1baa1b0d40000012c013080000
+private def iChunkLen11 : ℕ := 108
+set_option maxRecDepth 20000 in
+private lemma ichunk11_ok : checkIntervalChunk 11 iChunkData11 iChunkLen11 = true := by decide +kernel
+private def iChunkData12 : ℕ := 0x7500003fdfb007500003fdfa034700003f37b03fafe38be9970146f9203df68086b00003df59012ef6947d53903bef408bc0dd0b96fbac7c0d4066af17d7ac8403cee9dcb98330796ec677931c016ae4c838e0c0b92eef238e020542e752788f7066edd2b75b500b9edaa233ce6054ad308737df0bb6d819732c70166cb70b28b307e2d080323a00e6ed590b1e870296c8e9719881caee23e7194c1caedfb4b0f300166c3db70a5f0542c662305500296bece6f1200506c154af11e135acdf86ebf803cebc482e1fc0526b9c26d2db014eb4b76cdd208c6b73cab9a50272afad6b4a20796b2322aa8c014ea59c691690a36ad28a8c5a0a16a820278400caaaaa46783c07bea318a6e3805429e122643003e6990ca552307ae9b8f6501c0cfea09565014050e940823c10054a8f04a280601468a022230603ee8500a04ff06768781604fd15e6968a604dc0cca8c835fff4051a80001ec00067a7d805dd030b7e82805dcfc1c4e91865d7cc027a71049ba18065273835b51908fe76021b51603e66e865ab23012e698a5a12d06766c0819734184a7b0098d150526670c98846014e62121834e050e5f9556a6f225a788155b2d02725820156900a125d1894c9a0a065a9c542ad051a5328938c603d64bb751ffc090250ad51ff71d36648f51fbb027a493c91b08013a46c25161408d24e321160e02963f548f36c02663cdb4e988014e37e94dab303d635708c6ef0a2e3a620c1f811ba41ce4c1e8014e30800bd10286655a44b7a1077232f84ae3e192244480ae100146291949f76012e26a20959a0b1e2e0848bb50d9a2b90877fd02721f3e47320050221b48731e01461a524645d05061cc805f70027a17dc8559c012a1567450b2014e12f2046de1556242b43ce7052a107d42e4f012e092001f9804d20b9441aaf07720e0881aac03ee04388022d068e06ac4022b01d801c540000
+private def iChunkLen12 : ℕ := 106
+set_option maxRecDepth 20000 in
+private lemma ichunk12_ok : checkIntervalChunk 12 iChunkData12 iChunkLen12 = true := by decide +kernel
+private def iChunkData13 : ℕ := 0xa500003fd50034300003f2c608a100003dd4e015af768bd85906aafcb23d8560812fa0d7c87c0e0100003c844134f00003b2f20946f4c47ae1502a2ecd8ba8d407eaf2203a8d01966ff57798d502bae792393bc080eea357892e0556e4ef77ea706b2e24cb6ed906b2dd08359cc054ada667548b03eed7c4b4f49014ed282344c6101edfaa73f7302bacfe173502081ed523734fe2446ef7c72f6602b6c80031580014ec2c0b05c3014ec0216fb460fd6cd40af5f6015abae36e64f0416bd822e64e0ea2c5606dbc602bab844ad6980146b5a66d15c17d2caa06cbf802c2adccaacbc03eea8922929a068eab2f692980fd6b30828d5006569e2025e680bb6a358a5e6118dab06a65e3e014693b22499214dea5f56443d03e69117634bc0d0698e8a2f7c0f9a9b8462f7701668be262a5406be8e7ca1fe91e52a0bc60add03ee8414a00b9093a8948200b4096286ae5f6501bfa964d5ebbc03ce7c495e190027279b09dc600a5e817b5dc5902b671e85bd4206aa74801b81011067ee21b7fe02ba6cb95a88808326f5099e280146678b598ff117e7718598ea02965fc8174c807ca625e56a6e02965a9c9601c052a5d325601b0166580755af217d26a2214b4c013a504893bf9051a52dd536cf07f64db4517de06764b20112b8150255721032802a23e3f4eeb2081e43654eeae014e3bac8e98d0be640d20d4f213d6488c4d4e0014633f64cab5335264f48c9f7013a31648c06f067636880c06c014e2ed34b62a18b6391a482b3261a45f88827702ba220007dc0014e1f70478a102a21a5145f080e8a2490459db11362720859d513c629b1459ce16522c42059c60146101643b3c07e215334361c068e12a483101014e0afa426cd113617c201c8203fa086c812610bb60d88008241db01ce080000060405df40000037203520000000c600c540000
+private def iChunkLen13 : ℕ := 104
+set_option maxRecDepth 20000 in
+private lemma ichunk13_ok : checkIntervalChunk 13 iChunkData13 iChunkLen13 = true := by decide +kernel
+private def iChunkData14 : ℕ := 0x10300003fc460166ff123f6ce052f00003ebd802c2fc557e662097b00003daf1017ef4203cb080466f6dc7cb0709d6f998bc01311df00003ba660146eea8bb52b0556f1647afb302b6ebed7a4c8018ae3bcb897d085ae6777791c02bade4836e380df6e93236e2c0412d8d4b52f9098edb8e7481002bad362342a4057ad61b742a302cecb38722000836d0a9721fc0166c88031c900982cdf0b11ab014ec310b06d30812c5c86f6842356e1026f634016abaeb6e63f0416bda22e63e0da6c0596cb14098eb57e6b0010c56b834aaffd0166aaa76a5320b02b2c829fc00166a7f229a5e11f2b012679d31336ad5ca69980c46a53d6643f016697b8a597b084e9d202541006e29a6c64eab07f69505633ae017e8ceca2e4d098e92522237e19e29fd46188f1caea288a1885052a8a3a613570c2e8f9f60deb01667f735f86a059e82249f3060b3284d65e83d11ea87881d80c015a74b05cd60080e77609bd3c02b669f159d0801666742197aa0aca6f50592450d8a72001924019ca7cc218cc219ca7a1158208014e5c8816cc407f65f3655cae0d76649355ca602de572c951fc068e547f5373802ba4f25531e20eae59da52c7a07f651d21272c03ce4c78921d7196661e4921ab015a47201172802de4474507222b766ca0906a2054241c88f1c603d63f1d4ec7107f63c720d1c406b639c74cc711c4249cc4b6ee083234724b1ce0c56371c8ac7502b62c748a72c097a31c80a1d4015a27220973604162479481f0015a1f2847750054221d0871fe101e29cb4674f03ee1c8006210012e173085773196a2f1e45746083611e2027b4041609ee417d302b6074801288016a04a240d3d1a1e19d84000014e81489400000f6e0f3b400000cb60c948000001e801fc80000
+private def iChunkLen14 : ℕ := 99
+set_option maxRecDepth 20000 in
+private lemma ichunk14_ok : checkIntervalChunk 14 iChunkData14 iChunkLen14 = true := by decide +kernel
+private def iChunkData15 : ℕ := 0x3b900003f12f03c300003f0f4052d00003eb65071efc4c7d4eb06eef978bc99f06eef6a57be5402c2f0ff7b8b202feee2cbad6813deff203ad50016ae88839c7c02bae5b678b9202dee013775080446dd423642202ead7a0b5340015ad4d074da00886da71747fc02decc60b2644016ac991720a61af2e2e4b20790b56d20031b000f92cf306fee63722f3d22f2fe06e6c124ae88102cebb882e2e80deec3f36d7a60446b8ba6d216373aeb5a6d1590416b0522b07a0cb6b5ecaa53f072ead8569a1502eaa7ec69480072eaab8a8ee50166a254683b91256b31f683a4261ac6c22835e01669f88a788b017e99f22623204769cbd66231016a9192640b40446945ca40b30b4e972762ff11af2a52022a38071e8ec821f3c0412866b608f502a283a220364017e80d95fdd30b2a89349f83a0df68bfe5f83601667e109f2b1058a78801cbc002ba72f09c0a4014e70295bb16098275b85aff4014e6a9b5a4df099a6d6218ea65b8abe5658c9c057a67d49891e05ba5f82567db0cb6650e56248044659f75573d07165cbc9573b27027b48551530566546d53b8f150a6248135ec06e251a892af51082573211a50099a4c20109c80c824ee4509c4058a469890446083243d54ee2e043a3e4f4e8ac085a41120e324071e3b8c8d299057a36080c210016630848bc8f057a33464b70b1bce495c4b6db015a2dc34b18a02b62b020a10414ce38ca4906506ee258087a7d06e21d4045983099e200005980120a284145971017e150204e8a07161a8084e87058a0f848281e099e12434229e10a217c141d17043a074a40cb6087e0a0800738230022c0400000cf00cc6400000488048c8000001ac01cf40000
+private def iChunkLen15 : ℕ := 95
+set_option maxRecDepth 20000 in
+private lemma ichunk15_ok : checkIntervalChunk 15 iChunkData15 iChunkLen15 = true := by decide +kernel
+private def iChunkData16 : ℕ := 0x2e100003f4f105a900003e94905ad00003e93708aafbc83cc280476f0223af120d3af8de7af091472feb27a92a015aea50ba37105ceed3979d9f043ae76878c2f02fee19877ac208bae48036f200446deb0b695502c2dbc97638802ded8e2357ec2146f5f4b51dd015ad314b468526f6f30b72ef90166ca62723bd08aad02e71dee0892cd4831258014ec49770c921426d5fb706b005f2c1b22efa00166b9046de481492c77caccd80a4ebbe8ac72312d6becd6aff902eaad756aa480886b33c6aa440166aa922a4820a06b058a98f105dea7af687a7017ea1ea681e40772a4cca7659045a9c2665f4e1e8eb62025f1808c69f082598808c69944a4280017e90a163cc3074293822313e0a2a96636313b02c28800214800182852060ec1017e8240a03430a368ae06033d016a7f615f7c6016a7c821ec4a016673e65c9dc089e79a35c41c1e168dc09be2d087e76c49b8a402fe6e2a5ad32016a6b4c9a7770d0671081908405ba686f58ad3018e5cfc56e3808c662b55687c02fe5a2015d100fee65921574a0baa5fd89519a0166546894beb017e518d5407e014e4eb2135120b4e574452f55018a43481076c0a2e4bd7507660cfe46224e53002ce37e20d4240a163d948ce6d159e48fc8ce570a123abb4c30b08c635094b1fc0ba2323089b3a07162c80095901e2e406e489ff02ea23f94848809fe29a847ed40b4e26d086dca16ca2f584625906e61e4b45cc90b2a21220571802de15c804bc809c2189e43ac102fe0d47429c8072e101c8241b014e079d418cb02ce04c8807d009d60a72002221b3c1b748000012ea12f240000020201f440000
+private def iChunkLen16 : ℕ := 92
+set_option maxRecDepth 20000 in
+private lemma ichunk16_ok : checkIntervalChunk 16 iChunkData16 iChunkLen16 = true := by decide +kernel
+private def iChunkData17 : ℕ := 0x18b00003fa00018b00003f9fd02f6f7017d008018af1037be0f05f2ee04ba01e030ae808394281652fa00b8e11193afd0078e091f4d0000380d805c6e50a77c3b0476e20cb76410d46eb067763802f6df0f77048193af40236a2a0602dc12358600d8ad91572e8f0182ca28b22ab05eacd2471cb30a5ed020316b80d46d31c716b411ead618b10b6018ac43230ad205eac72d704db0322be3caed080752bb426cf420edac1376c946104eb54e693c21336b848293bc0ee6b254a8dd4015aa378687f00a4eac62287ea0d5aaf5b687e60602a670a81fe08fea969681fc0476a08027030045a91ab634e404828bbe61d3302fe88c821748105294a22114e048285d2605860d5a8eb4a057d17f697995ff7d01827fe75f9b220e69d885f38c225a9a909e1c905de7cf21dc200d4282dc9d62f018e71201be98075277089be9505f274145b8af017e684559b2e04666b3899b2d133679fd59b1901665f6c977cd043a625f577cc0a4e655216bfe02f65c7a56620018259881603c060a5696542cb017e4dc213126046650b35312521e66e2c530e402ea47e0913c0102a53a490dd102b644f05080008864ad1507fc049642000f66004663f104eaa2044639314d329016a33534c76f047636420c76e0a2e3c208c769018a279a4988d072e2d764988a05f22a88092b0017e21bf48122060a24ac87b461462306486f7c05c61ed2063e0016618f885e0902de160c44c80088a1be544c7c016a0a5d4239e08ba103441dc401820772017f211b61320006600d8a0d4880000049204874000001aa019c80000
+private def iChunkLen17 : ℕ := 89
+set_option maxRecDepth 20000 in
+private lemma ichunk17_ok : checkIntervalChunk 17 iChunkData17 iChunkLen17 = true := by decide +kernel
+private def iChunkData18 : ℕ := 0x8500003fdc60182ff723f79e020b00003f78f050b00003eb48098f00003d8b8030af6347cc800abafc5d7c6520c3ef948bb3da0472f00c7adba07aef3203adb8078eecf8b951f018ae3bf788d70796e6d237c8a10b2e9e5763ed093ae0acb5dd4078edd9a757b2060ada88351900aa2d776732e00aa2d464b269d04a2c2002f5a00edacb316ef760aa2c5106e95d0d8ac820ae959138ece422e94e1b46d1536d6e00dbebef06c4a50322b2b36be92031aac966a620124ab8d1699d70182a67a693cd0476a988293cc0f16afa4a817002fea05f6754805f2a36ca7546018e9d5226f2e2182bbe0a68d802fe9a4565ce2018e9738a56c9017e942c64a9822deb5c224a56018e8e146323904668b08a19dd077284f21f55a02f67edc9ef48151691201ef30018e7bd25e9340d7287fd5e92a0a4e81e75dd06048278c81d0e402f675be5cad2049672b49b899030a6fab5b288017e6ca21ac760322669098e200472608016fd0031a5d78569c210b26999563a404965a709579502fe54621456c060257695456b018a4e54933450472515b53344197663885270806524b4e5150704964542502e6031a3c320e4b405ea3f374e4b3018a392d4deab018e36288d29902fe33244c080016a2d1c4ae69168e423c8ae4d1ce248480ae3c02ea271549048016a1e0c8722d0926241206c24017e1b0a46624150a2a18854000ef2210f44806049612048360902ea0f0343008090215064300401820c0202a0602ea090141802018a030040600165a1808005e42fea302000000060c060080000
+private def iChunkLen18 : ℕ := 88
+set_option maxRecDepth 20000 in
+private lemma ichunk18_ok : checkIntervalChunk 18 iChunkData18 iChunkLen18 = true := by decide +kernel
+private def iChunkData19 : ℕ := 0x53b00003eacb06cb00003e47c0a0b00003d7d8018af5f97d19304caf9223d19201a6ec803abb0147afc4b79efc0946efa8798be1922ff74b98a204aee958792720182e309785d6018adfe23793a031ad994b59b81c42f2d0b599029730000359570c9adcbb7408107e2d34832da404b2c9d77147d12d6d66e70e232d7ae630ae1cf0f86c6b22dbe4017eb6fc6d5a90dfac068ac911098eba202c2d004b2b3d8abc8d0dfabd446bc8404cab0b56b00120d2ccfcaafcb04aeaa6f696ec02f6a74ca90a8018aa42a68a6420a2c38d68a2d34d2d02266a82017e97a36584a0c82a1082520003229161639020652948223900031a8e40a2c8004828b20619bf1a7a9de660d1d19129ac4a06e22b6aad92206a0066e84e05fa8301827ea15f4460c8288001ee000aba81c09db49018275449ced50c227b821bc1801826f081b5e40aa278635b5de04b26bea59cf60aa2722659cf1031a68cc996bc018e62921840e017e5f755779b079665af57798030a5c58964f0030a562014c1009465304526c4018e49b21209212d6593c51a4b060a469750187018240624fb54017e3d480eeec0796437c8eee917364fe88e26902fe37148cfec1bb64ccd4c360018a30e20bd56018a2dc94b0f30f8633fb491f4031a2480085a0017e216847f7103321e5086ce40f9a2ab086cd80dee2798466ac07ae1b3944dfc08fe150b42f1c313a3a2e42249018a08b241c9d0d8a11f48103d16ae1822003d60e780ede400000b980bc800000057e059c80000028c028740000
+private def iChunkLen19 : ℕ := 86
+set_option maxRecDepth 20000 in
+private lemma ichunk19_ok : checkIntervalChunk 19 iChunkData19 iChunkLen19 = true := by decide +kernel
+private def iChunkData20 : ℕ := 0x6d00003fe32006d00003fe26031aff8cbf13c06c300003e4160a0500003d7230b7100003d0c601a6f298bc3e904aeef5c7aa07165afc4f7968a117af5d57901c07fae8e47833b067ae5a8b7cc6018adf32376520e8aec20376481ce2f91236fb40346d8bcb5608018ad248342ac135ae26d73c2707e2d582735c20e3edbf7735bb035ecbd4b226c0656c89b708a3063ac5622fbc007fabef0adb8d0b02c2296db8a0332b8802d5200676bbb86d51f0652b5486bb630832b210aa817034aaba22a1ac031aa86b694d209c2aed9694ce018ea534a8e65066a9ec82617004ae985ca4e310fdaa1fe647bc0ca69b9263aed07ca8ebd61ae5478acf0e619eb031a8854614800f86952761474018a852020e180f9291f2207a4033281ec5fae20f9a8b889ee080c7a7eb89c7aa098278521bae40c9a7b855bae103326eba5ae20098e751f5ae1c04a2685658e2e01be5b91567e311ba6b88167d409c261f35617e0182586095b210e6e652495b1707fa520012820018a487151b6604ae4ba091b65018a4213501ef0e4e4ed0501e5162a55304fb7a03223ee48eed827be5ec20db763c9a71ec8d4b40c823bb64bbf5160645420bbe40946322c8a290018e257888f890322224c47c800c8e2bd207c781922388807c6001be1f2007628018e1bf4469791e0e355a45c9e016a159d4501e162a28a5449b01c4e2eff449a00aca18c8836c106520f47423c70f9e127200a6c0c200c1c8000008f808f24000005d005c80000002b8029e40000
+private def iChunkLen20 : ℕ := 85
+set_option maxRecDepth 20000 in
+private lemma ichunk20_ok : checkIntervalChunk 20 iChunkData20 iChunkLen20 = true := by decide +kernel
+private def iChunkData21 : ℕ := 0x41100003efc005cd00003e91906beff423e280077b00003e23a068efbf17d53f04caf5507c15f0346eb60ba044031ae811793080cfef200393000b3eeeb078c641e0d00003859b0832e4c2371f20376dad675e20018ed788357840d42e173750e123def8a0b50ac035ed43a743b2018ed0ecb3d170edade24b3d0d018acd9f72fe20836ca52308460812c7056fb1504b2b9d46d38a081ebd202d3880346b33d6bfc811c2c06c6b9230332aff22b29c018aaca76ac070b32b688aac011b6ec3b8a9eb904eea95ca91b3080ea61267762035e9c34a63ac0b569f7e64ff004d695a2242d211b6a2c8242c409c298eb63c3e018a8f10a35b1099a9259621fc017e7ea95f416097a85385ed840cb688801ed80081281f09e6f701a674d49ccc50d067b621b9181ece8bc85b2670eaa781b5a5730b3e718e59861034a67bc991dc066a6b02591db099a6e48191d807f664775712804d25ded56418017e5764557080e6e6132149ee0e9e5aa892fd1068e50dc5295304d24a55515c10332471210f3c0eae4d988fba3201e54200cde0066e36c64c10b1492408c8ad71067a30434a70304ee2d020a08213363a08099f00eaa33848937704b226808867f034a234048000269e43cf472b903321cc04660211c229c145f7426863d4a458bd0e9e200004580034a130203f0c018e0c8482b9501a60608011a4194419808000015f61641400000f6a0fc340000090209464000002ae02ca40000
+private def iChunkLen21 : ℕ := 82
+set_option maxRecDepth 20000 in
+private lemma ichunk21_ok : checkIntervalChunk 21 iChunkData21 iChunkLen21 = true := by decide +kernel
+private def iChunkData22 : ℕ := 0x71500003e3900502fabc7d69a0a06fe203cfd00346f3f57c24806aaf758bc246127100003b46801a6ed2f7adf7068ee9ccb8c1e1e1300003852f0346e30837e9801a6dfa6777d5050edc44b5cc918bef09235cae1082e66a755fc04d6d8e374f450832d5823343e0362cb60720000be6d2217193a0392c140af784084ac4a06f0c301a6ba822e34a10b2c8002dc800836bde16d5cc0346b7236cf12035eb3c4ac19824a6cec0aa66c06bead08299300be6a9aa6778805029f9226a1a065298d8a487e099a9c356487c1da2b0666485804d6957c641c701a68ec46345903628b68a203401be84b220c1201c681575fea725faa64c9fe6525faa2ef5f0fb18ee92201e3b8039e7aa25dd2013ee880d5cfa70d467dfc9c24a07f677481bb9c067670949a786050669e219372104673ee58cb601a65c8016b500b92633095deb0b665fd85508d01c652795433620f66d3b52efb0d3a55d0921ca107e5928521c61f46668951af803224874914780eae4f221006a067a451e4f9c7018234720cb1e084e3b1c8cb1b11d23e724b06a16ca41c80a9b8105237c749c740376272008f302e124bcb47433159e311d46dd9176e2dc8859e4050219d20535604ee167f4460c1df22a74431f801a60c8802b7c0836132c82b7908360fda41e321d8623cc4176a1bfa1d2540386200c207880000094e093640000060605e4800000296029340000
+private def iChunkLen22 : ℕ := 79
+set_option maxRecDepth 20000 in
+private lemma ichunk22_ok : checkIntervalChunk 22 iChunkData22 iChunkLen22 = true := by decide +kernel
+private def iChunkData23 : ℕ := 0xcd00003fcac044700003eeca050eff2b7e7e40ae700003d3080baafbb4bbe570362f1527b77206b6f4c83b770137900003b00f050eeddcba2b1031aea6779bc813eef83e78de30542e008b6b671106e6f2356a40182d5ac74fc9129ae37d741ec01a6cec57342e1256dc947265304eecb523189601c6c46cb0acd06aac7df703e7035ec0fa6f62001bebd882ef3c1c6ad9202ef18050eb3336b825052aafc22aa6201bea8e0a9ca1129eb6a4a8ed12db6d238a8e85050ea5706811f0332a20027a4003769e9066c82036e90d3635920f9e9b20a2eab034a8d64a27d804ee89f661343018e831a6058d084e86881f7d4193a94421ea0601ca78d21dc6e05667c3f5dc6d036e71f89ba30113e7fac9ba240a1275655ac7c04ee6e8c5a5a75182ba1659db1051a6b20197f8317297b15979001a6644898a4b03465d721681c01ca5332545f4087e5a07545f1176e67b453f08088a569c93849125660dd5383d5f02ac5152ff103824c5e523d20d724fc81088001ca3eb94f413050642220f4120ba248f48f40d0b92458b4e66b035e37e84d20001c62a494a256051a2db08a25512463b508a247036e26e208dec0f1a31184871501a620148798501a61cae46bec0b9e237b45e4e034a15e2449f203460f1742ec801a60bb2027fe01be084d41a6b018e04e880cd9104e127c80604335634800000018961948000000194018440000
+private def iChunkLen23 : ℕ := 79
+set_option maxRecDepth 20000 in
+private lemma ichunk23_ok : checkIntervalChunk 23 iChunkData23 iChunkLen23 = true := by decide +kernel
+private def iChunkData24 : ℕ := 0x1c6fea23f376032d00003f370032d00003f36c04e700003ec6004f500003ec2806b6fb197d01f0b9d00003d0010506f790bc90f0362f4087c20001caf0803baf001cadedb7745f08bae5e97745c0346db54b5f381292e970b581d01a6d0c273bfd08aad7ce73bfa1492e262334e01eb2ecf8734ca31370000334820392c9b7718c804eec632303aa06b6c2ad6ee8f01c6bba46e7880382b49c6c4621b7acd3cac4420da6b8202a840147abf28aa836052aad956a141050eaa12293360f3ab118a852331b2d448284c40a36a68f6701c01c6988665b1505069c0825b140a069504a2a00196a9f8a614e50f6a9183606f606ee87009fffe0dee8e021fff823aea30c9f8c906e683805f1ff050e80001eb0013128a815dcf406ee79009c8060a2e75815ac0e0a366b04982240d9a6e8358221110672021821c087e678657b2a0376608a5743208925d0c9514b036e561214a54164664081355406da529552e6f0f76598f5276e06e24b9c5128f0506482010b9811864f188f6a8034a3dad4e8c841727c804e814089241288e1cf0f8644a44d3dd06da3a320ccf001a6333c8c5fd050236b74c5fc0c0e2fc248e59034a25548876c084e28ce480770baa2c4808074035e1ae945dc20a361e6204fdc01a613f8448f0052a1770848ef035e1080034200362061940a88215a21db400000cec0d0840000096c09908000002a202a200000
+private def iChunkLen24 : ℕ := 79
+set_option maxRecDepth 20000 in
+private lemma ichunk24_ok : checkIntervalChunk 24 iChunkData24 iChunkLen24 = true := by decide +kernel
+private def iChunkData25 : ℕ := 0x23500003f78803dd00003f020057500003e924057700003e91d052afc177dabc01c6ea14ba11f0716edae799eb11d2f87cb99e00c5ef148392b41a9effb23929e01bedf49775f308c6e2e23678e01bed48034ad00542d0e872e12054acd50b1fb50392c9b97188816a2dbb0b1145213ae67b7112d1a02d8186f489018ebb5e6e64c40faf4e26c8f2036eb4326c27214dec6222c2600fc2bef4abb3d035eb09cab41c050ea9722904a1492b7c8289100c0ead07681f3089ea5dd673a5071ea248a6c7e054a9eb46655703769b2025e302d2ec28b64f8e050e978c648ba089e93f8a2c1f036e893f616b20c228cd22013e036e821a5fa2001c67e881f2fc134690655f2ed01d27af65e4b50fd685ac9d665036e77649cf4c03466cb15a48206e270421a4800a5273d35a47e0556692098f1f01be6200180e0050e5ae09562514f66590540bb08c65751539ac0f9e5e70539a5050e4ca491d3b0f9e53c210efa03824588107e806e24916507e7036e41fa4f9b214ae50334eb6b052a3e6c8e461052633c54b9c8038230388b2b00dee37520a47814f63adf4963f0c462920072d8117a2cac46bbc036e1af205d9c0a2a1e7d44f6e1136259444f660a4e17674331c114a13dc808a0211a2208800000ff61052400000c720cc80000008ee093e40000056805b4800000220022b40000
+private def iChunkLen25 : ℕ := 76
+set_option maxRecDepth 20000 in
+private lemma ichunk25_ok : checkIntervalChunk 25 iChunkData25 iChunkLen25 = true := by decide +kernel
+private def iChunkData26 : ℕ := 0x18300003f9e00382f7203cdd00aa2fe78bcdcc01e2f3747c6790556efc8ba91d120efacc7a1bc01c6e87239a720382e4c7784720caaec1d77d1701e2dd7276e7401bed9c835fcc0caae11cb511f0716d274b2c8601d2cb22325360902c7796f94d01deb8d86dc11171acecb6dbfc0aa2bc802c620135ac0286b02b18dac3d0aa8d401bea694a930508baade22930214f6b530a7d0e03629f4826e8806e2a2ee66e87115aaa3b65fe61a1eb1896588b01e28d0d62ceb0e2697fca259a03928968a17104d92d61e6161f17129ba260fb311de945760874039282201f9f001c67e7c5f2a901ca7ad89e41b0caa85c45e41501a673921c702204a90b21bf9401ca6fef5b87703a66c4c9a2a8102a773559b5a01c6616657e5506e26508177100aa268aa5770e01be5dc496fcf01c65682152c601d24f40935c1100a5a2352736038244605030201c640c08fbc301e23d214ed460fda4ba04ed3c0dfa48000e6001aaa52e14deae01be32448c1d50dfa39820ac18054a2ea64a4e305562b080966c01c6202f4798208c6276a4797f038218f545562039a1558846f00aba1c92046ec2dee35e341b4e038206e880d340fee11bc405f4231a23cc800000dea0e20000000a400a84400000346034d40000
+private def iChunkLen26 : ℕ := 71
+set_option maxRecDepth 20000 in
+private lemma ichunk26_ok : checkIntervalChunk 26 iChunkData26 iChunkLen26 = true := by decide +kernel
+private def iChunkData27 : ℕ := 0x1af00003f927055300003ea2a0c9500003cc40071ef6cf7bd530556f3123b5da0c9afa8cbb5d50566ef557a6e8039aeb98b9f700542e7dc7890701ded8ed75c3e01d2d53234d520cb6dca8b3e6101d2cdbcb2f7d15cae064727f701d2c28e702c53d82fe4a6fac2120aca026dd7c2d26e4202d5c801d2b3a96c7330392ac386a200120abb1b6a1f40542a88028bb00feeaff0a7cc930ced17767c780916a4c866df3039e9d596668801d29234a4165091695eb632890c8e99a223286039e8e7e62b202b36b76222ad83442bed4a234b1b16a110a14c13f22c64821444039e871260d7208fe8ac82060401ca7bf21e85e057a783d5cab801e26d201ad18059e70d45ad17071e696c588131cea7fa7587f5058a65b8980ad2272835c9808105ba6205571e1039e5a9f55bb2056656ec94583035e533a53e2001f64f88136bc265a748893685039e4bd652092058a40c20ece20c9248248ecdd0ca644734de1b037639608d6c007423d114d6bf2b365e520c7b8039a32000b94001c62342085aa159e35b047e3b01e21f93476ef039e1be4860d8120e2aa0860cc038218364522018e626f14349a01c6097f41ea205420d2c81ea1256a2e5041e6b0c4610da40fe801ca02254013b135214880012c059c05d200000
+private def iChunkLen27 : ℕ := 72
+set_option maxRecDepth 20000 in
+private lemma ichunk27_ok : checkIntervalChunk 27 iChunkData27 iChunkLen27 = true := by decide +kernel
+private def iChunkData28 : ℕ := 0x49b00003ec6a039efb24bdd5809ff00003d5b20bbb00003ce180d9900003c668071ef7567bee70946ebecb89ab0392e452382140ccae81f76b43075ae085763af1f6af38834cc42a22fef374ca61daaefba745311082dcb8b2e810eaad8ec726ed01dec5f231032124ad520308900946c9bd70104125ecd88aea3c0b02be5cacbf401cab2fe6c46517d2c2276a605126aba9269e7c01d2a7a2296f60eaeaf34a803a01be9c48669903526d1546692701ca94b864b511b8eab6b63c1715daa3d9634932876b6c8234680e8a988022580018e896221dfa051a8d2961df90c7a90f0a0ed91d0ea010a073201c67e0e5f0ac095281d49e19101d272bc9c367090276825b44f01d2676d5962b075a6b3218ea0120e6ef7570741eb27a48168d407425c201526012465fe45343c05ba50d552cc10cca585c52cbc09164d1210eaa41c6859b5068717ba54988f0870aca41ca4da0e02022f020b486389663a88a50b0b1e32c349dfe093a2b414877d2686494f487491f463e080785c039a200007100091623c04697e2a0a458c8693f039e1c404620222de3a4645a5621223684852dc039e14c14440801de110203c8a01e20d4342d8f1b7a278082d730eaa18808260a093809848000005b805c640000022e020800000
+private def iChunkLen28 : ℕ := 72
+set_option maxRecDepth 20000 in
+private lemma ichunk28_ok : checkIntervalChunk 28 iChunkData28 iChunkLen28 = true := by decide +kernel
+private def iChunkData29 : ℕ := 0x18d00003f93d01c6fc617e9c6052d00003e9c3107b00003bb4b0772f4a37b3970b3ef8823b3940766f0c4ba41e05bae52a77d7605c6e14cb6e01184aece674f060b2add6f7475e0946d99233fa603d6d1d8b37f0039acdfc728802572e90830970147ad5b5701dc039ec268afa3401debe8d6f27e14aeca202d39801deb2fcac43d1492c6446c42e0ef2bab22ad1801e2a76e696050b4eaf2268e4e03d6a394a7eec01c69fbb6773a0d0aab48277341a42b6d766f7003d69809650c207969be2250c005ba9430a39af0946905861aee039e88a8613420b268c80203e001ca7d221ecda01e275749ce250cfe80f95ce1f129e84d09c66c01c6719e5becc03926dc81a7c80e8a794b5a7c103a6661c9891c01e26247581720eae69f256a6d01ca4f20134d812465a9d51dd6128652f44ff3c17d256c88f78d20e65e720efd403d6382c8d168039a345a4c2201bca4b4c4ba6019e247788b2c001d22cb64ab3510a63bff4ab2b1b9a43a549bd3213a3fd20759c05ae214206e2201de19a085ee10ef225134573905ba120003120238a3088030f41df228e482962039a0a6081a4410d215d04129c1cc41d71400000dd60e3040000066806914000002b402c200000
+private def iChunkLen29 : ℕ := 69
+set_option maxRecDepth 20000 in
+private lemma ichunk29_ok : checkIntervalChunk 29 iChunkData29 iChunkLen29 = true := by decide +kernel
+private def iChunkData30 : ℕ := 0x3eefa20bd8c401def6317d0e60f1300003c11505baf2423b16e14eb00003a94a03d6e67678a201eb10000381cc03cee28837a68229b00003716103bede9a76ab201c6daacb62d71312ea64b5af003bed6bf74b4801c6d2d23436e3305000032b8003eecaf8b1c303526fe1071bcf2d86ee536fc8905babf346e54a01e2b75d6d59e1c5ecee56c5d60b32bb48abe1814c2c3202b6381a3ec70c6ae5a01f6a7b2696f407e2ab9ca8f1e0b92af8768f1c01dea3c82874c01be9fde677a501c6980b6585a1df2b3722506803d69039631420f1a9bf4a313a0d469422219ca01f6848020a300b2a8c50a025c03ce80985f2c201de7cb09eaf301de78c95db5601d270fb5bc1f1fde886859cc8059e692e58d5314ae74e217dae058a5d7c95e91168e65481379001e24de892fd9075251cd5280f01f64a045204801e24620110b8186259975011403d6423c4f96221fa61624f93a311e6d148e98005ea3e588e20d03ce36920cabc01e232af4c2f727f255b20b33609622ecc8945901d22326484d51a5a3a7547cfa03921f4486d8c01e21b63465ca039e178204e841646270803ef0095213a1427bd21762aea41fd80b3e0fc08107c078e0800001000b7a0be04000003fa0420400000038004080000
+private def iChunkLen30 : ℕ := 71
+set_option maxRecDepth 20000 in
+private lemma ichunk30_ok : checkIntervalChunk 30 iChunkData30 iChunkLen30 = true := by decide +kernel
+private def iChunkData31 : ℕ := 0x1f700003f80001f900003f7f107c500003dfc609a900003d7f407aef800bc0060d76fc007b8040f9af0023801801f6e0083782405cee406778230b96e804b70241732f401770171336ec0376026078edc0a7503b0202cc157285b09aad40f7285807aed012320600f6ad80cb205a0d8ac818ae89301cab828ad8ab0d5ac0202c8b80d5abc246b8cc152ec41c6b8c30bb6b42d6a0ee07e2a83ca811e0fa6b032281180796a04826150135aac376614605ae9c4e6595e05ba9854a49790b4e945b621be01d28870a19d102028478609f0098e8c69609ed222aa442601d814ae90621ea22098280801da5005ea78909ca7501e270a21ba9a0d8a7c885ba9409c274995aabc03d66cab5a2d201de5cd256b5d150268b494ba307e254e7533f305ae50f212c0a18b664be52bf605ae4cfd51c3801e2451450c6805ba490890c67190658dc8fc8303d639388d51403a635454c5482dc260c80c5001c42412008de8093a296c87e39039e21880765801f611c203f261c3a2d5f43f0a201e315203f0201ca0dd142f63098215b342f601a56257a4276a05ce05f04001f3aa03d2c400001cb61d964000018ec19a48000009b009e08000001f6020000000
+private def iChunkLen31 : ℕ := 68
+set_option maxRecDepth 20000 in
+private lemma ichunk31_ok : checkIntervalChunk 31 iChunkData31 iChunkLen31 = true := by decide +kernel
+private def iChunkData32 : ℕ := 0x41100003efa00de500003c6f00202f1c23beea05eaf5d17bee90de2fdf07bee401dee9a4b9e75251ef9e0b4d350baadd7a7454405bad15232cfa0d72d96cb2cf5156ae18832cec2306edb3724ba0d5ad55f71cc301dec52c70c980f3ecd456f4490d3ac938aec33078ec1202e4202a7ae5966e3e60202b908adc0b05cebd146dc0a461d00002dadf0202b4fd6cbde099eace768b31115ab0f227b0203cea0c8272f80d8aa8dca6adf0ba2a4d2662ce05ba98b4a4a9905de94ab63a750da69cbe63a7005ea90a222a5205ba84885f9ef0d768c995f9ea03ce80801f1e001f678709d9b3172688909c17603fa6c5b5a1520f9a74695913103fa644e5812007be68549811e0f9a7062181181b6e7c78581080202604817914020e583c958e705f25c42558e60d8a5437518930b9250321108c03fa40200f0700b9648288f06c03e63c1c4e06203be34154c048153244244b8331cea4c2d4b8260d4238188a83101de280c8982d0b9e301209024097a2c0f4882105c620080681401de18048580f0b921c0644004021e0800818010baa100200ffc22b6240a4000013821403400000bc20c014000003d6040040000
+private def iChunkLen32 : ℕ := 66
+set_option maxRecDepth 20000 in
+private lemma ichunk32_ok : checkIntervalChunk 32 iChunkData32 iChunkLen32 = true := by decide +kernel
+private def iChunkData33 : ℕ := 0x3d00003fefe024b00003f68103eeffc0bee8401e2fba17e64601d2f3637c54f0a12f7823b4d2161f00003a42f084aef44b9c1e01f6e2ea7836d09faeb267836a0bb6e70836ab8098edeccb520b09d6d275720b50db2d692320b203beca3c71880156adaaf7103903fac6203081013c6ce58ae7280da6bde8abe21115ab9cd69d4a1b46c204695080bf6a9626744e5f0500002727211baad7ca6c1503ee9d14a63ec1972b19765ba51d6eb5b225b9e0b9e98fb632be138ea12e632b6099e94e222a8e23a2a5482017807e284801f140159e90c95e90415ca88985c84b19c68cb09c84507e278395c02b11ba80685b7f50d8a7422197460b92700b58f1c07f667de57ec71ba67c5097eb003ee5b9c95e1c0c1a63c815e18062657875459d101e5fb253d6d1be66bf493d5c01e24f5d5354b05de43200f4080f9a4b488ebda03d63af88db940f9e47344db8d1f6653720cb2801f62ebf4b2d70c1a36e54aaae03e62aac89a6819ca3f0c4922f03fa269a48a2001f62288081fc1b6e32d20593405c61653440e50d721e76440e005c61242030a2021e0a208206101f606104102019b21a64800000e160e314000001fa020000000
+private def iChunkLen33 : ℕ := 67
+set_option maxRecDepth 20000 in
+private lemma ichunk33_ok : checkIntervalChunk 33 iChunkData33 iChunkLen33 = true := by decide +kernel
+private def iChunkData34 : ℕ := 0xbf00003fcaa049d00003ebec049d00003ebe903fafd137e39203eef8e4bd2d80adf00003d1a00836f0883a0b0081eec5a78ffb081ee3ff76e930dfae82cb6635080edba574d2f03eecf2032bd0285ef4b672b9f022acaf4723790e6ed34c712c5129ad778b12c11a9edfd2312b60416c6c8b0a7405eaba476d01c05eab61cabf730fb6be722b71807beb1f26a67705c6a574a7cd909c2a99e67cd72192c29d67cb604129d22263e407eaa14b663e3020298f965b9319d6adc824adc080e8c80210c005ce84309f7d503fa7be21deec0f8680095bdb117ba88585bda7020e6f6e5b56c256a90a85a4a72b6a94d099c4c05f26b481943c03fa672258bf209c262fc9627b03d65ab215a341d867394951cf01f65268941590fb65ed753909273a77bb538df0a124a200ff180e264e444ff151a56568d4ee7904163db54e648020e39920de0203e6356f4c5320412314c8b4a803d629080939805f224e647ace27da41d8861d609d620c4859c303fa1882051843c0245fc41f9003d6080000f800fd6146140f79020203e0407412af42d2a400001b561ca3400000f401040800000b660c2040000
+private def iChunkLen34 : ℕ := 65
+set_option maxRecDepth 20000 in
+private lemma ichunk34_ok : checkIntervalChunk 34 iChunkData34 iChunkLen34 = true := by decide +kernel
+private def iChunkData35 : ℕ := 0x40b00003efa1081900003de9e0a2ef14f79ad80a2eed12389e61c770000389bc03e6e498b8170185ef9ca7815f0a16e8d5778f5060ae05c76807246efe0835f68060adc2035718225af58cb46072e77000033d350a36d7e47353b0a12d3a8b244f0836cf6d71bdb0836cb3230af00e6ec6f76e0a601e2b60e6cfc50202b1d4abedf0c3eba482b668107ebe826b6651862c2bcaa576020ea96229d1603eea0f0a72e007a2a529672df0f9ead9b672d9020e9cb866a7006269880248b008129010a1e86143e8bd95db140a127f349d2b1021a72925c1dd063a6e5c9a0311a7e836b5a01d207e87a2197a816527afe58f4f146276c8186e80a066a2757e88080e65f21762003ee5520143b008125954543af430a944853ac101f64885519ae1dde61bd508c603fa44521007c05f23bec8d683041637ba4ce20020233880c5bc1daa50ec4c5a0021a2b248a42f19ca401f4935501f622c2082a604161e914698213fa26f3447f41c3a2f56447e837de4cb88479e0c0e1a608373c02020dd042ee1060a120002ee00fee1630415bd58d85d8880000090a09a08000004fe0571400000144014200000
+private def iChunkLen35 : ℕ := 65
+set_option maxRecDepth 20000 in
+private lemma ichunk35_ok : checkIntervalChunk 35 iChunkData35 iChunkLen35 = true := by decide +kernel
+private def iChunkData36 : ℕ := 0x232fa057df7b0c7afe523c5ac1066f5b8b921a0e6ef16c78985021ed7a775607125ee8d4755fd1066e488b4d6a022ad35cb44dd1ad2ed20344c814c2e03d72b140c3ec67e6e684063abdeb6ddf5022ab5596ccd31ea6cf126bb951472c234ab314020eacc86aa900626b110aaa8f01f6a8802997001c6a438688511636b9a228842022a9ff0a7733021e9762254fa063a9ba9654f949badbf223ab00602931b632c402328a8e621ac0c468ed4a08044b62cac81edbc0a4e82025dd4f0e6e86481dd4c08367dbc9d4c607ea75321b2a00c2e79775b29e084a686457f6f020e5fdc576e9080e642016e6010426ca896e5a03fa5b9895d54020e5755554ce1a3e70ed554b9021e5312143c210424ecf4f711120a4a8c8dd85044639848d50c123a42080bb7c04122880891000c0e3102090fc248e464a47fd826d23dc645556084a1bc044d0306261780844851492244043bfc269235434335d147a200002b0026922cc14116801f602464009c11f01341400000dee0f020000009f80ac34000005fc068480000
+private def iChunkLen36 : ℕ := 60
+set_option maxRecDepth 20000 in
+private lemma ichunk36_ok : checkIntervalChunk 36 iChunkData36 iChunkLen36 = true := by decide +kernel
+private def iChunkData37 : ℕ := 0x46d00003ee4a068100003e5960a5efdc47cb7b0a12f968bba0f12d500003b1500c3ef50d79fee1701000039fb60416e7fcb8e880e6eec5777466043adf4836bb8022adaee763050c92e3a275a4e234ef0b232eb2060acde231d72043ac989714c20ea2d23b70c0b12aad694b0c07020eb8286d7f10ea2c530ad7eb0836bc802cf4010bec0d86bddd084eb3d0aac86022aab222a3da0832a6cb6787706269e1e65e73107ea274a446a020e8cc762a7210be99c8221c00236841d607cb084a88721ff20129e911c9f66f08127fc89dc7e1efe95725d3bc020e6e789b13b0c8277201a89001f66a2559fee023665d218ea210b272cc585f518be7b74585eb043a617f574b204125d2c9636856deaf79551440a0658da5383207fa503651e4b123a54881045c0a2e47934f320124a4be48e1d70a2e3ef14d09d105243420c7f80c5e3aa08b6bc03d62db04a582104e36504943d0e3e320008ba00412251148308106629608608a02021824857f50a1620c2057f2107e1c7342ce102360b3a4244d021a06ec813170c7a0f8800a780202029f401e212b213d6401d8
+private def iChunkLen37 : ℕ := 63
+set_option maxRecDepth 20000 in
+private lemma ichunk37_ok : checkIntervalChunk 37 iChunkData37 iChunkLen37 = true := by decide +kernel
+private def iChunkData38 : ℕ := 0x39300003f0c4079700003df1e043af7c83cd780bd300003cd710412eef4baa2c0a36f35e7a1571492fc327987c043ad480340600aaed8e87378e0446d01872ec20202cbb0b25f3130add50b25e9021ec2e2302ba0c92c7496e84e0656be7b6df842c12e6222df4e3262ea8b6d671066ab1482aabc0e96ba14aaab70412ace26a1f20e6eb5ae69921387ae1b9698cc043aa87ca905c022a9b4d6646b0c929fb224a0c12e2a4176413e0c2296e8a26ec0e3e8e201fb080c7a89bc5f244088680f55e0bb0c8e85589e0b81d1e92845cf1a0ea2782f5a356022a598215d46108266a65547d022a552154bc3212273cc942e214de5de351ff4021a48001174027766f6a5171334427c92116f2020e43a0505c10e9e50c0905bb1f2a6244905a508863ae14c88b193a4c604c87b10e23f408b70a3a426b080b6b0084e32234a5970ca636820a594066e20aa468760ec22966468710a521c4c8458b022a067c411381f6625080111c27aa2dc48110b084e0ad88087e16ca17ef4000012ca1392000000e760f3540000020a022000000
+private def iChunkLen38 : ℕ := 61
+set_option maxRecDepth 20000 in
+private lemma ichunk38_ok : checkIntervalChunk 38 iChunkData38 iChunkLen38 = true := by decide +kernel
+private def iChunkData39 : ℕ := 0x82300003dcc7082b00003dcad0676f970bcaef020ef0803b9100ea2fde97b90a129f00003b0140892ec0878c630652e790b83751d79000038231084ae319768ab020eda2b75fbf021ad13e73c0c0892d5b4b331e25faf4f8732f80466ccc832148084abf676d9f32632dea22d9cc1502c3dcab6441b46c8526ad530232a92029b980eaab67d69b92088aad94692af5cc30000276b6022a9bc56662e0c7aa4ac65d44022a9752254620ec2a038a42910eaa92df60d36087e89fa60457045a7ca49e0cc4162baf21d772023673c21c626135a85881c61c08ba78335bd431e0e8e6c9bd2c3fceb2089bcd4088a6f51599bf19ee8116599af063a667057f1f14fe6ae0952b8020254b1549e60412504212f4c10d25d9052f4514c6620012f40020e42f6502fc06764764902fb0eda4bd34f13e1b8e59208f12f043a3a1a4d6b2088a3e880d6b0043a35ac8c4fc02022865498bb0a4e313f498b8047223f887e3010d22cd206c780aa21f8c451f6084a16b4437730c7a1b20037700cb60ddd4026e10be12488026a090809720000004e0050740000009c009c80000
+private def iChunkLen39 : ℕ := 63
+set_option maxRecDepth 20000 in
+private lemma ichunk39_ok : checkIntervalChunk 39 iChunkData39 iChunkLen39 = true := by decide +kernel
+private def iChunkData40 : ℕ := 0x19700003f980019d00003f976043afe623e76c0c6700003cc3f0466ec4839f081196f554b8cea0676e33cb71d11352e7c274da124f2f9db74d870656d5ad73b980edadeb773b93312500003323c0cf2d128b0e6c157ada3230e64022ac39c7056931bef0ce6f3191352c8202cf3817bacca46cf331526bf18aa21c0caab18f6901c0b029b04a3f0324a6b61223ee208d2968363603022a8d8162d032072ad0ca2ce71c42a40821aec1e629f865ffe837eeba955ffac021a77009d303063a7b805d30214f689009c9f812ee84805c0fc35aaa88a5c0b8220a92021b7e8089272815a60b03fa5c0815e28021a578a5552d0ea2608654331131265049432d173269835432806764a1210d5a0ee64e8f4fb63045a41188f27035126e020d73a063a33a44b3aa045a2aad498c808aa2f28898c61fa6459548fb608862632074f0618e8000062002caa3c9c4360e156a21b742d46113e18c241b652ef6382001b30023606db4127a0f161448012744f22530c800001c281d3c800000f480fce400000b140b54800000258026200000
+private def iChunkLen40 : ℕ := 61
+set_option maxRecDepth 20000 in
+private lemma ichunk40_ok : checkIntervalChunk 40 iChunkData40 iChunkLen40 = true := by decide +kernel
+private def iChunkData41 : ℕ := 0x24500003f5c8024700003f5c0025100003f5a006af00003e363021ef8dd7da4b0892f448bac7e15b2fd7239a24021ae68c791091c5500003872e0446e1f8b759417eaefb475a1317f6eb20347c80d76dd6573eae066ed43f7358c13ded8d2310f20f1acfacafeaf0cf2cb1a6f58e021eb4422c7e6068eb8d36c7e5115abd64aac7a0232a690691200cf2afb1687fc22d2c1f6675a12702c6882759806769d7065a62045a8fc222ccc08aa945162ccb021e86a4a11751c2ea200211601bfa98e09ecef04667d881e3e8088682165e3e7115a8b335e3e12f96ab209e3ac022a78fa5dacd066e6fdf5a42d0aba746c9a42b020e5dac56d980236592015b68021e5494549391a1e66c552de3022a46f2112b226ce6b52109740236426750087227262388f752043a34c80c0f808c639524c0f70232303e4b7e526da500889c84089e2bb488a860892272b478631e4a3ddc8784c066a22a206f52066a1e1945d30021e150844b103a124b7d43895021e0bf8426d117ce1990800000f2810800000006ba07708000002b402e940000
+private def iChunkLen41 : ℕ := 61
+set_option maxRecDepth 20000 in
+private lemma ichunk41_ok : checkIntervalChunk 41 iChunkData41 iChunkLen41 = true := by decide +kernel
+private def iChunkData42 : ℕ := 0x466ff923ebbc08d2f64cbb41e169b00003a10813defaef7984b020edf237734a13b2f1aa7734008d2e3c4b6a060466da8235784280f0000357482a4f000034e0c1e86e86671fe8024ac36070441068ec800304400236bec0af1c3114acca06e87d2feaed082e848447b00002de740472ba216d608293ed140a952f2d9ed5e1695250f3eb0e3682de0aaea7a66706a0aa2a30825df41346ac44a5ded1e1ab582254a40aba9e6a64b7f02328bf56269b119699cca1d5a15da90921e604046679845d3a2117a7e201aec00aca74e89a58f021a6717593270aba6bb2180ba0656627c96e53020e594815bec3ef6952f5491c339e87589400a068e54ae5371e0466501492dec02324b7b524ba19d65de2509133c5e82bc508c3021e42494fff3089246e20f6c03c5e704d4bf3f06562b50891b5020e222207f5a1346348007f5013122fe846cf50cfe18f482cc4022a0b324239d17d21d8b41138360a3db0810f90476069c8081c35ce391840000248a26b94000013a8145e400000f7c0fc8000000216020740000
+private def iChunkLen42 : ℕ := 60
+set_option maxRecDepth 20000 in
+private lemma ichunk42_ok : checkIntervalChunk 42 iChunkData42 iChunkLen42 = true := by decide +kernel
+private def iChunkData43 : ℕ := 0x466f2003b54008d2f6b07b53f13cb00003abd71cef00003864a1d2afb60b7395143eed50760e50236d5e4b4e3508bada93744d70f76df4233b760476d13673220165ae3f1732141cfae8a0b28af3569000031e77024ac32cb035706b6c7da70356021ab9d22ddee1a7acc882c1d01636be7f69c7406b6abcc693270f92b5256932208c6a7202772008d2a274664730472991d651c80d8a9dc8a3f1823a2b078a2c520b2694722231a022a81c81fdcc117e8fc75f471023678749d87f08927d1e5cf2b273a8b1c9847804726128572000d466a79571fc067a57d8543720aee5c80143701ece6f2213a0c349a8672539dd256673cb530b20202453b50b9f13ee49e20d3ca30ce65d08ca4c021e32a24c13d1cd64e894c128255e53308ae8304462dfc8a55c09022957480330236200d476eb08ba24b206da0043a1220035f036e64094819cd0b2a0d7c4078b184a1b688077f37063bee40740344c37480000015c416c440000087808d8800000418043540000
+private def iChunkLen43 : ℕ := 57
+set_option maxRecDepth 20000 in
+private lemma ichunk43_ok : checkIntervalChunk 43 iChunkData43 iChunkLen43 = true := by decide +kernel
+private def iChunkData44 : ℕ := 0x36300003f19b036300003f19906b2f54a7b8b60b32fa083b8b413defec67a5b8154b00003a4f00b3ef08cb92cb19a10000392aa207d0000375e20d8ae7123636c0232d420347080f92e255747022dbf000033d20022acf64734191f2aebcf72a8a1aaadd98b04b60b5acaa8afb4f1882d8dc6fb430b56c1322d57a147ac5ed6c28a0902b7bcab91e06aaa98e689de045aa4d4a806c0d46ae48280681aaabc776805b023296a965133066a9b622513220f2b30263e3504b28d38622001636a01b621f40fa691f0a05ab068e83c85f2d20aee88801f2d0026675a21cd1a14267f109a75b143e7a59594820b4e6c34981b106be62c816edc168e70eb565661442677e5492808c654a752cf3021a4688910b908c64b3d5074f1a7a595c8f46e15ca4ff20e1a40236386c4d849256a5e124d8250cfe41d44cede04a233b88bc141aaa3d20083a00b2a2a5207a4a0b02259f4678108c61c3a44b5706b21788041f4022a0e2482f2f021a097341c6a1a2620ec812f60f3e12d6409a02c462f054000004a404c2000000014001140000
+private def iChunkLen44 : ℕ := 61
+set_option maxRecDepth 20000 in
+private lemma ichunk44_ok : checkIntervalChunk 44 iChunkData44 iChunkLen44 = true := by decide +kernel
+private def iChunkData45 : ℕ := 0x20900003f7b6046f00003edb20b0100003d15b024af1f23be3208baf6bd7b49b0496ed277a1720482e85cb8e480b7ee39275e620496d9fe754d20902dec8354d02632fb88b4b1b0466d06b72e8806dac6d96feb01256cba22e1f80476b8802cee00fa6c210ac54b024aaef0ab23311c2bd486a89d288ad534aa87c0f9ab3b868bf404be9bd4a5c380db2a09b6491c04a29248236080926970e636071daaaa2962c6804467f321e9b40fa688bc9e0252afaa5621dffe04767a6d5d6a21a7e8d825c37f026e70e45ba0802366c201a6f8185e83f75a6e90b1e675c56dcb0b2a629895abf048259121513c285e75a892b000d76544f5181c0d5a4f8c90514047241464f21208d246080f2101f665dd54f1fa023633020c2860b023c848c2830b3e2e414897d04661b4045a021f7637c3459ea11f224c0446fd049611c1434081d0e200000480465c4aca40000276a298080000154c1680800000c5a0d020000007dc0843400000378038480000
+private def iChunkLen45 : ℕ := 56
+set_option maxRecDepth 20000 in
+private lemma ichunk45_ok : checkIntervalChunk 45 iChunkData45 iChunkLen45 = true := by decide +kernel
+private def iChunkData46 : ℕ := 0x47900003ec200926ffe23d8c00482f630bc560149b00003a7b71246fb0979e990232e7a8794f106beec80394f006e2e2d0b6e352692f158720a806e2ca9e70d731912ddf970d650476c5c8303c80da6cf74b03c4024ac0f26fa1d06b6bc1cad37104a2b7476c9c8248ed9222c9a8021ead9d6accb0b56b27229976022a9f20272d83446d44b672960f9aa3f464c3506ee90a5625a1049686ff608b20266822c9ff0d14ae95789ff0309167d5a5ced726da9a4c5c511388aa8c89b1a1091673b65a84b04726542181c40b3e6a135782006e26071564e004965ba095b4009525200121800466486090e4416de56d04fafc4b3a8bd20f0e204b239f34d49219064d304cae6049635248c158421a6ee48a41b049626ba487b21d863ec207e02021e1d1f46ae2143e305646ad804ae185204e145fce788804d38100a21ec84475027a0eb8831491fde2b8802798021e052000ae8100a138540ae23fe8439140000092a09ec40000004e005440000
+private def iChunkLen46 : ℕ := 56
+set_option maxRecDepth 20000 in
+private lemma ichunk46_ok : checkIntervalChunk 46 iChunkData46 iChunkLen46 = true := by decide +kernel
+private def iChunkData47 : ℕ := 0x21eaf082b25c0b92aa26677c704aea06366e08047296a16470209269b8224700024a91c0a3d410446880020c80024a79615dbc614628ce05dbbc100a7e409b4c907166ac498ddb14ce748217a5a124a6fa3570a144c6a544970380b26610815374026e526f54002022a4d9212c8e071e43d88f2370dfa48b54e87c1b8e574c8e86e2faa65e64cb224b6283204cad104a235444c1a2021e30688b7eb022a26b20911206e22b8d4911116ae3a20087503b4e5c2a4739e02661822456d40df621d744d1c0b9e1cfc8436904ae1348039b8026e0e6e43005022a04bb4093a3ba43efc4000008fa099480000
+private def iChunkLen47 : ℕ := 36
+set_option maxRecDepth 20000 in
+private lemma ichunk47_ok : checkIntervalChunk 47 iChunkData47 iChunkLen47 = true := by decide +kernel
+
+private def iChunkTable : List (ℕ × ℕ) := [(iChunkData0, iChunkLen0), (iChunkData1, iChunkLen1), (iChunkData2, iChunkLen2), (iChunkData3, iChunkLen3), (iChunkData4, iChunkLen4), (iChunkData5, iChunkLen5), (iChunkData6, iChunkLen6), (iChunkData7, iChunkLen7), (iChunkData8, iChunkLen8), (iChunkData9, iChunkLen9), (iChunkData10, iChunkLen10), (iChunkData11, iChunkLen11), (iChunkData12, iChunkLen12), (iChunkData13, iChunkLen13), (iChunkData14, iChunkLen14), (iChunkData15, iChunkLen15), (iChunkData16, iChunkLen16), (iChunkData17, iChunkLen17), (iChunkData18, iChunkLen18), (iChunkData19, iChunkLen19), (iChunkData20, iChunkLen20), (iChunkData21, iChunkLen21), (iChunkData22, iChunkLen22), (iChunkData23, iChunkLen23), (iChunkData24, iChunkLen24), (iChunkData25, iChunkLen25), (iChunkData26, iChunkLen26), (iChunkData27, iChunkLen27), (iChunkData28, iChunkLen28), (iChunkData29, iChunkLen29), (iChunkData30, iChunkLen30), (iChunkData31, iChunkLen31), (iChunkData32, iChunkLen32), (iChunkData33, iChunkLen33), (iChunkData34, iChunkLen34), (iChunkData35, iChunkLen35), (iChunkData36, iChunkLen36), (iChunkData37, iChunkLen37), (iChunkData38, iChunkLen38), (iChunkData39, iChunkLen39), (iChunkData40, iChunkLen40), (iChunkData41, iChunkLen41), (iChunkData42, iChunkLen42), (iChunkData43, iChunkLen43), (iChunkData44, iChunkLen44), (iChunkData45, iChunkLen45), (iChunkData46, iChunkLen46), (iChunkData47, iChunkLen47)]
+
+private def hasInterval (c idx lo hi cnt : ℕ) : Bool :=
+  let p := getAt iChunkTable c (0, 0)
+  let e := getIntEntry p.1 idx
+  (idx < p.2) && (e.1 == lo) && (e.2.1 == hi) && (e.2.2 == cnt)
+
+private def checkWitBlk : ℕ → ℕ → ℕ → Bool
+  | _, _, 0 => true
+  | cur, data, rem + 1 =>
+    let k := data % 8192
+    let q1 := (data >>> 13) % 32768
+    let q2 := (data >>> 28) % 32768
+    let i1 := (data >>> 43) % 1024
+    let i2 := (data >>> 53) % 1024
+    let lo := (k * cur + 1) / 2
+    let hi := (cur * cur + 1) / 2
+    let c1 := lo / K
+    let c2 := (hi - 1) / K
+    let okInt :=
+      if c1 == c2 then
+        (q2 == 0) && hasInterval c1 i1 (lo - c1 * K) (hi - c1 * K) q1
+      else
+        (c2 == c1 + 1) &&
+        hasInterval c1 i1 (lo - c1 * K) K q1 &&
+        hasInterval c2 i2 0 (hi - c2 * K) q2
+    (2 < cur) && (0 < k) && (k < cur) && (lo < hi) &&
+    smallPrime 127 (q1 + q2) && okInt &&
+    checkWitBlk (cur + 1) (data >>> 64) rem
+
+private lemma checkWitBlk_sound : ∀ (rem cur data : ℕ),
+    (∀ c idx lo hi cnt, hasInterval c idx lo hi cnt = true →
+      ((Finset.Ico (c * K + lo) (c * K + hi)).filter (fun t => (2 * t + 1).Prime)).card = cnt) →
+    checkWitBlk cur data rem = true →
+    ∀ n, cur ≤ n → n < cur + rem →
+      ∃ k : ℕ, 0 < k ∧ k < n ∧ Nat.Prime (Nat.primeCounting (n ^ 2) - Nat.primeCounting (k * n))
+  | 0, _, _, _, _, _, h1, h2 => by omega
+  | rem + 1, cur, data, htab, hchk, n, h1, h2 => by
+    simp only [checkWitBlk, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hchk
+    rcases hchk with ⟨⟨⟨⟨⟨⟨hcur2, hk0⟩, hkcur⟩, hlohi⟩, hqP⟩, hokInt⟩, hrest⟩
+    by_cases hne : n = cur
+    · subst hne
+      set k := data % 8192
+      set q1 := (data >>> 13) % 32768
+      set q2 := (data >>> 28) % 32768
+      set i1 := (data >>> 43) % 1024
+      set i2 := (data >>> 53) % 1024
+      refine ⟨k, hk0, hkcur, ?_⟩
+      have ha2 : 2 ≤ k * n := by nlinarith
+      have hab : k * n ≤ n ^ 2 := by rw [sq]; exact Nat.mul_le_mul_right n (le_of_lt hkcur)
+      rw [primeCounting_sub_eq_odd_Ico ha2 hab, sq]
+      set lo := (k * n + 1) / 2
+      set hi := (n * n + 1) / 2
+      set c1 := lo / K
+      set c2 := (hi - 1) / K
+      have hKpos : 0 < K := by decide
+      have hlo_ge : c1 * K ≤ lo := Nat.div_mul_le_self lo K
+      have hhi_ge : c2 * K ≤ hi := le_trans (Nat.div_mul_le_self (hi - 1) K) (by omega)
+      have hcnt : ((Finset.Ico lo hi).filter (fun t => (2 * t + 1).Prime)).card = q1 + q2 := by
+        split_ifs at hokInt with hceq
+        · simp only [Bool.and_eq_true, beq_iff_eq] at hokInt
+          rcases hokInt with ⟨hq20, hi1⟩
+          have h1 := htab c1 i1 (lo - c1 * K) (hi - c1 * K) q1 hi1
+          have hlo_eq : c1 * K + (lo - c1 * K) = lo := by omega
+          have hhi_eq : c1 * K + (hi - c1 * K) = hi := by
+            have hc12 : c1 = c2 := hceq
+            omega
+          rw [hlo_eq, hhi_eq] at h1
+          omega
+        · simp only [Bool.and_eq_true, beq_iff_eq] at hokInt
+          rcases hokInt with ⟨⟨hc21, hi1⟩, hi2⟩
+          have h1 := htab c1 i1 (lo - c1 * K) K q1 hi1
+          have h2 := htab c2 i2 0 (hi - c2 * K) q2 hi2
+          have hmid : c1 * K + K = c2 * K := by rw [hc21]; ring
+          have hlo_eq : c1 * K + (lo - c1 * K) = lo := by omega
+          have hhi_eq : c2 * K + (hi - c2 * K) = hi := by omega
+          have hlo_mid : lo ≤ c2 * K := by
+            have hlt : lo < K * (c1 + 1) := Nat.lt_mul_div_succ lo hKpos
+            rw [mul_comm] at hlt
+            rw [hc21]; omega
+          have hmid_hi : c2 * K ≤ hi := hhi_ge
+          rw [odd_Ico_split hlo_mid hmid_hi]
+          rw [hlo_eq, hmid] at h1
+          rw [add_zero, hhi_eq] at h2
+          omega
+      rw [hcnt]
+      exact smallPrime_sound hqP
+    · exact checkWitBlk_sound rem (cur + 1) (data >>> 64) htab hrest n (by omega) (by omega)
+
+private def wBlkData0 : ℕ := 0x7c000000da0f70007d0000002e0fa0007c800000260f90007b800000260f800079000001820ef00078800001660ef0007a800000260f50007a000000520f3000798000002e0f300077800000da0ee00078000000860ef000770000005e0ef00076800000260ef00076000001460e8000740000020e0e200073800001e20e200075800000520ea00075000000520e900071000002b60da00074800000220e800073000000520e60006a0000067a0c000072800000520e4000718000007a0e2000720000002e0e300070800000860e00006d000002ce0d100070000000260e00006f8000002e0df0006f000000520dd0006e800000560dc00068000003ce0c50006d800000ca0d70006e000000560d90006b000001820d00006b8000012e0d10006c8000002e0d70006a800000e20d10006c000000260d5000688000013a0cd00069000000ce0cf000698000007a0d0000670000018a0c8000678000008e0cd000650000020e0c300065800001a60c50005f000004be0af00066000000a60c900066800000260cb000638000012a0c300064000000b20c5000648000001a0c8000620000012e0c0000630000004a0c500061800000da0c0000628000004a0c300061000000860c000060000000920bf000608000002e0c10005f8000004a0bf0005e000000e20ba0005e800000920bb0005c8000016a0b40005b000001d20b00005d000000b20b70005b800000d60b50005d800000260b90005c0000003e0b70005a000000e20b20005a800000920b300058800001460ad00057000001a60a9000590000006a0b1000598000001a0b2000580000006a0af00056800001160a900057800000260af000530000020e09f000560000009e0a900055000000e20a600054000001120a400055800000220aa00053800000ce0a400054800000260a800052000000a60a300050800001a609a00052800000220a5000518000003a0a30004f8000012a09b00050000000c209d00051000000220a10004e000000da09a0004e8000007a09c0004f0000003e09d0004d000000860990004b800001120940004d8000001609b0004c0000006a0980004c800000220990004b0000005e096000498000009e0930004a800000220960004a0000001a09500049000000a6090000470000012a08a000488000005e090000478000008e08d000460000009208c000480000001a08f000468000002208e000458000002208d0004480000076089000450000002208b000438000007a086000440000001a089000430000002e087000420000007a084000428000003e085000418000006a0820003f8000015a078000410000002208300040000000b207c0003c8000015a0750003e000000b207a000408000001607f0003f0000003a07d0003e8000001607d0003d8000001607c0003d0000002207b0003c0000002e0790003a000000e20710003b8000003a0770003b000000160770003a80000016076000398000003a074000390000002e073000388000005e070000378000007a06e00037000000b206b0003800000016070000368000007a06b0003400000112063000358000005e06a000360000002e06b000350000002606a000348000001606a000330000006a065000338000003e06600032800000520640002f0000016a0570003200000016065000318000002e063000308000008605e00031000000160620002f8000005605e00030000000160600002d8000008605a0002e8000001605e0002e0000002e05c0002d0000001605c0002c0000003e0590002c8000001605a0002b8000004a0560002a8000003a0560002b000000160570002a0000001a056000298000000e055000290000002205300026800000d604900028800000260510002800000016051000278000000e050000270000002e04e00024800000920470002500000056049000258000003a04a000260000000e04b000240000000e04a0002380000022048000228000003e045000230000000e0470001f800000ca03b000220000000a045000218000000e044000210000000e043000200000003e03f000208000000a0410001f0000000a0400001e8000000e03f0001e0000002203d0001d8000001a03c0001c0000005e0370001c8000002e0390001d0000000e03a0001b800000220380001b0000000a0380001a8000000a0370001a0000001a035000198000000a035000190000000e034000180000003e02f000188000000a032000178000002602f000168000003a02d000170000000e02f000160000000602e000158000000e02d000150000000e02c000148000000a02b00010000000ce0190001400000016028000130000002e025000138000000a027000110000004a02000012000000160230001280000004024000118000000a023000108000000a0220000d000000760160000f0000002601d0000f8000000a01f0000e8000002201b0000d8000002201a0000e0000000a01c0000a800000520120000c8000000601a0000b800000220160000c0000000a0180000a0000001a0140000b000000060160000980000006015000090000000e0130000880000006013000078000001600f000080000000a0100000700000006010000068000000400f000060000000400e000058000000400d000050000000600c000048000000400b000040000000a00900003800000060080000300000004008000028000000400700002000000040060000180000004004000010000000600300000800000040020000000000004001
+set_option maxRecDepth 20000 in
+private lemma wBlk0_ok : checkWitBlk 3 wBlkData0 250 = true := by decide +kernel
+private def wBlkData1 : ℕ := 0xfa800000521f5000f98000008e1f3000f7800002961ec000f8000001f61ed000f6000003761e7000f88000005e1f0000f5800003821e5000f7000000521ee000f68000009e1ec000f4800001de1e7000f3000003761e1000f50000009e1e9000f4000000521e9000f1000002fe1df000f3800000521e7000f1800001ca1e1000f20000012e1e2000f2800000561e4000f08000004a1e3000f0000000921e1000ef800000921e0000ef000001461dd000ed800002de1d7000ec800003621d4000ee800000521dd000ed000001821d8000ee0000004a1db000eb800001de1d5000ec000000e21d7000ea0000021a1d2000eb0000008e1d6000ea800000521d6000e6000005561c4000e90000018e1d0000e98000009e1d2000e7000002de1c9000e6800002961c9000e88000004a1d0000e80000003a1cf000e7800000921cd000e4000002f61c4000e4800002661c5000e50000018e1c7000e38000018e1c6000e5800000521c9000da00000bf61a0000e3000001ca1c2000e2800001c61c1000de0000060a1b1000e2000000da1c2000e1800001161c0000e0000002961ba000e1000000e21bf000e0800000ce1be000de8000024a1b8000df000001be1b9000df8000012e1ba000dc800002021b6000dd000001161b8000dd8000008e1b9000db800001661b5000dc0000003a1b8000d9800002de1ae000db0000008e1b5000da800000e21b3000d88000016a1b0000d9000000e21b1000d5800003a61a6000d80000003e1b1000d70000012e1ad000d78000003e1af000d6800000e21ac000d3800003461a2000d60000003e1ac000d4000001de1a5000d5000000921a9000d48000003e1a9000d28000012e1a5000d3000000521a7000d1800001161a3000d20000007a1a4000d10000003e1a4000d0800000521a3000d0000000761a1000cf8000008e1a0000ce8000011219d000cf0000008e19e000cd800000ce19c000ce0000003a19d000cc0000015a198000cd0000008619a000cc8000003e19a000cb000000ca197000cb8000004a198000ca8000003e197000c90000021a18f000ca0000003e195000c98000004a194000c80000014e18f000c880000076191000c600000322186000c78000014e18c000c70000010618c000c500000202187000c580000182188000c68000004a18c000c4000000fe188000c480000086189000c30000014e185000c38000004a188000ba80000952164000c2000001de180000c2800000d6183000c10000014e180000c1800000ca181000c080000092181000be8000020217a000c00000007a17f000bf800000c217d000bf0000008617d000bd800000fe17a000be0000003a17c000bb8000022a173000bd00000076179000bc80000076178000bc00000086177000bb00000086176000b8800001f616f000ba0000003a175000b98000007a173000b90000003e173000b80000014616e000b5800002c2167000b4800002ea165000b78000003e16f000b7000000b216c000b6000000b216b000b68000003e16c000b50000007616a000b400000076169000b38000007a168000b10000032215c000b300000086166000b28000003a166000b00000021a15d000b20000003a164000b18000003a163000b08000007a161000af8000007a160000af0000012e15c000ae0000016a15a000ad8000012a15a000ae8000003e15d000ad0000007a15b000ac0000021a153000ac8000003a15a000a9800003e6149000aa8000033214b000ab8000007a156000a5800005ae13e000ab0000003a155000a9000001d214d000a88000020214b000a78000020214a000aa0000003e151000a4000003a6141000a80000009e14d000a70000007614d000a4800001ca146000a68000003e14c000a5000000e2148000a60000003a14a000a280000146144000a38000003e148000a300000026147000a1000001ca13f000a180000116141000a2000000b2142000a00000014e13e000a0800000da13f0009f8000009213f0009f0000009e13e0009d800002321360009e8000003e13e0009c0000021e1340009e000000d61390009b8000017e1350009d000000761390009c8000003a1390009b000000d61350009a8000013a132000998000017e1300009a000000e213200097800002ce128000990000017e12d000968000021e129000988000015a12c000980000011212c00097000000d612c000960000013a129000948000017e12700095800000e212900095000000a61290008f800003ce118000940000002e12900093800000ce12500092800000ca124000930000002e126000920000003e12500091000000ce121000918000003a123000908000006a121000900000002e1210008e000001d21180008f0000002e11f0008e800000a611c0008d0000013a1180008d8000007611b0008b8000015a1150008c8000006a1190008c0000002e1190008b000000921160008a000000921150008a8000003a116000868000036e10400087800002de10600089000001be10b000888000018e10b000898000002e111000870000017e109000848000021a105000880000008e10c000850000015a107000860000006a10b000838000012a106000858000002e10a000840000005e10800082800000e210400083000000521060008180000146100000820000002e105000800000017e0fd0007e8000020e0f9000808000008e100000810000002e1010007f8000002e1000007f0000005e0fe0007e000000520fd0007d8000007a0fb0007b0000021a0f1
+set_option maxRecDepth 20000 in
+private lemma wBlk1_ok : checkWitBlk 253 wBlkData1 250 = true := by decide +kernel
+private def wBlkData2 : ℕ := 0xe800000762ef0000e0000005e2ee0000d000002322e90000a0000071e2dd0000d8000006a2eb0000c0000014e2e80000b800000ca2e80000b0000015a2e600009000004662de00008000005ae2da0000a8000006a2e5000058000067a2d600009800000d62e200008800000da2e100007800001be2de00006800002962db00002000009822ca00006000001462dc00005000001c62da0076a03df00242cb000048000006a2db00004000000762da00003800001be2d600002800003762d10056981b1008c2cf000030000014e2d40036780dc02ae2cc0016a806500182d3001688000022a2cf001690000015a2d000168000000da2d000166800001462ce001670000006a2cf00162800007ae2bd00166000000562cd001658000006a2cc00165000000ca2ca001648000021e2c600164000001a62c600163000001462c600163800000762c7001610000021a2c2001620000006a2c5001618000005e2c40015f800003762bc001608000021a2be00160000001a62be0015e800001462be0015f000000762bf0015e0000006a2be0015d8000005e2bd0015c8000030a2b60015d000002322b70015b000002662b50015c000000da2b80015b800000562b8001598000043a2ae0015a800000762b600158800002de2af001580000026e2af0015a000000762b300159000000562b200156000004be2a700156800003622a900157800001a62ac00157000001be2ab001530000068e29e001550000020e2a800155800000ce2aa00154800000c22a9001518000046629f001540000006a2a800152800001de2a3001538000006a2a6001520000012e2a300151000000ca2a3001508000013a2a10014d800004ca29700150000000c22a00014f800000522a00014f0000005e29f0014e800000da29d0014e0000005629d0014c800001e22980014d0000005e29b0014a800002fe2940014c000000762990014b8000006a2980014b0000006a2970014a000000c2295001498000017e29200149000001a6291001480000021e28f0014700000482288001488000006a291001478000020228c001460000031a288001438000071627d00146800000c228c0013e00000c3e26e00145800000ce28a0014480000332283001450000005e289001440000020228400140000005ea27900142800001f62820014300000056285001420000014628200141800000ce28200141000000b2281001408000013a27f0013d8000031a2790013f800000ca27e0013f0000006a27e0013e8000005227d0013b800004162720013d0000006a27b0013c000002322750013b000002362740013c800000c22770013a8000012e27500138800003e626d001380000057a268001398000018e2710013a000000ca272001390000006a2720013580000676261001348000060a26100136800002962690013500000472263001378000005e26d001370000006a26c001360000006a26b001310000054a25d0013400000116267001338000018226500132800002362620013300000056266001318000012a263001320000006a2640012f8000038225a00130800001ca25e001300000016625e0012d8000045a2550012f0000015a25c0012c800003be2550012e800000ce25c0012e0000005e25c0012c000001de2570012d0000006a25a0012b000002ea2520012b8000004a25800129000003a624e0012a0000021e2510012a800000fe253001260000052624700129800000ce252001288000017e24f001280000017e24e001278000011624e001268000011224d001270000005224e001258000017e24a001250000011624a00124800001122490012380000112248001240000005e2490012180000332240001230000015a2440011980000f9221c001228000006a245001220000005e244001210000005624300120000002de23b001208000016623e0011e8000027a23a0011f8000011223d0011a000009c22240011f0000005623d0011d000001ca2380011e0000005223b0011d8000005e23a0011b000004ae22d0011c800000a62370011c0000005e2370011b8000005e23600119000003a622c00117800004b22280011a800000b2232001168000043a227001188000010622f001180000011622e001170000020e22a00115800002b6227001138000035e22400114800001a6228001160000005622b001150000004a22a00114000000b2228001130000005e22800111000003ce21d001128000005e226001118000020222000112000000562240010f8000034621a0010e800002f621a00110800001a621d001100000015a21d0010d000002ea2170010f0000005621e0010c000003a62130010e0000005621c0010d8000005621b0010a8000039a2100010c8000006a2190010b8000008e2170010b000000522170010a0000015a21300109000001122130010980000052214001088000005221300102800007f61fb001068000039e207001080000005221000107800000a620e001070000009e20d001060000016620a001058000014e209001048000012e208001050000004a20a00104000000b22080010380000052208001030000005620700102000000a6205001010000016620200101800000a62030010080000056203001000000009e201000ff80000056201000ff0000004a200000fe0000018a1fb000fe800000521fe000fd0000014e1fa000fd800000521fc000fc8000004a1fb000fb800000e21f8000fc000000561f9000f90000036e1ee000fb0000005e1f7000fa0000014e1f3
+set_option maxRecDepth 20000 in
+private lemma wBlk2_ok : checkWitBlk 503 wBlkData2 250 = true := by decide +kernel
+private def wBlkData3 : ℕ := 0x8b0000008e3e900089000003763e30008a000001163e6000898000012e3e500087800002ce3e100088000001a63e2000888000009e3e300087000000923e200086800002363de00085800002363dd00086000000923df000850000008e3de000848000007a3dd00083800002363d9000840000008e3db00083000001a63d80007f80000a163c800082800000923d800081800002c23d300082000001163d5000800000058a3cc00080800003ce3ce0007e0000060a3c9000810000018a3d00007d800004663ca0007e800002363cd0007f000000863cf0007b0000060a3c40007d0000008e3cd0007c0000022a3c90007c8000008e3cb0007a000002c23c60007b8000008e3c90007a800000863c8000798000008e3c700071000014623a2000790000008e3c500078800001123c300078000001123c200077800000863c200077000001be3bf000750000066e3b5000768000008e3bf00075800002363bb00076000000923bd000738000057a3b3000748000018a3b900074000001a63b800073000002ea3b500072800002ce3b400071800003323b2000708000030a3b1000720000007a3b50006f800002963b0000700000008e3b30006f000001163b10006e8000008e3b10006a80000b5a39c0006c8000066e3a40006e0000008e3ae0006b000006763a20006d000002a23a80006b800002b63a70006d800000923aa0006c0000008e3a90006a000004be3a000069800004463a000068800003a63a0000618000134638200069000001a63a200068000003d639d00066800003d639c000678000021e39e00066000002ba39c000670000009e39f000658000010639d000650000008e39d0006400000202399000648000007639b0006380000332395000628000031a3940005d80000c82381000630000007639700060800003be39000062000000923950005f8000039238e000610000008e393000600000018e3900005f0000017e38f0005d000005563870005e8000009238f0005b8000054a3850005e0000011238c0005b000004d63840005c8000011638a0005c0000011238900059800004a238100058000007a237a00056800007ca3790005a800000fe3850005a0000007a385000590000011238300058800001f638000056000003fa37b00057000001a637f00057800000863800005200000aee36b00054800004be376000558000020e37a00051800008c636c000550000018a379000540000018e3780004e80000946368000508000051a36f00053800001123760005300000076376000528000008637500051000000fe3730004f0000031a36e00050000001063710004f800001063700004b000007ae3620004d8000018236d0004e0000007a36e0004c8000018e36b0004d0000008636c0004c0000010636a0004b8000009236a00049800004123620004a800001123670004a0000008e36700048000002fe36100049000000763650004880000116363000458000065235700047000002fe35d000478000010636000046800002ce35b00045000002ce35a000460000016635c000438000027a359000448000007a35c000440000009235b0004200000382354000430000018e35700042800000fe35700041000003fa350000418000018235400040000002723510003f800002fe34f00040800000763530003f000001823500003e0000020e34e0003e800000fe34f0003d8000007a34f0003d0000007634e0003b000004663450003c8000007a34c0003b800002023480003c000001063490003a8000017e3470003a00000182346000388000045a33f000398000017e344000390000016634300037000003ce33d000380000016a341000360000046633a000378000007a341000368000010633f000348000035e339000350000027233a000358000007a33d000338000027233800032000003e6334000340000008633a0003280000182337000330000009233800031800000923370003100000076336000308000007a335000300000007a3340002f8000026632f0002f000001de32f0002c800005ba3260002e8000016a32e0002e000000fe32e0002d800001e232b0002b8000043a3250002d0000008632c0002c0000007a32b0002b000001e23270002a800003be32200028000006aa31b000290000044631f0002300000df63090002980000266321000270000052a31a0002a0000007a323000288000008e32200027800001d231e000258000041631800026800000d631e00026000000e231d000248000036231700025000001e2319000220000048231200024000001d2317000238000014e317000228000015a316000208000056630c0001f0000050e30c00021800002ba3100001f8000033230e00021000001c63100001e0000052a30800020000000863110001e800001e230d0001c800004a23060001d800001ca30b0001b80000332307000198000060a3000001d0000007630b0001c0000006a30a0001b000001de3060001a800001d2305000160000099a2f30001a00000076306000150000099a2f100018800003462fe000190000015a3010001180000db22e5000168000031a2fb00017000002322fc00018000000d62fe00017800000862fe00014800002ba2f800015800000e22fb0000c80000ef22db00014000000762fa00013000002322f5000138000007a2f800012800001d22f400011000003222f000012000000da2f400010000003462ee0000f0000031a2ed00007000010d22cd00010800000762f10000f8000006a2f0
+set_option maxRecDepth 20000 in
+private lemma wBlk3_ok : checkWitBlk 753 wBlkData3 250 = true := by decide +kernel
+private def wBlkData4 : ℕ := 0x72000002ce4e0000710000035e4de00071800001464e00006d00000b024d1000708000021a4dd0006e000006b24d50006f000002ba4da0006f800001664db0006e8000020e4d90006d800002964d70006c800002c24d60006b000007fa4cd0006c000001664d60006b800003ee4d100069800007e24ca0006a800003624d000067800008aa4c700068800005664cb0006a000000a64d100067000005564c900069000000b24cf000650000099a4c100068000000a64cd00066800000b24cc000660000014e4ca00065800000ce4ca00063000008324be0005d000014de4aa00064800002ba4c400063800003764c2000640000020e4c30005f80000c2e4b30006080000a064b500062800001464c100061800003764bd000620000016a4bf0005f0000068e4b600060000003e64b900061000001664bc0005e000003e64b70005d800003464b70005e800001664b90005c8000015a4b80005c0000015a4b70005b800001464b60005b000000a64b6000590000089e4a90005a8000014e4b30005a000000a64b300058000005f24aa00059800001464b000058800002a24ad000578000057a4a800054800008364a300057000004be4a7000550000057a4a5000558000035e4a700056800001664a900056000000b24a900054000003324a400053800003224a300052000004764a0000508000066a49c00053000000b24a400052800000b24a300051800001e24a0000510000013a4a000050000001de49e0004e000006be4960004f800000b249e0004f0000016a49c0004e8000015a49b0004d000004824950004b800005ce4920004d8000009e4990004c800001464970004c0000008e4970004a000003624920004b000000c24950004a800000a649400049800003e648e000480000049648c000478000066a488000490000008e49000048800000b248f00041000010be4750004180000f6a476000468000052a48500047000003224870004600000502483000438000084a47d000440000071e47e00045000003ee482000448000034a48200045800000b24850004280000322480000430000013a48200042000001464810003f800003be47c00040800000a648000040000000b247f0003d0000099e4700003f000000c247d0003e800003ce4770003c800006524720003e0000027a4770003b8000083246d0003980000aae4680003d8000009e4770003c000000a64760003b000003ce4700003a800003ce46f00037800008324670003480000c9245f0003a0000012e470000388000027246d000390000009e46f000380000015a46d00037000001e246b000350000046646600036000001de469000368000009e46a00035800000a646900034000001de46600032800007ae45c000330000065245d000338000009e465000320000047245e0002f000008324570002f800006ee4580002e8000065245800031000001de45e000318000009e45f00030000001de45c00030800000b245d0002e0000009e45c0002b800007ea44f0002b0000087e44d0002d8000013a4580002c800001d24560002d000000864570002c000001ca4540002a0000031a4510002a800001d2452000298000013a4520002900000092452000288000009e451000280000027a44d0002580000892442000278000009244e000270000009e44d00026800001e244a00026000002de44700024000005564420002480000382444000230000039a443000250000009e447000238000013a445000228000008e4450002000000766439000208000059e43b000218000026e43f000220000013a44000021000000a64400001f800001de43d0001f0000014e43d0001b00000bb642b0001e8000030a4380001d000004d24340001e000001c64380001980000b1e4280001d8000013a4370001c8000008e4370001a000006e242c0001b800001d24330001c0000008e4340001a800000a643300018000004ca42b00018800003a642c000190000027242d00017800002ea42b000158000066a424000170000012e42c00016000003764270001500000382426000168000008e42a000140000026e426000148000013a42700013800000a642700012800001de424000130000009e42500010000007a2418000108000066e41900012000001c642000011800002ea41d000110000024a41d0000e8000057a4170000f8000027241b0000f000002fe4190000b800007ca4100000e0000026e4180000c000004164140000c800002ea4150000d000001be4160000d800000924170000a800004d240f00009800004ca40e00007800007a24080000b0000007a4130000a0000009241200008000002de40d000090000012a40f000088000009240f00006000002f640a000070000008640d00006800000a640c000058000008e40b0000480000382405000050000012a40800003000003fa40200002000006da3fc0000400000076406000038000008e405000028000012a40300695824503703f60049701b500043fd00294012105b43f4000000000012a3ff00095000004a23f800096800000863fe000960000012a3fc0008f80000d423e600094800000863fb00092800005263f200091000006e23ee00091800005ba3ef00093800000fe3f6000930000009e3f600092000001be3f30008e800005c63eb0008f000003763ee00090800000923f2000900000009e3f10008d800005ba3e70008e0000012a3ee0008d000004b23e70008b800004963e60008c000003823e70008c800001d23e90008a800003763e5
+set_option maxRecDepth 20000 in
+private lemma wBlk4_ok : checkWitBlk 1003 wBlkData4 250 = true := by decide +kernel
+private def wBlkData5 : ℕ := 0x1d000000da5dd0001880000a4e5d00001a800004ca5d600018000007fa5d10001b000000ce5d900019000000ca5d800015000010d25c300017800008125cd00016800009825ca0000d800020a25ac000170000063a5cc0001300000c925c300015800007165c9000160000030a5cd000140000059e5c900011800007fa5c5000138000034a5ca00014800000d65cc00012000002fe5c8000128000017e5c90000f00000b1e5bc00011000002665c60000f800007165bf00010800004a25c10000e000008ba5bb0000e800003ee5c000010000000ce5c30000b800008865b80000980000a525b50000d0000030a5bd0000c000003ce5bb0000c800000ce5be0000b0000027a5bb0000a0000027a5ba0000a800000ca5bb000088000024a5b800009000000ce5b900007800002725b600008000000ce5b7000070000018a5b5000058000058a5af000068000018a5b3000060000018e5b20000200000d5a5a2000050000024a5af000048000018e5af000040000017e5ae000028000071e5a600003800000ce5ad00003000000ca5ac000018000058a5a50045f823e05ae59e00260817504045a10006180a702805a400061000003be5a300062000000ce5a6000600000018e5a40005c00000eaa5920005a80000eaa5910005d8000060a59b0005e8000030a59e0005f0000018259f0005e0000018259e0005d000000ce59e0005c800000c259d0005b800003325990005a000003e65970005b000000ca59a000588000047659400059000002f6595000598000017e59600058000000c2596000578000054a58f00056800006e258c0004f80001cba56f00057000001825910005580000886587000560000056658a000538000087e58500054800005565880005300000a2e58100054000003ee58800055000000ca58b00052000006ee58200052800004be5840004a0000192a5680005000000a1257b000508000087e57c00051000004be58000051800000ce5840004e0000062657c0004c00000d765710004f0000017e5800004e800000c25800004d000003d657b0004d800000ca57e0004a8000080e5730004c8000023257a0004b8000045a576000498000054a5740004200001b465560004b000000ca5780004880000482572000490000017e575000480000024a573000478000022a572000470000018e572000468000031a56f00046000003ce56d00043800006be568000458000023656d000450000023256c000440000024a56b00044800000c256c000430000018e56a00041000006b656200041800003be56500042800000ca5680003f80000556561000408000018e56500040000000c25650003e8000022a5620003f000000b25630003e000000b25620003d800003be55d0003c0000054255a0003d0000018255e0003b800005425580003c800000c255d0003a000007665530003b0000018a55a0003a8000047655500038800005ea55200039000004665530003080001ba6533000398000018e555000378000030a55200038000000b2554000330000104253e00037000000b2552000360000048254c000350000060a54900036800000c254f000340000047654900035800000ca54d00034800000b254c000328000050254500033800002ea5470002e80000c825390003200000182547000318000018254600031000000ca5460002f80000382541000300000015a5430002f0000039a53f0002b00000df65300002e000001825400002a80000c7a5300002d0000052a5390002b800007725350002d800000c253d0002c8000023253a0002c0000017e53a000288000074253100027800008aa52e000298000022a5360002a000000b253700029000000b2536000280000023653300023000010a251e000268000050e52d000270000023253000026000003a652d000250000036e52c00025800001f652d00024800002b652b000228000080e52300024000000b252c00022000006025240001f00000cfe51900023800000ca529000218000020e526000208000022a52500021000000ca5260001f800005ae51e000200000021e5220001c80000b325140001e8000038251e0001e000002ce51e0001d800002b651d00017800016ae5000001c000005ae5170001d000002c251a0001280001be64f60001b8000039a5170001a800003825160001a000003925150001b000000c2518000198000017e516000188000065650e000190000016651400016800009265080001400000d8a5010001200000ef24fe0001300000c0e501000180000016650f000170000023250d000160000017e50d00015800000b250d000150000021a50a000148000018e50a00011800004ca50400013800000b25090000f80000be64f800009000019f64e300011000002ea503000108000022a50300010000002ce5010000c00000a5e4f50000f000004164fd00005800018824df0000e0000058a4f90000e800002c24fc0000c800003924fa0000d0000021e4fb0000d800000a64fc0000b800002364f90000b000002024f80000a800001664f80000a000000b24f8000098000021a4f500008800002b64f300005000009c24e800006000006524ec00008000003a64ef00007800002fe4ef000068000021a4ef000070000009e4f000004800003624eb0000180000a2a4e000002000008ba4e1000040000017e4eb00003000003464e700003800001664e9000028000020e4e700001000002b64e500273014500ec4e300073809300344e50007000000c5e4d400072800001f64e2
+set_option maxRecDepth 20000 in
+private lemma wBlk5_ok : checkWitBlk 1253 wBlkData5 250 = true := by decide +kernel
+private def wBlkData6 : ℕ := 0x3f0000113e6c5000418000080e6ce00040000009fe6cb00042800003a66d1000410000039e6d000042000000d66d20003f800004966cd0003e800007426c90003e0000063a6c90003a800010466bd0003d800006526c70003d000006566c60003580001a7a6af0003c800003926c70003b800002a26c70003c000000d66c80003b000002c26c5000398000039a6c30003a000000da6c5000388000058a6bf00038000004a26bf00039000001d26c100037800001c66c000037000000e26c000036000003ce6bc00036800001e26bd000340000072e6b600035000002a26ba000348000039e6b800033800004ae6b600033000005666b40003080000aa26ad00032000003766b400032800001c66b500031800001e26b400031000000ce6b400030000003766b00002f800002c26b00002e800002c26af0002f000000d66b00002d000009026a60002d800003826ab0002e000000e26ad0002c000006526a60002c800002a26a90002800000d5a69c0002a0000066a6a30002b800000e26a80002b000001be6a60002a800000fe6a600029000003826a200029800000da6a400028800000e26a30002400000e26693000268000054a69c000270000037669d00027800000ce69f000258000046669a00026000000ca69d00024800002ba69a00025000000e269b00022800008d269100023800001d269800023000001be6970002200000472693000218000063a6900001a000023de66e00021000004ae6900001d80000f6a6830001f000007fa68a0001f8000062668b00020800002b668e00020000002c268d0001e800001ca68d0001e000002c268b0001c0000058a6870001c8000039e6880001d000001de6890001b800002c26870001a80000b5667c0001980000b5a67b0001880000c2e6790001b0000037668200019000008ba67b000178000099a6790001500000ef26720001600000aa267600016800007fa67800018000000e267f00017000002b667c00014000008ba674000158000036267900013800008ba67200014800001be679000110000089e67000012800005426730001300000382674000118000027267400012000000ce67500010800001c667300010000000ce6730000c80000c3e6650000f800000ca6710000f000000fe6700000e800000e266f0000e000002a266c0000d800001ca66c0000d000001ca66b000078000159e6530000c000000e266a0000b800001c66680000b000002a2666000090000099e65d0000a800001ca6650000600000e966550000500000e9e6540000a000001d266200009800000d666200008800000ca66100008000000d6660000068000027a65d00007000000e265e00005800001d265c0065308910c1463b0000380000626655000040000039265700004800000da65900002800007ae65000003000001a665600457036d00f064e00002000003626520025501a108a46470005600d0029a64f000568000027a65000055800006e664a0005180000a2a645000520000085a646000540000027a64c00054800000d664d00053800000ce64c00052800000d664b000500000043a64600051000000ca64900050800000ce6480004d00000d066390004f8000039a6430004f000002b6643000450000264e6180004e800001c66420004e0000035e63f0004c8000036263e0004d800000e26400004b000009466350004c000000ca63e0004700000e4e62d0004b800003626390004a000005ce63500049800005ba63400049000004ee6340004a800000ca638000480000036e63400048800001d263500047800000ce635000418000153261c00046800001a663200046000000ce63200045800000da63100044800005f262a000438000050e62a0004000000caa62000044000001be62c00042000005ba62600043000000ce62b000408000050662500042800000c262900041000001be6270003f8000027a6250003f000004ee621000398000142660e0003e800005c661e0003d800005ce61d0003c000006b661b0003c8000044661d0003e000000da6200003d000000da61f0003b0000043a61a0003a0000050e6180003b800000da61c0003a800000e261b00037800005ba614000390000018261800038800000d661800038000000ca61700037000000c261600035800006aa60e000360000050660f00036800000da613000348000044660e0003080000fb65ff00035000000d661000033800004d260a000340000034660b000330000027a60b00031000006b2605000328000018260a00032000000ca60a00031800001c66080002f000005ce60200030000000d66070002f8000027a6040002e000008325fc0002d000008365fb0002e8000018a6020002d800005025fd00023800023065d70002a00000e9e5ef0002c800000e25ff0002b0000099a5f30002c000002665fb0002b800003e65f80002a8000058a5f500028800007525f200028000007525f100029000004125f4000298000026e5f500027000004ca5f100027800001be5f400022800013465dd00026800000ca5f300025800002665f000026000000ce5f100024800004ca5eb0002200000d065e0000250000017e5ed00024000000ce5ed0001b80001e2e5c800023000001a65ea0001d800015265d100021000004125e500021800002725e6000208000018a5e60001c80000f925d40001f000005ba5df0001f8000034a5e100020000000ce5e30001c00000aca5d60001980000e965d00001e800000e25e00001a00000b4e5d20001e000001be5dd
+set_option maxRecDepth 20000 in
+private lemma wBlk6_ok : checkWitBlk 1503 wBlkData6 250 = true := by decide +kernel
+private def wBlkData7 : ℕ := 0x2b0000071e7cb0002b800005067cc000288000113e7bf0002a8000021e7cd0002a000001f67cc000290000060a7c700025000012467ba0002680000d3a7be00027800006267c400028000004127c5000230000113e7b700025800005de7c100026000003ee7c200027000001067c400023800007527bd000248000020e7c1000240000021e7c000021800008327b900022000006267ba00021000005427ba00022800001127bd000208000020e7bb0001e80000b267b10001f8000063a7b50001e0000080e7b2000200000021e7b70001f000002de7b50001d0000084e7af0001d800000fe7b50001c000008327ad0001c8000051a7af0001300002bae7880001b800004127ae0001b000003ee7ad0001a800005f27aa0001780000e267a10001a000002fe7ab000198000030a7aa00019000002fe7a900018000005027a600018800001127a900017000005267a4000168000060a7a20001480000d4279a0001400000c5679a00016000001f67a300015800001067a300015000001127a20001200000b56797000138000050679c0001080000a12796000128000052a79a0001100000502799000118000021e79b0000f00000ee678d00010000002f67980000f8000072e7930000b800015ce7830000c00000fee7880000d800006e27900000e000003fa7920000e800002027930000d000002ba791000078000153277e0000c8000020279000008000011367800000900000cfe7830000a800006e67880000b000002fe78b000040000185e7750000a0000021e78a000098000021e7890000880000202788000070000020e78700006800001f678600005000006ee7800000480000602780000060000020278300005800000fe78300002000009fa77900003800005ea77c00003000004d277c00002800003e677c000018000030a77c000010000031a77b0024681470874772000470044047e77700047800000fe77a0004400000c9276d00045800005ce773000438000098276e00046000001c677500044800004d277100045000002ea7720004100000fee76400042800006ee76c00043000002fe76f0004000000f3e762000420000041276c00041800002fe76c0003680002a7a74300038800024be74800040800005267670003f0000060a7650003f8000030a7670003e800003ee7650003d000006e27610003e000000fe7660003d800001067650003c800002ea7620003a00000cb67570003c000002ce7600003b8000050e75d00039800007fa75900039000006da7590003b000001f675d0003a8000010675d00037000007a275500038000003e675800037800002de75800035800003ce75600036000001f67570003300000c7a74b000350000049675200034800004a275100034000003be75100033800004d274f0002f8000124674000032000005ce74c00031800007a2749000328000011674f0002c800015b273800030000005ce748000310000020274b00030800001de74a0002d00000b3e73f0002e000004b27450002f000001c67470002e800001067470002700001b0e72b0002d800001e27440002980000f6a7350002c000001de7420002500001b467270002b000003d673e0002b800000e27400002a8000020273e0002800000aba7340002a0000011673d00029000001f673b00028800004d673700027800003d673700026000006be7330002380000baa72d00025800003fa734000268000010673600024800002ea73300024000002ea73200022000006b672d00022800003d672f00023000000da73100021800003e672d00021000007a272800020000007ae7270001e800009c272400020800003ce7290001e0000097a7220001f000002f67280001f800000d67290001d800004727240001b00000c3e71b0001d000004a27220001b800005c67200001c800001e27230001c0000020272200013000026d26fa00016800011f270f0001a800001e271f00019800003d671c0001a0000010671e00019000001de71c00018800002de71a0000b800033526e600017800002ea71800018000000fe71900017000000d671800016000000fe7170001400000b5a70b00015800001f671400015000001e271300014800002c27110000f000012ee6ff0001000000e2670300013800004b270c00011800007a270800012800001d270d000120000020270c00010800004a270800011000001d270a0000f800001e27090000c80000b4e6fe0000e800001be7070000e000001f67060000d800001067060000d000002de7030000980000b5a6f90000c000001e27020000a800004b26fe0000b000002de6ff0000a000001de6ff000080000104e6ef00009000004d66fa00005000014fe6e80000600000d466ef0000680000b4e6f000008800001de6f90000580000d466ec00007000003be6f500007800001d26f600004000009626ed0000280000b2a6ea0000180000a4e6ea00003800004b26ef00004800001d26f10044d8414020e6e700003000001066f000002000000fe6ef0024c814903e86e80004e0056020e6eb0004d000002c26ea0004c000001d26ea0004a8000066e6e40004b800001e26e80004a000003a66e50004b000000da6e70004700000de26d800049800001066e500049000002b66e2000478000067a6dd00048800001de6e100048000002b66df00045800007426d900044000009526d600046800002de6dc00046000002026dc00044800003a66d900045000000da6db00043800001d26d9000408000107e6c8000430000066e6d2
+set_option maxRecDepth 20000 in
+private lemma wBlk7_ok : checkWitBlk 1753 wBlkData7 250 = true := by decide +kernel
+private def wBlkData8 : ℕ := 0x280000093a8c4000268000080e8c40002480000ec28bd00027000003928c6000278000012a8c700025000004768c3000258000012a8c500023800007f68be00022000009268bc000240000024a8c100022800004968be000230000012e8c000020800007ca8b900021800002368bd000210000012e8bd000200000024a8bb0001d80000ca68b10001f000005c68b60001f800003928b70001e8000036e8b60001e000003828b50001d000006da8b10001c000007f68af0001c800004be8b10001b800004968b00001a00000a2a8aa0001b0000036e8af00015800018b689b0001a800003768ad00019000004768ab00019800002368ac000188000024a8ab000180000035e8a900017800003768a800017000004668a600016800003468a6000160000024a8a600014800005ae8a200015000002728a400014000003768a200013800003768a100012800003628a000013000001168a1000110000057a89c000120000011289f000118000011689e00010800006aa8980000f80000a0689400010000007be8950000e800007ca8940000f0000045a8960000e000006da8930000a8000156a8850000d000003628940000d800001128950000c8000020e8930000b800006be88e0000c0000047288f0000b000006be88c00009800009028890000a000006da88a00008800007be888000090000045a88a0000780000446889000080000022a88a00007000007ae8840000100001dda86f00006800007a28820023e8cfd02dc86e00006000007ae88000005800007ae87f00004800007a287e000050000057a87f00003800007be87c000040000058a87d00002800004a287d000030000026687e000020000010687e000018000012a87d0003c80de0a5e8720003e000003628790003d000007968740003a80000fa686c0003d8000034a8760003b8000057a8730003c000002368750003880000c5e86b00039800006e286f0003b0000012a8730003a000002328710003900000236870000380000036286e000378000047286c000370000032286c000340000115a85e000360000034686a000368000012e86b000358000045a867000348000067a86400030000015e6855000350000012a867000338000068e86100032800007ae85f0003080000bf685a000330000036e861000318000068e85d0003200000116861000310000033285e0002f8000036e85d0002e800007ae8580002d8000068e8580002f0000023685b0002e0000023685a0002d0000021a8590002b00000b1e8500002c000004668550002c8000021a8560002b8000022a85500029800008ba84e0002a8000021e8530002a0000021e852000288000066e84d000278000066a84c000290000021e84f000280000022a84e000270000021e84d000248000126a83d000268000020e84b000260000011284b000258000011684a000250000055684500024000009d68400001c800020d282a00023800006aa841000230000058a841000220000056684000022800002368420001d000014c28300001f000010828330002180000106840000208000045a83c000210000010683e000200000011283d0001f8000021e83b0001e000004968380001e8000024a8390001d800001068390001c000001168380001b800001128370001b0000012e8360001a8000057a83100019000005668300001a0000020283200019800001168320001880000116831000178000076682a0001700000aca82600018000000fe82e00016000008ba826000150000089e825000158000067682600016800002368290001280000c8e81e0001400000656823000148000020e82600013800003228240000f0000152681200013000000fe8240001200000106823000118000022a821000100000098e819000108000034681e000110000011281f0000e8000075a8180000f8000020e81c0000d800007a28160000c0000087e8140000e0000034a8180000d000002328180000c800001068180000a0000095280f0000b800002fe8140000b000002028140000a80000116814000090000063a80e000098000021a8110000800000aa28080000680000bb6806000088000043a80c000078000055680a000070000043a80a000050000084e8050000600000346809000048000050e806000058000021e8080000300000b7e7fe0000380000652802000040000011680600002000009827fd00243054601067fa000010000066a7fe000028000022a801000018000022a80000042810906747f90003f80000baa7f5000400000099a7f6000418000066a7f800042000003227fa000408000030a7f900041000001067fa0003d80000aba7f00003e8000057a7f40003f0000021e7f60003e0000022a7f50003c000005427f10003c800003227f20003d000001167f30003b8000031a7f00003b000002f67ef0003400001cfa7d50003880000e6e7e20003a800001167ee0003680000e6e7e00003a000001127ec00039000005567e700039800003327e800037800002fe7e700038000000fe7e8000370000021e7e6000348000085a7df00035800003327e300036000001067e400035000001167e3000338000022a7e1000328000051a7dd00033000001067e0000320000031a7dd00031800004127db00030800002fe7db00031000000fe7dc0002d800010e27cc00030000003327d80002e8000098e7d10002f800001167d80002f000005427d30002c00000a5e7cd000298000147a7c20002e000002027d30002d000001167d30002c800001167d2
+set_option maxRecDepth 20000 in
+private lemma wBlk8_ok : checkWitBlk 2003 wBlkData8 250 = true := by decide +kernel
+private def wBlkData9 : ℕ := 0x33800001469c5000320000050e9c1000330000013a9c3000318000027a9c1000310000012e9c100030000005029bd0002f0000063a9bb0002f800002969bd0002d80000c569b40002900001a069a80002c80000b4e9b30002e0000013a9ba0002b00000c5e9b00002d0000026e9b70002c000004d29b40002b800004d29b3000298000063a9b10002a8000026e9b30002a0000014e9b30002780000a069ab00028800006569ad000280000050e9ad00026800008ba9a900027000002669ad00023800013de99e00026000006269a8000228000152699b000250000039a9a8000258000012e9a9000248000013a9a8000240000014e9a700020000017729940001a8000302697f000230000026e9a30001c8000225a988000218000088699c000220000012e9a10001e8000113e993000210000027299e0001f800004ca99b000208000012e99d0001f0000014699c0001e0000087e9950001900001d629830001d000009c299200018800019c69840001d800005269940001c000008c69900001b000008aa98f0000d000043f695e0001700000ee69880001b8000013a992000198000039e98f0001a00000116990000178000050698c00018000002a298d00016800004d698a00015800004be989000160000024a98a000150000013a98a000148000013a989000120000125e97a0000e80001da2970000110000100a97a000140000013a985000138000013a984000130000014e983000128000012a98200011800003be97f0000f8000078e97b000108000014e97f000100000027a97d0000f0000012e97d0000d800007529770000e000004ee9780000c8000051a9770000c000003d69770000a0000099e9710000b000004d69740000b800002669750000a8000014697500009800003929720000780000d72969000088000088a96c0000700000f9e965000090000026696f00008000003a696d00004800015ca95d0000680000aca965002380dd507289500000500000d5a961000028000133695b000058000088a96300001000010be95b000060000026696600004000003a696400003000004be962000038000012e9640000180000392961000020000014696200036009611de95200035000014629500003700000c0e956000388000014695e000368000099e956000330000134694d000378000026695a0003380000d46950000358000012a95900034000004d2955000348000012a957000320000060295200032800003769530002a000028d69330002f80000fda947000308000089294c000318000014e951000310000012a9500002d80000d06945000300000012a94e0002f0000026e94c0002e000004b29490002e8000026e94a0002d000003829480002c800002669480002c0000012a9480002b0000036e9450002b8000011694600027800011d29370002a800002729430002800000aae93b00029000004a293f000298000012e941000268000072e93b000288000012e93f000270000026693d000260000026693c000228000130a92d00025000005ea937000258000012a93a0002180000cfe92f000248000026e937000238000039a9350002400000116936000230000013a935000220000012a934000210000013a9330002000000dfa92700020800004ee92e0001e000011b69220001c000013ea91f0001d00000dfa9230001f000006e69280001e8000084a9260001f8000011692b0001d800004d29270001b0000097a9220001a800008369220001c8000013a9270001b8000012a9260001a00000ba291c00015000020f2909000190000096291c0001780000bce919000198000039291f000170000085a91a000188000012a91f000180000014e91e0001580000f3e911000168000011691c000160000014691b0001180001772907000148000084a9130001380000aa291000014000004ae914000128000081e9100001200000a5290d00013000003629120000f80000bb690a00011000006ee90d00010800005f290d0000e8000085a90a000100000026690e0000f0000039e90c0000a80001be68f60000c800010528ff0000d00000dfa90000007000024568ec0000d8000081e9030000e000004a290500005000020a28ec0000c000005ea9020000b800004be90200009800009528fd0000b0000012e9030000a0000037690000009000009468fa000088000080e8fa0000680000bce8f60000580000b9e8f500008000003828fb00007800003a68fa0000400000a5e8f3000060000022a8f9000048000036e8f70000280000b7e8ef00003800004b28f40000180000b9e8ed0043b850102f08eb000030000022a8f300002000004ca8f000238018c0e6e8e40003b005f052c8ed0003980000b968e70003a800004968ec00036800011868e00003a000003828eb00038800003828ea000390000012a8eb00037000005de8e600037800002728e800036000004b28e50003400000b4e8de00035800001168e600035000001128e500034800003628e200033800004828e000032800003828e0000330000012e8e10002d80001cba8c8000320000012e8df00030800007e28d800031000005ae8d900031800001168dc0002b800018228c700030000003768d80002f800002668d80002e800006e68d30002f000002728d600026000025a28b60002e000003628d30002c000006be8cf0002d000001068d30002c800002328d10002880000dbe8c60002900000b7e8c70002a000006e68ca0002a800004a28cb0002b0000012e8cd000298000012e8cc
+set_option maxRecDepth 20000 in
+private lemma wBlk9_ok : checkWitBlk 2253 wBlkData9 250 = true := by decide +kernel
+private def wBlkData10 : ℕ := 0x1480000d8aab60001500000acaab70000d00002b76a9e00016000002b6abb0001580000166abb0001200000d76ab10000e80001966aa700012800007f6ab3000130000014eab70001000000eaeaac00011800002deab4000110000068eab00000f800007f6aae00010800002baab10000f000003ceaaf0000a80001c42a9c0000e0000015aaaf0000d800002deaad0000c80000542aaa0000c000003d6aaa0000b800007f6aa60000b000006b6aa60000980000c56aa10000a00000832aa3000088000097aaa1000048000196aa9400009000002b6aa4000060000101ea99000080000015aaa30000780000416aa00000680000542a9e000070000015aaa000005800003eea9d008328d0f08a0a85000050000012ea9d006300a74134ea7f0000400000836a960043087b70e00a8500233865b00a4a900000380000416a9600003000002b6a96000028000016aa960003300f40342a920002e00001966a8200031800006aaa8f0003100000812a8d000320000015aa910002f80000946a8a0002e800007eaa8a0002800002446a740002f000002a2a8c0002d0000080ea870002d800002baa8a0002c80000556a870002c000006b2a85000298000101ea7d0002b800006b2a830002b0000054aa830002a800003eea83000288000081ea7f0002a0000014ea8300029000002baa810002600000fd6a7600023000017d2a6f00027800002b6a7e0002480000ea2a74000270000014ea7d000268000014ea7c0002500000416a79000258000015aa7a00024000002baa780002380000146a780002100000fd6a6c0001f800018daa6400022800002c2a74000218000068ea7000022000003eea710001e800014dea630002000000bb6a690001b80001e52a5a0002080000656a6b0001d00000f9aa630001d80000d06a640001980001bfaa580001f00000146a6b0001e000003e6a680001c000006bea650001c80000166a680001a8000093aa610001a00000962a600001b000003eea630001800000a5ea5d0001680001106a5700019000003cea600001880000272a60000148000117ea5400017000006aaa5b00017800002b6a5d0001580000832a5800016000002baa5b00011800017d2a4a0001500000146a5a0000b80003352a3300013800007caa530001400000296a56000128000052aa530001300000296a540001200000166a540000f00001502a44000108000051aa4f000110000013aa5100010000007f6a4b0000f80000676a4b0000c800013d6a40000090000261aa310000e0000081ea470000d00000be6a430000e800002a2a490000d8000014ea4900009800018b6a360000a80000676a430000c00000146a460000b0000013aa450000a0000014ea440000580001652a3300006000013c6a340000680001136a350000700000e8aa3600008800002baa3e000080000014ea3e006338ed80346a2500007800002a2a3b0000300001136a2f00004800007e2a35000040000068ea350000500000146a380000200000bb6a2f000038000014ea3600002800003faa33004320302086aa2a0023401b90074a310003480630074a3200033000003faa2f0003080000b96a280003280000146a2f000318000012ea2e00031000003bea2b000300000066aa280002e00000b92a230002f00000796a250002f800003cea270002d80000542a250002e8000016aa270002900001caea110002880001caea100002d0000066ea200002c80000b9ea1b0002b80000bb6a1a0002a00000e6ea170002c0000054aa1d0002a800007e2a1a000260000135aa100002b00000166a1d0002980000296a1b0002780000542a180002800000166a1a0002680000506a160002700000296a1700025800003cea150002500000526a1300024000008c6a0f000248000014ea140002300000796a0e0002380000272a110002200000a36a0a0002100000caaa070002180000a16a08000228000014ea0e00020800007bea080001e80000cfea030002000000542a080001f000007aea050001f800003e6a070001b800015e69f80001e0000050ea040001900001c4e9f10001d8000054aa020001b00000cca9fb0001d00000146a030001c000006769fe0001c800003ee9ff0001980000b7e9f80001a8000051a9fc0001a0000067a9fa000158000184a9eb000138000225a9e200017800008fe9f500018000006529f6000188000027a9f800017000003e69f600016000006769f3000168000012e9f600015000005269f20001000001d369de000148000014e9f3000140000050e9ef0001280000a129ea0001200000a069e900013000002729ee0000a800028669cf000118000051a9ea00010800009029e60000e800008d29e500011000003d69e80000f8000027a9e80000f0000013a9e800009800019229d40000b800011ba9d90000e000002969e40000d800002669e30000c00000a2e9dc0000d0000014e9e20000c800003d69df0000a000007729db0000b0000014e9df0000800000b1e9d60000780000d9a9d300009000001469dc000088000012e9db00003800015569ca00006800005029d600007000002729d700005800005069d400006000001469d6000050000027a9d4000048000012a9d4000040000014e9d3000030000052a9cf00001800007729cc00002000004d29cd000028000012e9cf000008000068e9ca00001000003ee9cb0003580ec032e9c9000348000066a9c700032800013129bc000350000013a9c90002e80001cd69b200030800010529bb000340000015a9c6
+set_option maxRecDepth 20000 in
+private lemma wBlk10_ok : checkWitBlk 2503 wBlkData10 250 = true := by decide +kernel
+private def wBlkData11 : ℕ := 0x580001462bac000078000072ebb400007000005f2bb4000080000018abb6000060000060abb2000068000017ebb400005000005c6bb0000038000088abad0000480000166bb100004000002debaf00001800011b6ba400002800008baba90042c86c505acba1000030000016abac0000200000182bab0022d824902e0ba60002d00d505a8ba50002a80001472b9b0002c000008aaba20002b00000d3ab9e0002600002146b8f00025000026f6b8a0002b80000476ba100029800005ceb9f0002a0000015aba1000290000043ab9e00028000008bab9a00028800002feb9d0002780000446b9b00027000002c2b9b00026800002deb9a0002280001426b8d000258000015ab9900024000008aab930002380000892b920002480000166b960002100001492b88000230000014eb9400022000005f2b9000020000012d6b860002080000a4eb8b0002180000166b900001b80001e8eb7b0001f00000886b890001e00000a06b870001f800002eab8b0001e80000166b8b0001d800005deb870001c80000772b850001d0000017eb880001b000008c6b820001c0000045ab840001a800008c6b800001900000a2ab7e0001980000742b7f0001a0000017eb820001480001e16b6d0001700000a36b7a00018800002c2b7e0001800000182b7e000178000017eb7d000168000016ab7c000160000016ab7b000150000089eb75000140000087eb740001580000166b780001280000d06b6f00013800002feb75000130000016ab7500012000005bab710001000000feeb6900011000008c6b6d0000f80000baab6a000118000018eb7000010800002feb6e0000d80000b4eb670000f00000166b6d0000e8000017eb6c0000e0000014eb6b0000c80000a2eb640000a8000159eb5b0000c00000cfeb600000d0000018ab670000800001e2eb520000b00000a16b5f0000a00000a12b5e0000b800002ceb6200009800008c6b5d0000900000ba2b5a00006000016cab510000880000716b5b00007000009feb580000680000b4eb5600007800002eab5b0000500000b2ab5400005800006e6b560042e8d9e03c2b4400004000009c2b5200004800002deb560022e0975052cb46000030000072eb5100003800002feb5300001800009d6b4d000028000014eb5200002000002ceb500002f010103b8b4d0002b000013deb420002d8000071eb4a0002d000006eeb490002c800006eeb480002480003722b250002c000002c2b490002b800002feb48000220000373ab220002a8000016ab470002a000002bab450002600001af2b3300029800002deb430002900000446b410002780000886b3d00028800002eab40000280000015ab400002580000b56b380002500000f92b3400027000002deb3c000268000016ab3c0001e0000261ab210002300000deeb3100024000006e6b350001380005b8aaf800023800002ceb360002280000446b340002100000cb6b2d0001e80001256b280002180000416b31000208000072eb2e0001f8000072eb2d00020000002eab2f0001a80001af2b1d0001f00000166b2e0001d80000166b2d0001c80000476b2a0001d0000017eb2b0001b00000b4eb230001b80000446b270001c0000016ab280001a0000071eb230001780000df6b1d0001800000b2ab1e0001980000412b2200019000002a2b22000188000017eb220001700000166b210001080002702b05000168000058ab1c0001500000982b1800016000002bab1c000158000014eb1c000140000099ab15000148000014eb1a000130000057ab160001200000cb6b100000f8000150ab0900012800005bab130001100000716b110001180000446b120000e80001082b080001000000566b0f0000f000006e2b0d0000d80000c82b080000e0000099ab090000900001bceafb0000d0000058ab0a0000c80000832b070000b8000085ab060000c0000043ab080000b0000071eb0500007800014ceafa0000a8000057ab04000098000057ab030000a00000166b05000088000015ab0400008000002b6b02000058000120aaf600007000006eeafd0062f1180097aae1000060000099eaf900006800006e2afa0000480000716af900003000010a2af1000050000017eafb000038000099eaf4000040000058aaf60042d067811deae3000020000087eaf2000028000043aaf40023102440102af20003000d6052eaf00003080000166af30002f800002c2af10002d800009d6aeb0002e00000466aee0002e8000017eaef0002c00000556aeb0002c80000146aed0002b800002b6aeb0002980000df6ae20002a8000085aae50002b0000018aae90002400002356acf0002a000002baae6000288000098eae00002900000412ae3000278000057aae100028000002baae20002680000836add0002580000982adb00027000002ceadf0002600000166adf0002480000812ad9000250000014eadd0002280000da6ad30002300000416ad9000238000016aada0002180000c56ad1000220000098ead20002080000b02ad00001f800011f2aca0001f00001336ac80002100000166ad40002000000166ad30001e80000c46aca0001a80001caeabd0001b000019e2abe0001d8000084eaca0001d000006e2aca0001e00000166acd0001c800007f6ac70001b8000098eac50001980000c2eac20001c0000017eac90001a0000052aac500017800011eaabb0001800000b32abf000188000059eac20001900000166ac400014000019caab100013800019caab0000168000080eabc000170000015aac0
+set_option maxRecDepth 20000 in
+private lemma wBlk11_ok : checkWitBlk 2753 wBlkData11 250 = true := by decide +kernel
+private def wBlkData12 : ℕ := 0x700000c8ecac000040000162aca5000080000018ecb10000780000322caf00006000001becaf000058000018ecae0000300000acaca7000048000016acac0000200000f9eca20000280000652ca70062a8610053ac9f0042a047c06cac9f0022982e80a0ac9e00023815c2972c8b0002680001922c96000278000147ac9800028800004caca1000290000018aca20002400001c42c900002700000946c9b00028000001a6c9f00026000004aec9c0002100002d7ac810002580000182c9c000250000018ac9b0002300000c9ac93000248000031ac9800021800012d6c8d00022800007e2c930001a800034d2c750001d000020d2c8100022000004b2c920002080000f86c8a0001b000020a2c7e0001f80000dfac890001e00000dfac880001f0000098ec8a000200000017ec8e0001e800004b2c8b0001d800004cac8a0001600002b6ac700001c800004aec880001c000002f6c880001b8000018ac880001980000c82c800001700001a7ac760001680001912c760001a0000017ec840001880000652c800001900000322c81000180000031ac800001780000482c7e0001480000c82c78000158000066ec7b0001400000abac770001500000182c7c0001300000c22c740001200000aa2c740001380000182c790001100000aa2c720001280000182c7700011800004b2c74000108000031ac740000f00000796c70000100000018ec730000f8000017ec720000e8000030ac700000c800012d6c650000e0000030ac6e0000d80000946c690000a00001736c5f0000900001bb6c5b0000d0000018ec6b0000c0000060ac670000a80000796c650000b80000182c680000b0000017ec67000038000313ac4700009800002fec640000780000f86c5b000088000018ac63000080000018ac620000580000f9ac580000500000deec58000070000031ac5e000068000017ec5e0000600000332c5c00004800007aec5800002000016aec4d00004000008fec550000280000d8ac510062a873c020ac4e0042985cc098ec4a000030000018ac560022b82bf0084c520002a0146050ac500002b00000182c530002880000abac4c0002800000c3ec4a000290000030ac4f00027000007aec4b0002780000472c4c000268000078ec4900025000010b2c420002580000796c47000260000018ac4a000248000093ac44000240000078ec44000238000060ac440002300000aa2c400002280000aa2c3f0001f80001b46c33000200000138ec370002180000edac390002080000d8ac390002100000aa2c3a00022000004a2c3d0001f00000dbec360001a00002182c280001d8000124ac3100018000022dec250001e80000322c390001c00000f16c300001e0000031ac370001c80000476c350001d00000182c360001b000005f2c320001b800002fec330001a8000018ec3300019800002fec31000190000018ec31000188000017ec300001580001516c22000178000018ec2e0001700000466c2b0001480000d72c240001680000772c270001400000a4ec2400016000002f6c28000150000018ec280001380000482c2500013000002f6c250001280000496c23000120000030ac23000118000017ec230000f800010b2c180001100000322c200000c80001976c100001080000472c1d000100000031ac1d0000f00000496c1b0000e00000602c190000e800002fec1a0000d00000472c180000d8000018ac190000c00000652c150000780001ce2c050000b80000496c14000080000168ec070000a800005eac110000b0000031ac120000a0000018ac12000098000018ec1100009000002fec0f0022817f51f4cbdb000088000016ac0e000050000150ac0000007000002eac0b0000600000926c060000480000ef2c01000068000016ac09000058000017ec08000010000165abf90000300000902c010000400000496c0300003800002eac030000280000182c0300002000002eac010002b8306018abfd000018000018ac000002c0000018abff000288000193abee0002900001652bef0002b000002f6bfb000258000193abeb0002a8000018abfa0002a000005f2bf60002680000d46bf0000298000030abf600027800005c6bf30002700000476bf300026000002f6bf30002500000602bf00002480000d8abea00022000011eabe60002280000d46be80002300000a5ebe900023800005eabeb0002400000182bed00021000005eabe9000218000018abeb0001f80000edabe10002080000322be80002000000752be40001e80001336bdb0001f0000104ebdc0001e00000ee6bdc0001c80000d5abdc0001d00000a4ebdd0001b800008febdd0001c00000602bde0001d8000015abe00001b00000476bdd00016800020e6bc9000160000225abc700017800017f6bcd0001900001052bd10001a8000045abd80001800000d5abd10001a00000482bd600019800002febd60001880000482bd40001500000d42bcd0001700000182bd400015800005debd00001200001336bc60001400000752bcd00013800005f2bcd000148000018ebcf0000d800021e6bb80001280000466bcb000130000017ebcc0001080000a4ebc5000110000043abc80001180000166bc900010000002f6bc70000f80000182bc70000f0000060abc30000c8000102abbb0000e00000466bc20000e8000017ebc30000b80000886bbd0000d000002eabc00000c000002b6bbf0000b00000496bbd0000a80000466bbc0000880000a2ebb70000a00000446bba0000900000476bb9000098000016abba
+set_option maxRecDepth 20000 in
+private lemma wBlk12_ok : checkWitBlk 3003 wBlkData12 250 = true := by decide +kernel
+private def wBlkData13 : ℕ := 0xf800001a6dad0000c80001256da20000f00000346daa0000e0000087eda60000d0000088ada50000e800001cada80000b00000d72da00000b80000382da50000980000ba2d9f0000900000b92d9e0000a00000506da10000a800001cada20000700001246d97000088000035ed9f0042719ab0714d7d0000600000f1ad96000078000051ad9b00008000001c6d9c000068000036ed9a0000480000b9ed9400005800001a6d9900005000001a6d98002248c4b1270d7e000040000034ad95000018000104ed8c0000380000346d9300003000001a6d9300002800001bed92000020000018ed910002300ca1e12d7e0002600000a06d8a0002680000502d8c00025000006aad8a0002580000346d8b00021000018bed7d00024000001a6d8a000238000068ed860002080001082d7f0002280000346d8600022000001a6d86000218000050ed8300020000004d6d820001f80000832d7f0001e80000be6d7c0001a800024a6d6c0001f00000362d7f0001c800010b2d760001d8000084ad7a0001e00000392d7c0001c00000836d780001d000001a6d7b0001b80000346d790001b0000035ed780001780001da2d670001a000006bed740001980000be6d7000014800025fad5f00014000025fad5e0001900000502d71000180000099ad6d0001880000652d6e00017000004d6d6e00013800018eed6100016800001a6d6e0001600000362d6c00012800013eed6100015800001bed6b00015000001c6d6a0001200000d46d62000130000039ed6700011800007f6d630001000001046d5d0001100000676d620000d800020f6d510001080000506d610000c00001f46d500000f00000b92d5b0000e80000b66d5a0000f800001a6d5f0000c8000107ed550000d00000d3ad560000e000001c6d5c0000b00000eaed530000700002e12d3f0000b80000322d580000a8000067ad5500008800016cad4a00009000011d2d4c000098000084ed510000800001052d4b0000a00000182d53000068000159ed46000060000176ed440000480001df2d3f0000780000376d4e0000280001d86d3d006271006077ad360000200001bfad3c0000580000502d4900005000004eed480000380000836d450000300000836d4400004000001a6d470042804a705ccd3e0022883030410d4000023814b1e0cd3100027800006bed40000268000068ed3f00021000023ded2c00026000004cad3e0002480000cfed380002400000b3ed380002580000346d3c000250000031ad3b0002300000832d370002180000d42d330001f80000edad310002280000376d37000220000018ed37000208000035ed35000200000018ed350001f0000018ad340001e80000836d2f0001e00000812d2e0001a00001b6ed210001c000011c2d260001d0000081ed2b0001d800004b2d2c0001a80000b32d270001c80000346d2b0001b80000332d2a0001b0000018ad2a00019800004eed27000190000080ed2400017000011b6d1d0001800000b56d20000188000035ed2400016800009c2d1f00017800004d6d21000158000099ad1d000160000018ad210001200001eced0e0001400000cb6d18000148000097ad190001380000812d19000150000017ed1c0001280000d06d140001180000eaad1200013000001a6d190001100000b3ed120000f8000099ad12000100000066ad13000108000034ad140000f000007f6d100000d80000e6ed0b0000e800004d2d100000d00000e9ed090000e0000017ed100000a8000201ecfc0000c8000068ed0b0000b00000eaed050000c000004d2d0a0000b80000332d0a000060000269ecf30000980001492cfd0000480002686cf10000800001336cfc0000a0000066ed030000780000eaacfd000090000067ad0100008800004eed0100005000011c2cf800007000004b2cff000068000034acff0000400000e9ecf70000580000332cfd008288ca206c2cea006280afb0a04ce9000038000034acfa0042987b5006ccf1000030000018ecf90022784810b70cec00002800001a6cf70002a0157006ccf5000290000031acf4000260000165ace70002300001ce2ce2000258000117ace800027000001a6cf100026800004aecee0002380000e8ace700025000007facea000248000067acea000218000135ace1000240000018aceb0002080000e3ece20002280000346ce800021000007e2ce4000220000018ace7000170000478acba000200000035ece40001f80000656ce10001f0000063ace00001e00000b02cdc0001e800007facdd0001d00000676cdd0001d80000332cde0001c80000652cdb0001c00000832cd90001a800009c2cd70001b8000034acda0001b0000031acd90001a0000018ecd90001880000fdaccf000198000066acd40001800000ca6ccf00019000004aecd30001600000f86ccb0001500000f92cca00017800007cacce0001400000f9acc8000168000031accf000158000018accf0001480000332ccd0001380000c7acc60001280000c9acc50001300000982cc6000118000098ecc50000a00003c9aca40001200000332cc700010000011bacbd00011000004a2cc40000e80000e6ecbd0000f800009c2cbf0000a800027becab00010800001becc20000f00000182cc10000b8000162acb30000e000007facbb0000c00000e4ecb60000d000004aecbb0000d8000018acbc0000900001606cae0000c8000018acba0000b00000322cb80000980000c82cb10000680001922ca80000500001e0eca40000880000946cb00000380001c4eca3
+set_option maxRecDepth 20000 in
+private lemma wBlk13_ok : checkWitBlk 3253 wBlkData13 250 = true := by decide +kernel
+private def wBlkData14 : ℕ := 0x1e000001beea70001400004d92e7b0001d00000716ea20001b0000171ae980001c800001d2ea30001c00000902e9e00019800018dae940001a0000135ae960001a80000aa2e9a0001b800001dee9e00018000014f6e920001600001a1ee8e00018800008bae97000168000115ae9100019000001bee9900017000006e2e950001780000362e960001380001712e8a0001500000e26e8e00013000011dee8b000100000204ae8200015800001e2e920001480000392e900001100000caae8a0001280000392e8e00012000001c6e8e00011800001cae8d0000e8000102ae8400010800001a6e8b0000f800001cae8a0000f000003a6e880000d00000aa2e830000d800006e2e840000e000001c6e860000c800001bee850000b0000100ae7c0000c000001c6e830000800001aaae740000b800001d2e810000900000fdae780000880000dfae780000a80000382e7d0000a000001c6e7d00009800001e2e7c0000700000dfae740000300002deee6100007800001bee79000068000054ae760000600000556e7500005000008c6e7200625118d03dce6000005800001c6e740000380000abae6e0000480000382e71000040000039ae700000200000feee680042586f50234e670022405200576e660000280000382e6c0002481a30574e680002100001a9ee5d000238000052ae6800022000011d2e600001b800040fae440002180000c5ee610002280000716e6300023000001c6e650001d0000213ae5200020000008c6e5f00020800001bee620001d800016a2e550001c80001a02e520001f800001bee5f0001f00000542e5c0001e8000054ae5b0001e00000392e5b0001a800014dee500001580002d2ee410001a00000fc2e510001c0000018ee580001880001492e4c0001b0000036ee55000198000035ee540001800000c0ee4e000190000050ee51000178000089ee4e000170000071ee4e000168000054ae4e0001600000376e4e000150000050ee4c000148000089ee490001200001346e420001380000c22e45000140000036ee490001100000fd6e41000130000036ee4700012800001c6e4700011800001d2e46000108000036ee440000f00000a52e3f0000f800006e2e400001000000346e410000e80000556e3f0000d000014f6e350000e000001bee3f0000c00000f9ee360000d8000050ee3b0000c800008c6e380000b00000f9ee3300009000014aee2f0000b8000050ee370000a000006e2e350000a80000382e36000098000036ee35000088000052ae3300006800014f6e290000700000deee2c0000800000526e300000780000382e30000058000117ae270000600000c46e290000400001136e2500a25108d04f4e180000480000a2ae27000050000036ee2a0000380000a4ee25000030000114ae200082407fb0b9ce19006260639032ce1f004268477032ce200022582b404e6e200001e01103136e0700027000001c6e2300024800006b6e1f0002380000506e1f0002300000362e1f00022800001cae1f0001e80001eb2e0d0002080001292e1300021800008bae180001f00001492e1000022000001cae1a0002100000346e180001f800008aae1400018000031b2dfb00020000001a6e160001b00001b7ae060001d80000392e130001d000004eee110001c800006b6e0f0001a0000147ae060001c000001c6e100001a80000da6e080001b80000382e0d0001880000f3ae05000198000052ae0a000190000050ee090001780000a36e0500013800023aedf5000158000196adfa0001680000506e0500017000001c6e060001600000a06e000001500000f6adfc0001400000deedfc0001200001312df800014800006eedfe00013000006e6dfd000128000050edfd0000980004172dd900011800006eedfa0001100000a2edf70000f80001106df20001000000d9adf30001080000a36df40000f0000087edf40000d00001646deb0000e80000376df50000e00000892df10000c00000f76dec0000d8000036edf20000c800006dadef0000a80001186de80000b800006e2ded0000b00000506ded0000880000f86de60000900000892de90000a0000034adeb00008000006dade80000700000502de800007800001a6de90000680000c0ede20000500000baade1000058000084ede2000060000034ade40062390ad1378dc60000400000a36dde000048000035ede1000030000052addf00003800001a6de0000028000035edde0042586760ae6dd10022684b60446dd60000200000362ddb00027015100ccdda000260000050edd80002500000baadd300022000013eedcd00024000006b6dd40002480000362dd5000230000050edd3000228000031add30002100001106dca000200000129adc80002180000542dcf0001f00001256dc60001c00001c6adbf0002080000182dce0001980002db6db30001f800001a6dcc0001e800004eedc90001d800006aadc70001e000001c6dc90001d0000035edc70001c800001bedc70001100005182d970001a0000129edbb0001b8000050edc20001b0000052adc10000c00005f02d8b0001a800001bedc1000190000050edbe0001880000332dbe0001800000376dbd0001700000f9edb50001000003172da0000148000193adad000178000036edb9000168000034adb800016000004eedb6000150000084edb3000158000018edb6000128000113edac0001380000566db200014000001cadb30001200000a12dad000130000036edb000011800004eedae000108000051adad0000d8000176eda1
+set_option maxRecDepth 20000 in
+private lemma wBlk14_ok : checkWitBlk 3503 wBlkData14 250 = true := by decide +kernel
+private def wBlkData15 : ℕ := 0x1180000b2af9c0000f00001fdef9000012000001f6f9f00011000003cef9d00010800001def9d00010000001def9c0000e000014aef910000f800001d2f9a000090000311ef800000e8000059ef960000d0000168ef8c00009800021faf850000d8000058af930000a80001862f8800007000027f2f7f0000c00000752f8f0000c800001e2f910000b800001f6f900000b000001e2f8f0000a000003d6f8d00008800005eaf8b0000580001a5af7f00008000003cef8a00007800001e2f8a0000680000962f850000280002176f770000380001646f7c00006000001d2f860000500000392f8400004800001e2f84000040000039ef820000300000952f7e0000200000b3ef7c0042205bd018cf7a000018000078ef7c0022101fd052cf7a00020801c107af7500021800001c6f7c0001f80000b3ef760002000000772f770001f00000766f760001d8000184af6c0001b00002572f640001e800005baf740001e000005c6f730001d00000b2af6f0001c80000946f6f0001a8000147af680001c000003d6f700001b8000039af6f00019000014aef650001800001492f640001a0000039ef6c00019800001def6c0001780000ef2f640001480001a42f5d00018800001def690001680000b4ef630001500000d0af6100017000001e2f6600016000003d6f6400015800001c6f640001380000796f6000014000003d6f6100013000005baf5f0001280000946f5c0001180000b26f5a000120000039ef5d0000f8000129ef540001000000cfef5600011000001caf5b0000e00000e8af5300010800001e2f590000f000001c6f580000e80000392f560000c80000eaef4f0000d800003a6f540000d000001e2f540000a000020e6f420000b80001246f490000a800017d2f450000b00001286f470000c000001caf4f0000880001bcaf4000008000019e2f400000680001b9af3e000060000213af3a00007000010a6f4200009800003d6f48000090000039af47000038000238af3500007800001d2f460000300001df2f360000480000ef2f3d00005800005aef41006238e62049af3100005000001def4100002000010d2f3800004000005baf3d0042186eb0d98f30000028000039af3c00222833409fef3400022015a0bbaf340001e00002a22f24000230000039ef38000210000071ef350001e80001f6af270001d80001daaf270002080000946f310001f80000ccaf2e0002000000392f320001f0000075af2f0001d00001082f290001c80000eaaf290001b8000124af260001680003526f120001a8000125ef240001b00000946f280001c000001def2b00019000017d2f1e0001a00000b02f24000188000126af1f0001480002876f1200019800001caf260001780000eaef1e0001580001b8ef1600018000001d2f2300015000015daf170001200001d0ef1200017000001bef200001400000e8af1800016000001caf1e0001280000c7af17000130000051af1a000138000018ef1b0000b000041c6ef70001100000952f1500011800001c6f180000e00001eb2f070001000000902f1200010800001d2f150000e8000120ef0b0000f0000075af100000f800001d2f120000900003896ef30000d00001246f070000d80000742f0c0000c00000ccaf080000a800017baf010000c800005baf0a0000b80000916f070000780002686ef60000580002a0aef30000a00000acaf030000700001f46ef700004800022deef40000400002122ef40000880000b1eeff0000980000202f03000080000093aefe0000200001b7aef30000600000916efc000068000039aefe000050000039eefd0000180000eaaef6000038000039eefb00003000001deefb00002800001e2efa00423049c0552ef20022382dc01aeef50002281170c94ef00001c00003d82ed50002100000c9aeef000220000071eef10002180000556ef10002080000566ef0000200000039aef00001f80000542eee0001b00002d26ed70001d000015caee30001e00000cb6ee70001f000001deeec0001e800001d2eeb00018000030ceed00001d800001d2ee90001b8000120aedf0001300003f22ec50001c800001d2ee60001400003442ec9000198000120aedb0001480002b36ecc0001a800001d2ee20001880000feeed90001a00000392edf0001900000542edd0001780000916eda0001380001b16ecf000170000039eedb0001580000c8eed50001600000916ed600016800001d2ed9000150000039eed700012000008feed3000128000039eed50000e00002272ec30000f00001ceaec500011800001caed3000110000057aed00000b0000265aebd000100000059eece00010800001e2ecf0000f8000071eecb0000e8000058aecb0000d800005baeca0000780002b36eb40000d0000039eec90000c80000566ec70000c0000035eec70000b800001f6ec70000a8000039eec50000980000c92ebf0000900000ca6ebe0000a0000058aec10000800000742ebf0000880000376ec0000060000159eeb5000070000039aebe000020000256aeaa000048000120eeb400003800018e6eaf00006800001c6ebb00005800001e2eba000050000039eeb80000400000382eb70000080001352ead0000180000c46eb00000280000542eb300003000001c6eb40002302ce0182eb000001000001caeb20002200000aa2eac000208000120eea70002280000382eae00021800001e2eae0002100000556eab0001f00000caaea600020000001c6eab0001f80000382ea90001d80000caaea30001e800001e2ea8
+set_option maxRecDepth 20000 in
+private lemma wBlk15_ok : checkWitBlk 3753 wBlkData15 250 = true := by decide +kernel
+private def wBlkData16 : ℕ := 0x10800003fb09a0000a0000273b0870000b80001d8708b0000f0000020f0980000d800005f30950000d000003fb0950000c800009c30910000a80000fb708d0000c000003d70920000880001a570860000b000001f70910000900000e2708a0000980000a1308b0000380003c0307100005000027db07a000080000041708b000078000020f08b00007000003e7089000068000041308800620957a024b07200006000003d708600005800005f308400004800009d7081004160dab5f0504700004000003fb0820000280000fd707b0021e07a0161f06f0002105b3003d07b00003000003d707e000020000020307e00020000003ef07c0001f800001e307c0001e80000a130770001f000001d307a0001d8000084b0760001c800009fb0740001c00000bb70720001d000001f70760001b8000098f071000198000156b06a0001a80000db306d0001b000009d706e00018800013c70680001a000003bf06f00019000003fb06e0001700001b470610001800000da7067000178000115b0640001400001d6f05d000148000197305e00015800011bb0610001680000bf706300012000023a3056000130000138f05d00015000003ef0640001380000b9f05f000128000099f05f000110000159f05800010000019c705500010800015cb05600011800007e305c0000f000011bb0560000d00001ba70500000f800007e30590000e80000d8b0550000e00000b930550000a80001be704c0000d800007f70550000c00000c1b0520000b0000101f04f0000c800003ef0540000b800006270520000780001f670440000a000001e30520000900000f9b04a0000800000f9f04900009800005df04d00005800019cb04200008800003d704c0000680000c1b0470000400001b6f03e00007000001f704a00006000003e704800005000003fb04700004800001f70470000300000d73040004168cd9461d01500003800005c704200002800005c704100220070b0de5035000020000021f04100001800001f70400002080fd041103d0001e80000de30380001d8000251f02b0001f000005eb03a0001f8000020303b0001b000023070290001e000001df0390001800002a7b0230001b8000156b02d0001d00000bab0310001c00000d7302f0001a80000d5b02e0001c800005bb0310001980000f3f02b0001900000d3b02b0001a000001df030000188000078f02c00017000005cf02c000178000020302d000160000020302c000150000115b023000158000099f0260001400000d8b0230001380000ba302300014800003cf0260001200000da702000013000005bb02300012800005df02200011800005eb0210001080000d7701c0000f0000172701600011000005bb01e00010000003cf01e0000c00001b6f0110000f800001f701d0000e00000f9b0150000c80000f9b0140000e800003fb0190000d000007bf0160000d800003fb0170000b800002030170000a800005f30140000b0000020f0150000a00000d8b00e0000980000b9300e0000680001ceb0040000880000b9700c000070000153300600009000003fb00e00008000003e700d0000600000d4300700007800003bf00b0000500000b9f006000048000097b00600005800001df00900620915b07c4ff300004000005c70050000300000b9300100003800001df0050042109c101f8ffa0000200000baaffe0022005e109a8ff8000028000021f00100000000003d6fff00021800001f6fff0001f00000d76ff80001f800007aeffa0001c80001732ff10001e80000f9aff40001c00001336ff10001d00000b96ff40001d800005ceff60001e000001f6ff70001b8000078eff30001980000f6afee0001a800009aaff00001a000007aeff00001b00000202ff20001900000d8afeb000170000152efe60001800000d5afe90001780000d5afe800018800001cafed0001680000bb6fe70001580000fa6fe4000148000135afe100016000007e2fe6000110000222afd70001500000796fe400014000005aefe400013800005bafe30001300000b4efdf00010800014aefd9000118000098efde00012800001d2fe10001200000202fe00001000000982fdb0000e80000d8afd80000f800005eafdb0000e000009c2fd80000f000001e2fdb0000d800003d6fd90000c80001502fcf0000b000018b6fcc0000780002dc2fc00000d000001defd60000900001906fc90000c000007e2fd10000b800005aefd10000a800005aefd000009800005bafcf0000a000001e2fd00000700001c42fc10081f1d50229af9e00008800003d6fcc00008000003a6fcb000048000201efbb0000500001c3afbc000068000093afc50000300001a56fbb000060000039efc6006200e5b1eb0fa8004210c7614eafae0000380000982fc000005800001f6fc300004000001cafc20022204d80f12fb500002800005cefbe0001c00fb3304fa40001b00003526fa300023000003eefbc00022800001defbc00021800005bafb90001a80002d86fa30001d80001312fb000020800003d6fb70001f800003cefb60001e800003befb50001e000001c6fb50001d000003befb30001c800001c6fb30001900001c5efa40001b800003eefb00001780001a3efa300018000014c2fa50001a000005bafac0001880000b32fa800019800001e2fac0001400001df2f9c0001600000b92fa500016800007e2fa600017000001f6fa800015800001defa700015000001befa60001300000f1af9e00014800001c6fa40001280000d46f9d00013800003d6fa1
+set_option maxRecDepth 20000 in
+private lemma wBlk16_ok : checkWitBlk 4003 wBlkData16 250 = true := by decide +kernel
+private def wBlkData17 : ℕ := 0x130000043b19400011800012e318c0001200000c9318e000128000022b1920001100000c2318c0000e80001d1f1830001080000e3f1890001000000c7b1890000f00000c8f1880000f800008871890000a000034431730000e00000ea31840000c0000212317a0000a800027771760000680003a4316c0000d0000108317f0000880001f2b1770000b800014df17b0000d8000022b1830000c8000022b1820000900000e9f17b000078000193b1750000b0000021b17f000098000020f17e00007000010e317600008000008871790000580000ca7176000060000084f17700002800027ab1670000480000ec31720000300001f67169000050000066f1740000400000a531710061c0b65170115f0041f0965046d1690021e873b0681169000020000084f16e000038000022b1700001d010512d51660001e00000a5f16a0001d80000a131690001c80000c3f167000190000234f15b0001b00000e6f1640001b800004171680001980000c931630001a8000043b1660001a0000022b16600017000012ab15d0001780000ea315e000188000060b161000180000043b1610001600000ea315b00015000010bf159000158000083715c000168000020f15e000148000084f15a0000a800056df133000140000022b15b0001380000833157000128000107f152000130000062715600011800010bf1500000f00001eff148000100000129f14d000120000020f154000108000084b15000011000002371520000f8000081314e0000c000018bf1450000e00000c8314a0000c800010b31470000e8000020f14d0000d800001f714c0000d0000023714b0000b8000043b1490000b000004131480000a00000a07144000090000123b13f00009800007fb143000080000124b13d0000880000a2f140000070000105313c0000780000a2f13e0000680000c5f13c000058000104f1390000500000e3f13900006000003d713d0000400001067136000048000041313b0000300000a17137000028000107f133000038000020313900000000012b31300000100000c7b1320000200000237136000018000021b13500000800002031340001d00000c7b12e0001d800002331320001c8000106712a0001c00000e6f12a0001980001ad31230001b0000125f1260001a8000106712600019000014c312300012000049bb1080001b8000021f12a0001a0000022b1290001700001ea711a0001000004b631030001880000c3f121000168000147311c000180000063b1220001400001637119000178000022b122000158000062711f000160000020f12000015000001f711f00014800001c711e000138000022b11d000128000063b11a000130000021f11b00011800006031180001080000c4711400011000002331180000f00000e6f1110000f80000a4f1120000e800008371120000d80000c2f10f0000e000007eb1100000a00001a3f1060000b8000104310a0000d0000084b10d0000c0000080f10c0000c8000020f10e0000b000003fb10c0000a8000020f10c000098000021f10b0000900001043103000088000120b101000060000248f0f7000078000123b0ff00005800026d30f4000080000044710400003800026930f20000680000c0f0fe00002800026930f0000070000041310000004000014930f7000030000147b0f6000050000084b0fb00004800006270fb0061a08f82e770dd0041f86f708190f10021e04fc1c770e80002002fe040b0f500002000001f70f80001b8000246f0e60001d0000185f0eb0001a8000225b0e50001f00000a2f0f00001e80000a2f0ef0001c80000a170ee0001d800003e70f00001c0000060b0ee0001b0000060b0ed0001980000a370ea0001900000a130e900018800008370e900018000008370e80001780000e6f0e400015000018630de000158000107f0e10001600000c3f0e200017000001e30e600016800002030e50001300000f9f0dd000148000020f0e300013800007a30df00014000003ef0e0000128000020f0e000012000006270dd0000b0000430b0be00011800008130da000110000143f0d30000e8000207f0cc0000f00001a7f0ce0001080000a130d50000e000016530ce0000d800014630ce000100000021b0d60000f8000063b0d30000d00000a070d00000c8000080f0d00000a00001ddf0c40061dac6c0adf0a00000b800008130cd0000c000003ef0ce0000780001dab0c000004000037df0b20000a800001f70cc00009800003fb0ca00006800019cb0be00009000005f30c700008800004170c700008000002030c70000480001c3b0b9000070000021b0c500005000013fb0bb00006000001f70c300005800004170c10000380000c0f0bc0000200000fef0b9000028000060b0bd00003000002030be0041f0485049d0b70021f827f049d0b80002000a200bf0bb0001e800003fb0b90001e000003ef0b80001a0000285f0a50001d000008370b40001c8000081f0b30001b80000dfb0af0001c0000081f0b10001800001a9f0a70001b0000080f0af000188000129b0a90001900000e6f0aa0001a800003ef0ae000198000022b0ae00017800004170ac000140000219309c0001600000fb70a400017000005eb0a800016800005eb0a700015800007bf0a500012000019d709b00014800009c30a200015000005c70a300013000007eb0a100013800004130a200012800002030a20000e00002b6b08c0000e8000256b08e000118000080f09c0000f800017bb09300011000005cf09b0001000000f87095
+set_option maxRecDepth 20000 in
+private lemma wBlk17_ok : checkWitBlk 4253 wBlkData17 250 = true := by decide +kernel
+private def wBlkData18 : ℕ := 0x40000043b28e0000300000b2b28a00219843c280f27800019020c2a4f2780001d8000046728a0001c000013df2820001d000008d32860001b000013b32800001600002feb2720001880001e872790001a800008d32820001b8000020f2840001a000004672820001400002d9f26e000148000293f26f000168000114b279000178000068f27d000180000024b27e000170000023727d000150000047327b0001180001e1b26e0001380000f3f27400012000013472710001300000aaf2740001280000aa32730001100000abb272000100000119726e0000b80003ef72580000f800015db26a00010800002332720000b0000339f25a0000880003c5f2550000e8000117b2680000f0000046726d0000e00000acb2690000700003c5f2510000d00000abb2670000d8000021b26a0000c8000065726700009000019d725d0000c0000020f2670000a8000068f2640000a0000046726400009800002332640000780000893260000080000021f262000030000360b2490081a1ae71c5523b00005800013472570000500001313256000068000065725b0061d1245025124b000060000020f25b00003800017d32500000480000cff2540041c89d406af24d0021d87be0247250000040000022b25600002800004772540001e010b02452530001b000015b324a0001c0000021f2520001b8000089324e00019000017eb24600018800017f72450001a8000021b24e000198000044724c0001800000d7724700017000013df243000178000066f2480001680000f1b2430001600000cf3243000128000270323600013000022d3237000148000115b23e000150000068f242000158000021f2430001380000cf323d0000d80002f9722c00014000002332400001000001c2f233000120000067723c0000f80001bfb23100011000008ab239000118000045b23a0000e0000115b233000108000021f2390000e800008872350000f000004672360000d0000022b2360000c00000abb2310000c8000066f23200009000026cf2220000a00001a1f22700008000022732220000b8000020f2300000b0000023722f0000a8000021f22e00006000026db21c0000280003a13212000098000022b22b000088000023722a0000480001e4b21c00007000008c7225000078000043b2260000680000233226000058000089f2220000500000893221000040000066b221000038000066b2200061d8be7019d216000030000021f2200041e07940197218000020000021f21e00218835d31252040001c815a0c672160001d0000043b21a0001a000024f320a0001b8000119721200016800031bf2020001c000004672160001a8000135320e0001b000006772130001900000edb20e000178000157b20a00019800006572100001800000cf320c00015800017bb2060001600001353207000170000022b20e000150000152720400010800037ef1f300013800024a71fb0001480000cab20500012000020731fb0000e000035ab1f00001180001c431fb0001100001e631f90001400000b0320100013000008d32010000d8000220b1f4000128000022b2020000f000014f71f80000e800012ef1f8000058000618f1d20000f8000063b1fc000100000021b1fd0000d000008931f900008800035131e30000a800017331f00000b000013131f10000b80000ea31f20000c800003fb1f60000c0000021b1f60081b27911d791c30000980000ee71ee0000a000006771f10000680001fa71e4000090000045b1f00000500002cab1dc0000380002ef71da000080000063b1ec00007000008ab1ea000078000045b1eb00006000008871e8000048000156b1e10061e8e14082b1d9000040000113f1e10000280000f171e10041407a45cc31b40021f058a08231dd00003000002371e40001c812c129f1da0001d00000ea31dc0001e000006771df00018800025fb1cf0001d8000020f1df0001c000008931db0001b800006531db0001a8000084b1d900017000026331ca0001a0000020f1da00019000008931d6000198000021b1d800018000004671d60001600001b471ca00016800015031cc000178000084b1d100010000041631b50001500000eab1cc0000d80003fcf1b4000148000088b1cd00015800002331cf0001300000c7b1c90001200000ec31c7000138000022b1cc000128000022b1cb0001180000eab1c40000e00001e0f1bc000110000087f1c50000f0000135b1bf0000c800019ef1bb000108000045b1c40000e800008bb1c10000f800002371c30000d0000088b1bf0000b800014ff1b80000c0000063b1be00009800014c71b60000a000010d31b70000780001b8f1b10000b000002031bc0000a800004131ba0000800000edb1b400008800006771b7000090000020f1b8000068000088b1b4000070000043b1b5000060000043b1b40000500000a4f1b000004000010d31ac00005800002031b200004800004731b00000380000aa31ac0000280000c7b1aa000030000084b1ab00001800010bf1a60000200000cb71a70041e048403931a60021c82700bd31a30001d804e07971a60001b0000149319f0001d0000043b1a60001b80000a371a20001c000004131a4000160000326318d0001680002c1318f000138000387b188000188000130b1990001a00000aaf19c0001a8000043b19e000198000044719d000190000020319d0001780000c93197000180000021f19b00017000006571980001500000e971930001400000e6f192000158000066b1950001480000413195
+set_option maxRecDepth 20000 in
+private lemma wBlk18_ok : checkWitBlk 4503 wBlkData18 250 = true := by decide +kernel
+private def wBlkData19 : ℕ := 0x118000021f3870001100000b933820000b000044c736800010800004af3830000f8000092738000010000004733810000f0000024b3810000d800014633780000e8000044737e0000700004b6335e0000d0000100b3770000e0000024b37c0000c000014cf3730000b8000124b3730000c800007173770000780002fab3640000a80000b273730000400003b4f35d0000800001b8f36a0000a0000026f374000098000022b3730000880000dfb36d000090000071f36f0021a1dd2149b34e00004800016af36600006800004a336d000060000021f36d00005000006e336a000058000022b36b0000300000df73650000280000b9f365000038000026736800002000004af366000018000026f3660001b847d0479360000010000022b3640001b00000927360000198000124735b0001a80000483360000178000269335000018800006bf35d000190000023335e00018000006e335b0001680001913352000138000248f34c00011800034473440001580000da735400017000006e33560001600000477356000150000024b35600014800006b735300014000004a33530001280000b5734f000130000021f3520000d8000388b3390001100000f9b34a000120000022b34f0000e000026db33e0000f000014af34500010800006ef34a0000900004b3b32b00010000004973490000f800002673490000e800009173450000400005fcf31e0000d00000917343000070000421b3290000c00000b3f3400000c800004733420000b800006e33400000b0000049734000009800016df3370000a8000095333c00008000019073340000a0000046733c0041b1ff4046f31f0000600001d8732f00008800004b33390000780000497338000050000143f3300000280001fdf32a0000680000497335000038000100b32f000058000021f33400004800004af332000018000100b32c000030000027b3310021b8495020932c000020000021f32f0001a80270b0132a000168000263331d00019800008bb3290001a0000024b32b000190000049732900018800004833280001800000b7f32400017000009033240001780000497325000128000288b3140001600000467323000150000125731c00015800006db3200001400000fa731b00013000011c3319000148000047731e0001200000f9b318000138000024b31d0000f80001dab3100000e00002afb3090001100000db331500011800004bf318000100000092731500010800004a33160000d00001a7f30b0000e80000fa730f0000b8000185f30a0000f000004473120000d80000477311000098000285f3000000c8000026f3100000c0000023730f0000b00000b1f30a0000a80000b2b3090000700001f672ff0000a0000048330a0000900000d773050000880000d5b30400a1ba32e154b2e000007800008d330400008000004733050000600000b033010000480001f772f700006800002373030000580000b3f2fe0081a13b5207d2e200004000011f32f90000300001d0f2f300005000004672fd006180aa62dbf2e000003800004972fb0041a862d19a12eb0021d83ee03632f60001e01bc03632f70001c000013df2f00001c80000b332f30001d000006b32f40001b00000b3f2f10001700001f2b2e70001980000d8b2ee0001880000f932ec0001680001aab2e600015800018832e600019000002332ef000178000022b2ee0001600000b5b2e9000148000147b2e40001500000b572e70001200001aab2df00014000009032e600010800020f32da0001280000d472e200013800006ab2e4000130000045b2e40000f800016372db000110000066b2e100011800002332e20000f00000fa72db00010000004b32df0000e00000aef2db0000e8000068f2dc0000d000014272d50000c8000143f2d40000d800002672db0000b0000168f2d10000c00000b4f2d50000a800014432d00000b800006bf2d5000070000256b2c60000880001a7b2ca0000a000008c72d100008000015cb2ca00009000008c72cf000098000021b2d10000680000cff2cb0000580001aab2c400007800002372ce00006000004a32cc00416162335692a10000500000b2b2c70000480000b032c60000200001a272be00004000008c72c500003800006b32c50000180000f3f2c0000030000022b2c5000028000021b2c40021a82521cef2b50001b000a13cb2ba0001a00001d2b2b50001b800008d32bd0001c000004672be000198000143f2b60001680001cfb2b1000170000165b2b30001800000f772b500018800008bb2b700019000002372b900017800004772b70001400001a7b2ac00015000006b72b4000158000024b2b500013800016372ab000148000021b2b30001280000f932ac00010000023a32a200013000006b72ae00012000008c72ac00011800008d32ab0001080000d8b2a800011000004732ab0000f80000b272a70000e8000117f2a30000d0000273b2980000a0000349b2910000f0000022b2a70000d800008932a30000e000002372a500009800025672940000a80001ecf2960000c00000d4729d00008000030cf28c0000c8000047329f0000b00000aef29b0000b8000067b29c000068000255f28d0000700001cd729000008800013ef293000090000020329a00003800036e728100002000037072800061c9a26169b276000078000021f2960000600000447294000058000090329100004800008bb2900000500000237292000028000184b287004158ae2447b268
+set_option maxRecDepth 20000 in
+private lemma wBlk19_ok : checkWitBlk 4753 wBlkData19 248 = true := by decide +kernel
 
 theorem OMA.solution : OMA.R_OeisA238568_conjecture_4_R2.H1 := by
-  intro n hn htop
-  exact OMA.PackedPrimeCensus.covering n (by omega) htop
+  have hi0 := checkIntervalChunk_sound 0 iChunkData0 iChunkLen0 (by decide) ichunk0_ok
+  have hi1 := checkIntervalChunk_sound 1 iChunkData1 iChunkLen1 (by decide) ichunk1_ok
+  have hi2 := checkIntervalChunk_sound 2 iChunkData2 iChunkLen2 (by decide) ichunk2_ok
+  have hi3 := checkIntervalChunk_sound 3 iChunkData3 iChunkLen3 (by decide) ichunk3_ok
+  have hi4 := checkIntervalChunk_sound 4 iChunkData4 iChunkLen4 (by decide) ichunk4_ok
+  have hi5 := checkIntervalChunk_sound 5 iChunkData5 iChunkLen5 (by decide) ichunk5_ok
+  have hi6 := checkIntervalChunk_sound 6 iChunkData6 iChunkLen6 (by decide) ichunk6_ok
+  have hi7 := checkIntervalChunk_sound 7 iChunkData7 iChunkLen7 (by decide) ichunk7_ok
+  have hi8 := checkIntervalChunk_sound 8 iChunkData8 iChunkLen8 (by decide) ichunk8_ok
+  have hi9 := checkIntervalChunk_sound 9 iChunkData9 iChunkLen9 (by decide) ichunk9_ok
+  have hi10 := checkIntervalChunk_sound 10 iChunkData10 iChunkLen10 (by decide) ichunk10_ok
+  have hi11 := checkIntervalChunk_sound 11 iChunkData11 iChunkLen11 (by decide) ichunk11_ok
+  have hi12 := checkIntervalChunk_sound 12 iChunkData12 iChunkLen12 (by decide) ichunk12_ok
+  have hi13 := checkIntervalChunk_sound 13 iChunkData13 iChunkLen13 (by decide) ichunk13_ok
+  have hi14 := checkIntervalChunk_sound 14 iChunkData14 iChunkLen14 (by decide) ichunk14_ok
+  have hi15 := checkIntervalChunk_sound 15 iChunkData15 iChunkLen15 (by decide) ichunk15_ok
+  have hi16 := checkIntervalChunk_sound 16 iChunkData16 iChunkLen16 (by decide) ichunk16_ok
+  have hi17 := checkIntervalChunk_sound 17 iChunkData17 iChunkLen17 (by decide) ichunk17_ok
+  have hi18 := checkIntervalChunk_sound 18 iChunkData18 iChunkLen18 (by decide) ichunk18_ok
+  have hi19 := checkIntervalChunk_sound 19 iChunkData19 iChunkLen19 (by decide) ichunk19_ok
+  have hi20 := checkIntervalChunk_sound 20 iChunkData20 iChunkLen20 (by decide) ichunk20_ok
+  have hi21 := checkIntervalChunk_sound 21 iChunkData21 iChunkLen21 (by decide) ichunk21_ok
+  have hi22 := checkIntervalChunk_sound 22 iChunkData22 iChunkLen22 (by decide) ichunk22_ok
+  have hi23 := checkIntervalChunk_sound 23 iChunkData23 iChunkLen23 (by decide) ichunk23_ok
+  have hi24 := checkIntervalChunk_sound 24 iChunkData24 iChunkLen24 (by decide) ichunk24_ok
+  have hi25 := checkIntervalChunk_sound 25 iChunkData25 iChunkLen25 (by decide) ichunk25_ok
+  have hi26 := checkIntervalChunk_sound 26 iChunkData26 iChunkLen26 (by decide) ichunk26_ok
+  have hi27 := checkIntervalChunk_sound 27 iChunkData27 iChunkLen27 (by decide) ichunk27_ok
+  have hi28 := checkIntervalChunk_sound 28 iChunkData28 iChunkLen28 (by decide) ichunk28_ok
+  have hi29 := checkIntervalChunk_sound 29 iChunkData29 iChunkLen29 (by decide) ichunk29_ok
+  have hi30 := checkIntervalChunk_sound 30 iChunkData30 iChunkLen30 (by decide) ichunk30_ok
+  have hi31 := checkIntervalChunk_sound 31 iChunkData31 iChunkLen31 (by decide) ichunk31_ok
+  have hi32 := checkIntervalChunk_sound 32 iChunkData32 iChunkLen32 (by decide) ichunk32_ok
+  have hi33 := checkIntervalChunk_sound 33 iChunkData33 iChunkLen33 (by decide) ichunk33_ok
+  have hi34 := checkIntervalChunk_sound 34 iChunkData34 iChunkLen34 (by decide) ichunk34_ok
+  have hi35 := checkIntervalChunk_sound 35 iChunkData35 iChunkLen35 (by decide) ichunk35_ok
+  have hi36 := checkIntervalChunk_sound 36 iChunkData36 iChunkLen36 (by decide) ichunk36_ok
+  have hi37 := checkIntervalChunk_sound 37 iChunkData37 iChunkLen37 (by decide) ichunk37_ok
+  have hi38 := checkIntervalChunk_sound 38 iChunkData38 iChunkLen38 (by decide) ichunk38_ok
+  have hi39 := checkIntervalChunk_sound 39 iChunkData39 iChunkLen39 (by decide) ichunk39_ok
+  have hi40 := checkIntervalChunk_sound 40 iChunkData40 iChunkLen40 (by decide) ichunk40_ok
+  have hi41 := checkIntervalChunk_sound 41 iChunkData41 iChunkLen41 (by decide) ichunk41_ok
+  have hi42 := checkIntervalChunk_sound 42 iChunkData42 iChunkLen42 (by decide) ichunk42_ok
+  have hi43 := checkIntervalChunk_sound 43 iChunkData43 iChunkLen43 (by decide) ichunk43_ok
+  have hi44 := checkIntervalChunk_sound 44 iChunkData44 iChunkLen44 (by decide) ichunk44_ok
+  have hi45 := checkIntervalChunk_sound 45 iChunkData45 iChunkLen45 (by decide) ichunk45_ok
+  have hi46 := checkIntervalChunk_sound 46 iChunkData46 iChunkLen46 (by decide) ichunk46_ok
+  have hi47 := checkIntervalChunk_sound 47 iChunkData47 iChunkLen47 (by decide) ichunk47_ok
+  have hIntTable : ∀ c idx lo hi cnt, hasInterval c idx lo hi cnt = true →
+      ((Finset.Ico (c * K + lo) (c * K + hi)).filter (fun t => (2 * t + 1).Prime)).card = cnt := by
+    intro c idx lo hi cnt h
+    simp only [hasInterval, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+    rcases h with ⟨⟨⟨hlt, h1⟩, h2⟩, h3⟩
+    by_cases hc : c < 48
+    · interval_cases c
+      · change idx < iChunkLen0 at hlt; have hspec := hi0 idx hlt; change ((Finset.Ico (0 * K + (getIntEntry iChunkData0 idx).1) (0 * K + (getIntEntry iChunkData0 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData0 idx).2.2 at hspec; change (getIntEntry iChunkData0 idx).1 = lo at h1; change (getIntEntry iChunkData0 idx).2.1 = hi at h2; change (getIntEntry iChunkData0 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen1 at hlt; have hspec := hi1 idx hlt; change ((Finset.Ico (1 * K + (getIntEntry iChunkData1 idx).1) (1 * K + (getIntEntry iChunkData1 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData1 idx).2.2 at hspec; change (getIntEntry iChunkData1 idx).1 = lo at h1; change (getIntEntry iChunkData1 idx).2.1 = hi at h2; change (getIntEntry iChunkData1 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen2 at hlt; have hspec := hi2 idx hlt; change ((Finset.Ico (2 * K + (getIntEntry iChunkData2 idx).1) (2 * K + (getIntEntry iChunkData2 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData2 idx).2.2 at hspec; change (getIntEntry iChunkData2 idx).1 = lo at h1; change (getIntEntry iChunkData2 idx).2.1 = hi at h2; change (getIntEntry iChunkData2 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen3 at hlt; have hspec := hi3 idx hlt; change ((Finset.Ico (3 * K + (getIntEntry iChunkData3 idx).1) (3 * K + (getIntEntry iChunkData3 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData3 idx).2.2 at hspec; change (getIntEntry iChunkData3 idx).1 = lo at h1; change (getIntEntry iChunkData3 idx).2.1 = hi at h2; change (getIntEntry iChunkData3 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen4 at hlt; have hspec := hi4 idx hlt; change ((Finset.Ico (4 * K + (getIntEntry iChunkData4 idx).1) (4 * K + (getIntEntry iChunkData4 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData4 idx).2.2 at hspec; change (getIntEntry iChunkData4 idx).1 = lo at h1; change (getIntEntry iChunkData4 idx).2.1 = hi at h2; change (getIntEntry iChunkData4 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen5 at hlt; have hspec := hi5 idx hlt; change ((Finset.Ico (5 * K + (getIntEntry iChunkData5 idx).1) (5 * K + (getIntEntry iChunkData5 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData5 idx).2.2 at hspec; change (getIntEntry iChunkData5 idx).1 = lo at h1; change (getIntEntry iChunkData5 idx).2.1 = hi at h2; change (getIntEntry iChunkData5 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen6 at hlt; have hspec := hi6 idx hlt; change ((Finset.Ico (6 * K + (getIntEntry iChunkData6 idx).1) (6 * K + (getIntEntry iChunkData6 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData6 idx).2.2 at hspec; change (getIntEntry iChunkData6 idx).1 = lo at h1; change (getIntEntry iChunkData6 idx).2.1 = hi at h2; change (getIntEntry iChunkData6 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen7 at hlt; have hspec := hi7 idx hlt; change ((Finset.Ico (7 * K + (getIntEntry iChunkData7 idx).1) (7 * K + (getIntEntry iChunkData7 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData7 idx).2.2 at hspec; change (getIntEntry iChunkData7 idx).1 = lo at h1; change (getIntEntry iChunkData7 idx).2.1 = hi at h2; change (getIntEntry iChunkData7 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen8 at hlt; have hspec := hi8 idx hlt; change ((Finset.Ico (8 * K + (getIntEntry iChunkData8 idx).1) (8 * K + (getIntEntry iChunkData8 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData8 idx).2.2 at hspec; change (getIntEntry iChunkData8 idx).1 = lo at h1; change (getIntEntry iChunkData8 idx).2.1 = hi at h2; change (getIntEntry iChunkData8 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen9 at hlt; have hspec := hi9 idx hlt; change ((Finset.Ico (9 * K + (getIntEntry iChunkData9 idx).1) (9 * K + (getIntEntry iChunkData9 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData9 idx).2.2 at hspec; change (getIntEntry iChunkData9 idx).1 = lo at h1; change (getIntEntry iChunkData9 idx).2.1 = hi at h2; change (getIntEntry iChunkData9 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen10 at hlt; have hspec := hi10 idx hlt; change ((Finset.Ico (10 * K + (getIntEntry iChunkData10 idx).1) (10 * K + (getIntEntry iChunkData10 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData10 idx).2.2 at hspec; change (getIntEntry iChunkData10 idx).1 = lo at h1; change (getIntEntry iChunkData10 idx).2.1 = hi at h2; change (getIntEntry iChunkData10 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen11 at hlt; have hspec := hi11 idx hlt; change ((Finset.Ico (11 * K + (getIntEntry iChunkData11 idx).1) (11 * K + (getIntEntry iChunkData11 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData11 idx).2.2 at hspec; change (getIntEntry iChunkData11 idx).1 = lo at h1; change (getIntEntry iChunkData11 idx).2.1 = hi at h2; change (getIntEntry iChunkData11 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen12 at hlt; have hspec := hi12 idx hlt; change ((Finset.Ico (12 * K + (getIntEntry iChunkData12 idx).1) (12 * K + (getIntEntry iChunkData12 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData12 idx).2.2 at hspec; change (getIntEntry iChunkData12 idx).1 = lo at h1; change (getIntEntry iChunkData12 idx).2.1 = hi at h2; change (getIntEntry iChunkData12 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen13 at hlt; have hspec := hi13 idx hlt; change ((Finset.Ico (13 * K + (getIntEntry iChunkData13 idx).1) (13 * K + (getIntEntry iChunkData13 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData13 idx).2.2 at hspec; change (getIntEntry iChunkData13 idx).1 = lo at h1; change (getIntEntry iChunkData13 idx).2.1 = hi at h2; change (getIntEntry iChunkData13 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen14 at hlt; have hspec := hi14 idx hlt; change ((Finset.Ico (14 * K + (getIntEntry iChunkData14 idx).1) (14 * K + (getIntEntry iChunkData14 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData14 idx).2.2 at hspec; change (getIntEntry iChunkData14 idx).1 = lo at h1; change (getIntEntry iChunkData14 idx).2.1 = hi at h2; change (getIntEntry iChunkData14 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen15 at hlt; have hspec := hi15 idx hlt; change ((Finset.Ico (15 * K + (getIntEntry iChunkData15 idx).1) (15 * K + (getIntEntry iChunkData15 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData15 idx).2.2 at hspec; change (getIntEntry iChunkData15 idx).1 = lo at h1; change (getIntEntry iChunkData15 idx).2.1 = hi at h2; change (getIntEntry iChunkData15 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen16 at hlt; have hspec := hi16 idx hlt; change ((Finset.Ico (16 * K + (getIntEntry iChunkData16 idx).1) (16 * K + (getIntEntry iChunkData16 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData16 idx).2.2 at hspec; change (getIntEntry iChunkData16 idx).1 = lo at h1; change (getIntEntry iChunkData16 idx).2.1 = hi at h2; change (getIntEntry iChunkData16 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen17 at hlt; have hspec := hi17 idx hlt; change ((Finset.Ico (17 * K + (getIntEntry iChunkData17 idx).1) (17 * K + (getIntEntry iChunkData17 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData17 idx).2.2 at hspec; change (getIntEntry iChunkData17 idx).1 = lo at h1; change (getIntEntry iChunkData17 idx).2.1 = hi at h2; change (getIntEntry iChunkData17 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen18 at hlt; have hspec := hi18 idx hlt; change ((Finset.Ico (18 * K + (getIntEntry iChunkData18 idx).1) (18 * K + (getIntEntry iChunkData18 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData18 idx).2.2 at hspec; change (getIntEntry iChunkData18 idx).1 = lo at h1; change (getIntEntry iChunkData18 idx).2.1 = hi at h2; change (getIntEntry iChunkData18 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen19 at hlt; have hspec := hi19 idx hlt; change ((Finset.Ico (19 * K + (getIntEntry iChunkData19 idx).1) (19 * K + (getIntEntry iChunkData19 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData19 idx).2.2 at hspec; change (getIntEntry iChunkData19 idx).1 = lo at h1; change (getIntEntry iChunkData19 idx).2.1 = hi at h2; change (getIntEntry iChunkData19 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen20 at hlt; have hspec := hi20 idx hlt; change ((Finset.Ico (20 * K + (getIntEntry iChunkData20 idx).1) (20 * K + (getIntEntry iChunkData20 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData20 idx).2.2 at hspec; change (getIntEntry iChunkData20 idx).1 = lo at h1; change (getIntEntry iChunkData20 idx).2.1 = hi at h2; change (getIntEntry iChunkData20 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen21 at hlt; have hspec := hi21 idx hlt; change ((Finset.Ico (21 * K + (getIntEntry iChunkData21 idx).1) (21 * K + (getIntEntry iChunkData21 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData21 idx).2.2 at hspec; change (getIntEntry iChunkData21 idx).1 = lo at h1; change (getIntEntry iChunkData21 idx).2.1 = hi at h2; change (getIntEntry iChunkData21 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen22 at hlt; have hspec := hi22 idx hlt; change ((Finset.Ico (22 * K + (getIntEntry iChunkData22 idx).1) (22 * K + (getIntEntry iChunkData22 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData22 idx).2.2 at hspec; change (getIntEntry iChunkData22 idx).1 = lo at h1; change (getIntEntry iChunkData22 idx).2.1 = hi at h2; change (getIntEntry iChunkData22 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen23 at hlt; have hspec := hi23 idx hlt; change ((Finset.Ico (23 * K + (getIntEntry iChunkData23 idx).1) (23 * K + (getIntEntry iChunkData23 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData23 idx).2.2 at hspec; change (getIntEntry iChunkData23 idx).1 = lo at h1; change (getIntEntry iChunkData23 idx).2.1 = hi at h2; change (getIntEntry iChunkData23 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen24 at hlt; have hspec := hi24 idx hlt; change ((Finset.Ico (24 * K + (getIntEntry iChunkData24 idx).1) (24 * K + (getIntEntry iChunkData24 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData24 idx).2.2 at hspec; change (getIntEntry iChunkData24 idx).1 = lo at h1; change (getIntEntry iChunkData24 idx).2.1 = hi at h2; change (getIntEntry iChunkData24 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen25 at hlt; have hspec := hi25 idx hlt; change ((Finset.Ico (25 * K + (getIntEntry iChunkData25 idx).1) (25 * K + (getIntEntry iChunkData25 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData25 idx).2.2 at hspec; change (getIntEntry iChunkData25 idx).1 = lo at h1; change (getIntEntry iChunkData25 idx).2.1 = hi at h2; change (getIntEntry iChunkData25 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen26 at hlt; have hspec := hi26 idx hlt; change ((Finset.Ico (26 * K + (getIntEntry iChunkData26 idx).1) (26 * K + (getIntEntry iChunkData26 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData26 idx).2.2 at hspec; change (getIntEntry iChunkData26 idx).1 = lo at h1; change (getIntEntry iChunkData26 idx).2.1 = hi at h2; change (getIntEntry iChunkData26 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen27 at hlt; have hspec := hi27 idx hlt; change ((Finset.Ico (27 * K + (getIntEntry iChunkData27 idx).1) (27 * K + (getIntEntry iChunkData27 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData27 idx).2.2 at hspec; change (getIntEntry iChunkData27 idx).1 = lo at h1; change (getIntEntry iChunkData27 idx).2.1 = hi at h2; change (getIntEntry iChunkData27 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen28 at hlt; have hspec := hi28 idx hlt; change ((Finset.Ico (28 * K + (getIntEntry iChunkData28 idx).1) (28 * K + (getIntEntry iChunkData28 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData28 idx).2.2 at hspec; change (getIntEntry iChunkData28 idx).1 = lo at h1; change (getIntEntry iChunkData28 idx).2.1 = hi at h2; change (getIntEntry iChunkData28 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen29 at hlt; have hspec := hi29 idx hlt; change ((Finset.Ico (29 * K + (getIntEntry iChunkData29 idx).1) (29 * K + (getIntEntry iChunkData29 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData29 idx).2.2 at hspec; change (getIntEntry iChunkData29 idx).1 = lo at h1; change (getIntEntry iChunkData29 idx).2.1 = hi at h2; change (getIntEntry iChunkData29 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen30 at hlt; have hspec := hi30 idx hlt; change ((Finset.Ico (30 * K + (getIntEntry iChunkData30 idx).1) (30 * K + (getIntEntry iChunkData30 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData30 idx).2.2 at hspec; change (getIntEntry iChunkData30 idx).1 = lo at h1; change (getIntEntry iChunkData30 idx).2.1 = hi at h2; change (getIntEntry iChunkData30 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen31 at hlt; have hspec := hi31 idx hlt; change ((Finset.Ico (31 * K + (getIntEntry iChunkData31 idx).1) (31 * K + (getIntEntry iChunkData31 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData31 idx).2.2 at hspec; change (getIntEntry iChunkData31 idx).1 = lo at h1; change (getIntEntry iChunkData31 idx).2.1 = hi at h2; change (getIntEntry iChunkData31 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen32 at hlt; have hspec := hi32 idx hlt; change ((Finset.Ico (32 * K + (getIntEntry iChunkData32 idx).1) (32 * K + (getIntEntry iChunkData32 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData32 idx).2.2 at hspec; change (getIntEntry iChunkData32 idx).1 = lo at h1; change (getIntEntry iChunkData32 idx).2.1 = hi at h2; change (getIntEntry iChunkData32 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen33 at hlt; have hspec := hi33 idx hlt; change ((Finset.Ico (33 * K + (getIntEntry iChunkData33 idx).1) (33 * K + (getIntEntry iChunkData33 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData33 idx).2.2 at hspec; change (getIntEntry iChunkData33 idx).1 = lo at h1; change (getIntEntry iChunkData33 idx).2.1 = hi at h2; change (getIntEntry iChunkData33 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen34 at hlt; have hspec := hi34 idx hlt; change ((Finset.Ico (34 * K + (getIntEntry iChunkData34 idx).1) (34 * K + (getIntEntry iChunkData34 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData34 idx).2.2 at hspec; change (getIntEntry iChunkData34 idx).1 = lo at h1; change (getIntEntry iChunkData34 idx).2.1 = hi at h2; change (getIntEntry iChunkData34 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen35 at hlt; have hspec := hi35 idx hlt; change ((Finset.Ico (35 * K + (getIntEntry iChunkData35 idx).1) (35 * K + (getIntEntry iChunkData35 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData35 idx).2.2 at hspec; change (getIntEntry iChunkData35 idx).1 = lo at h1; change (getIntEntry iChunkData35 idx).2.1 = hi at h2; change (getIntEntry iChunkData35 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen36 at hlt; have hspec := hi36 idx hlt; change ((Finset.Ico (36 * K + (getIntEntry iChunkData36 idx).1) (36 * K + (getIntEntry iChunkData36 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData36 idx).2.2 at hspec; change (getIntEntry iChunkData36 idx).1 = lo at h1; change (getIntEntry iChunkData36 idx).2.1 = hi at h2; change (getIntEntry iChunkData36 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen37 at hlt; have hspec := hi37 idx hlt; change ((Finset.Ico (37 * K + (getIntEntry iChunkData37 idx).1) (37 * K + (getIntEntry iChunkData37 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData37 idx).2.2 at hspec; change (getIntEntry iChunkData37 idx).1 = lo at h1; change (getIntEntry iChunkData37 idx).2.1 = hi at h2; change (getIntEntry iChunkData37 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen38 at hlt; have hspec := hi38 idx hlt; change ((Finset.Ico (38 * K + (getIntEntry iChunkData38 idx).1) (38 * K + (getIntEntry iChunkData38 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData38 idx).2.2 at hspec; change (getIntEntry iChunkData38 idx).1 = lo at h1; change (getIntEntry iChunkData38 idx).2.1 = hi at h2; change (getIntEntry iChunkData38 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen39 at hlt; have hspec := hi39 idx hlt; change ((Finset.Ico (39 * K + (getIntEntry iChunkData39 idx).1) (39 * K + (getIntEntry iChunkData39 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData39 idx).2.2 at hspec; change (getIntEntry iChunkData39 idx).1 = lo at h1; change (getIntEntry iChunkData39 idx).2.1 = hi at h2; change (getIntEntry iChunkData39 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen40 at hlt; have hspec := hi40 idx hlt; change ((Finset.Ico (40 * K + (getIntEntry iChunkData40 idx).1) (40 * K + (getIntEntry iChunkData40 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData40 idx).2.2 at hspec; change (getIntEntry iChunkData40 idx).1 = lo at h1; change (getIntEntry iChunkData40 idx).2.1 = hi at h2; change (getIntEntry iChunkData40 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen41 at hlt; have hspec := hi41 idx hlt; change ((Finset.Ico (41 * K + (getIntEntry iChunkData41 idx).1) (41 * K + (getIntEntry iChunkData41 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData41 idx).2.2 at hspec; change (getIntEntry iChunkData41 idx).1 = lo at h1; change (getIntEntry iChunkData41 idx).2.1 = hi at h2; change (getIntEntry iChunkData41 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen42 at hlt; have hspec := hi42 idx hlt; change ((Finset.Ico (42 * K + (getIntEntry iChunkData42 idx).1) (42 * K + (getIntEntry iChunkData42 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData42 idx).2.2 at hspec; change (getIntEntry iChunkData42 idx).1 = lo at h1; change (getIntEntry iChunkData42 idx).2.1 = hi at h2; change (getIntEntry iChunkData42 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen43 at hlt; have hspec := hi43 idx hlt; change ((Finset.Ico (43 * K + (getIntEntry iChunkData43 idx).1) (43 * K + (getIntEntry iChunkData43 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData43 idx).2.2 at hspec; change (getIntEntry iChunkData43 idx).1 = lo at h1; change (getIntEntry iChunkData43 idx).2.1 = hi at h2; change (getIntEntry iChunkData43 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen44 at hlt; have hspec := hi44 idx hlt; change ((Finset.Ico (44 * K + (getIntEntry iChunkData44 idx).1) (44 * K + (getIntEntry iChunkData44 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData44 idx).2.2 at hspec; change (getIntEntry iChunkData44 idx).1 = lo at h1; change (getIntEntry iChunkData44 idx).2.1 = hi at h2; change (getIntEntry iChunkData44 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen45 at hlt; have hspec := hi45 idx hlt; change ((Finset.Ico (45 * K + (getIntEntry iChunkData45 idx).1) (45 * K + (getIntEntry iChunkData45 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData45 idx).2.2 at hspec; change (getIntEntry iChunkData45 idx).1 = lo at h1; change (getIntEntry iChunkData45 idx).2.1 = hi at h2; change (getIntEntry iChunkData45 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen46 at hlt; have hspec := hi46 idx hlt; change ((Finset.Ico (46 * K + (getIntEntry iChunkData46 idx).1) (46 * K + (getIntEntry iChunkData46 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData46 idx).2.2 at hspec; change (getIntEntry iChunkData46 idx).1 = lo at h1; change (getIntEntry iChunkData46 idx).2.1 = hi at h2; change (getIntEntry iChunkData46 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+      · change idx < iChunkLen47 at hlt; have hspec := hi47 idx hlt; change ((Finset.Ico (47 * K + (getIntEntry iChunkData47 idx).1) (47 * K + (getIntEntry iChunkData47 idx).2.1)).filter (fun t => (2 * t + 1).Prime)).card = (getIntEntry iChunkData47 idx).2.2 at hspec; change (getIntEntry iChunkData47 idx).1 = lo at h1; change (getIntEntry iChunkData47 idx).2.1 = hi at h2; change (getIntEntry iChunkData47 idx).2.2 = cnt at h3; rwa [h1, h2, h3] at hspec
+    · have hnil : getAt iChunkTable c (0, 0) = (0, 0) :=
+        getAt_of_ge iChunkTable c (0, 0) (by simp [iChunkTable]; omega)
+      rw [hnil] at hlt
+      simp at hlt
+  intro n hn1 hn2
+  if h0 : n ≤ 252 then
+    exact checkWitBlk_sound 250 3 wBlkData0 hIntTable wBlk0_ok n (by omega) (by omega)
+  else
+  if h1 : n ≤ 502 then
+    exact checkWitBlk_sound 250 253 wBlkData1 hIntTable wBlk1_ok n (by omega) (by omega)
+  else
+  if h2 : n ≤ 752 then
+    exact checkWitBlk_sound 250 503 wBlkData2 hIntTable wBlk2_ok n (by omega) (by omega)
+  else
+  if h3 : n ≤ 1002 then
+    exact checkWitBlk_sound 250 753 wBlkData3 hIntTable wBlk3_ok n (by omega) (by omega)
+  else
+  if h4 : n ≤ 1252 then
+    exact checkWitBlk_sound 250 1003 wBlkData4 hIntTable wBlk4_ok n (by omega) (by omega)
+  else
+  if h5 : n ≤ 1502 then
+    exact checkWitBlk_sound 250 1253 wBlkData5 hIntTable wBlk5_ok n (by omega) (by omega)
+  else
+  if h6 : n ≤ 1752 then
+    exact checkWitBlk_sound 250 1503 wBlkData6 hIntTable wBlk6_ok n (by omega) (by omega)
+  else
+  if h7 : n ≤ 2002 then
+    exact checkWitBlk_sound 250 1753 wBlkData7 hIntTable wBlk7_ok n (by omega) (by omega)
+  else
+  if h8 : n ≤ 2252 then
+    exact checkWitBlk_sound 250 2003 wBlkData8 hIntTable wBlk8_ok n (by omega) (by omega)
+  else
+  if h9 : n ≤ 2502 then
+    exact checkWitBlk_sound 250 2253 wBlkData9 hIntTable wBlk9_ok n (by omega) (by omega)
+  else
+  if h10 : n ≤ 2752 then
+    exact checkWitBlk_sound 250 2503 wBlkData10 hIntTable wBlk10_ok n (by omega) (by omega)
+  else
+  if h11 : n ≤ 3002 then
+    exact checkWitBlk_sound 250 2753 wBlkData11 hIntTable wBlk11_ok n (by omega) (by omega)
+  else
+  if h12 : n ≤ 3252 then
+    exact checkWitBlk_sound 250 3003 wBlkData12 hIntTable wBlk12_ok n (by omega) (by omega)
+  else
+  if h13 : n ≤ 3502 then
+    exact checkWitBlk_sound 250 3253 wBlkData13 hIntTable wBlk13_ok n (by omega) (by omega)
+  else
+  if h14 : n ≤ 3752 then
+    exact checkWitBlk_sound 250 3503 wBlkData14 hIntTable wBlk14_ok n (by omega) (by omega)
+  else
+  if h15 : n ≤ 4002 then
+    exact checkWitBlk_sound 250 3753 wBlkData15 hIntTable wBlk15_ok n (by omega) (by omega)
+  else
+  if h16 : n ≤ 4252 then
+    exact checkWitBlk_sound 250 4003 wBlkData16 hIntTable wBlk16_ok n (by omega) (by omega)
+  else
+  if h17 : n ≤ 4502 then
+    exact checkWitBlk_sound 250 4253 wBlkData17 hIntTable wBlk17_ok n (by omega) (by omega)
+  else
+  if h18 : n ≤ 4752 then
+    exact checkWitBlk_sound 250 4503 wBlkData18 hIntTable wBlk18_ok n (by omega) (by omega)
+  else
+  if h19 : n ≤ 5000 then
+    exact checkWitBlk_sound 248 4753 wBlkData19 hIntTable wBlk19_ok n (by omega) (by omega)
+  else
+    omega

@@ -130,6 +130,22 @@ Checked contributions are listed in `content/physics/results.json` and confirmed
 settled; a certified bound never does. Report a problem that is already settled, not precise, or whose contract promises
 more than its check with the "Something wrong?" link on its page.
 
+## 6. Biology problems and contributions
+
+Biology problems (<https://lefttosolve.com/biology>) work exactly as physics problems (section 5), with their own files:
+
+```bash
+python3 -I tools/biology_check.py content/biology/problems/<id>.json
+# the format of a contribution ("Biology result: <id>" pull request), without running anything
+python3 -I tools/biology_evidence_check.py --author <login> --problem <id> evidence/biology/<id>/<login>-<n>/*
+# the same sandboxed re-run and exact comparison as physics
+bash tools/physics_run.sh evidence/biology/<id>/<login>-<n>
+```
+
+Lean contributions go to `biology/statements/<id>.lean`, then `biology/proofs/<id>.lean`. Checked contributions are
+listed in `content/biology/results.json` and confirmed review findings in `content/biology/reviews.json`; only a
+signed-off Lean proof marks a biology problem settled.
+
 ## Licences
 
 Code and Lean files: Apache License 2.0 (LICENSE). Problem texts taken from the OEIS, MathOverflow and

@@ -1,33 +1,32 @@
 import OMAStatements.S_mo_91183
+import Mathlib
 
 open OMA.S_mo_91183
 
+/-- Three distinct planar points have the observed Gram column (1,2,2).
+That column itself is an exact one-dimensional fit. The SVD construction
+instead predicts one third of each entry. -/
 theorem OMA.solution : type_of% @OMA.S_mo_91183.main := by
-  let x : Fin 3 → ℝ × ℝ := ![(3, 0), (0, 1), (4, 0)]
-  let u : Fin 3 → ℝ := ![3 / 5, 0, 4 / 5]
-  let z : Fin 3 → ℝ := ![3, 0, 4]
-  refine ⟨x, u, z, 15, 1, ?_, by norm_num, ?_, by norm_num, ?_, ?_, ?_⟩
-  · intro i j hij
-    fin_cases i <;> fin_cases j <;> simp [x] at hij ⊢
-  · simp [u, Fin.sum_univ_three]
-    norm_num
+  let x : Fin 3 → ℝ × ℝ := ![(1,0),(2,0),(2,1)]
+  let z : Fin 3 → ℝ := ![1,2,2]
+  let u : Fin 3 → ℝ := fun i => z i/3
+  have hm (i : Fin 3) : column x i = z i := by
+    fin_cases i <;> norm_num [column,x,z]
+  have hpred (i : Fin 3) : (u i*Real.sqrt 3)*(u 0*Real.sqrt 3) = z i/3 := by
+    dsimp [u]
+    have h₀ : z 0=1 := rfl
+    rw [h₀]
+    calc
+      _ = z i / 9 * (Real.sqrt 3)^2 := by ring
+      _ = _ := by rw [Real.sq_sqrt (by norm_num)]; ring
+  refine ⟨x,u,z,3,1,?_,by norm_num,?_,by norm_num,?_,?_,?_⟩
+  · intro i j
+    fin_cases i <;> fin_cases j <;> norm_num [x]
+  · norm_num [Fin.sum_univ_succ,u,z]
   · intro i
-    fin_cases i
-    · simp [column, x, u]; norm_num
-    · simp [column, x, u]
-    · simp [column, x, u]; norm_num
-  · simp [loss, column, x, z, Fin.sum_univ_three]
-  · have hl0 : loss (column x) z = 0 := by
-      simp [loss, column, x, z, Fin.sum_univ_three]
-    rw [hl0]
-    simp only [loss, column, x, u, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
-      Matrix.head_cons, Matrix.cons_val_two, Matrix.tail_cons]
-    have hsq : Real.sqrt 15 * Real.sqrt 15 = 15 := Real.mul_self_sqrt (by norm_num)
-    have hterm : (3 * 3 + 0 * 0 - 3 / 5 * Real.sqrt 15 * (3 / 5 * Real.sqrt 15)) ^ 2 = (18 / 5 : ℝ) ^ 2 := by
-      have : 3 / 5 * Real.sqrt 15 * (3 / 5 * Real.sqrt 15) = (9 / 25) * (Real.sqrt 15 * Real.sqrt 15) := by ring
-      rw [this, hsq]
-      norm_num
-    have hnn1 : (0 : ℝ) ≤ (0 * 3 + 1 * 0 - 0 * Real.sqrt 15 * (3 / 5 * Real.sqrt 15)) ^ 2 := sq_nonneg _
-    have hnn2 : (0 : ℝ) ≤ (4 * 3 + 0 * 0 - 4 / 5 * Real.sqrt 15 * (3 / 5 * Real.sqrt 15)) ^ 2 := sq_nonneg _
-    rw [hterm]
-    nlinarith
+    rw [hm]
+    dsimp [u]
+    ring
+  · simp [loss,hm,show z 0=1 from rfl]
+  · simp only [loss,hm,hpred]
+    norm_num [Fin.sum_univ_succ,z]

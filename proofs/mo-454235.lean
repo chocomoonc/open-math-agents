@@ -1,108 +1,95 @@
 import OMAStatements.S_mo_454235
 import Mathlib
 
+namespace OMA.W224
+
 open Matrix
 open scoped ComplexOrder
 
-namespace OMA.Aux454235
-open Matrix
-open scoped ComplexOrder
-
-lemma extract {n : ℕ} (P : Matrix (Fin n) (Fin n) ℂ) (hP : P.PosSemidef) (hr : P.rank ≤ 1) :
-    ∃ v : Fin n → ℂ, ∀ a b, P a b = star (v a) * v b := by
-  obtain ⟨m, u, hu⟩ := Matrix.posSemidef_iff_eq_sum_vecMulVec.mp hP
-  obtain ⟨B, hB⟩ : ∃ B : Matrix (Fin m) (Fin n) ℂ, ∀ i b, B i b = star (u i b) :=
-    ⟨fun i b => star (u i b), fun _ _ => rfl⟩
-  have hPB : P = Bᴴ * B := by
-    ext a b
-    rw [hu, Matrix.sum_apply, Matrix.mul_apply]
-    apply Finset.sum_congr rfl
-    intro i _
-    simp [Matrix.vecMulVec_apply, hB]
-  rw [hPB, Matrix.rank_conjTranspose_mul_self, Matrix.rank_eq_finrank_span_row,
-    finrank_le_one_iff] at hr
-  obtain ⟨⟨v0, hv0⟩, hv⟩ := hr
-  have hrow : ∀ j, ∃ c : ℂ, ∀ x, B j x = c * v0 x := by
+lemma minors {n : ℕ} (P : Matrix (Fin n) (Fin n) ℂ) (h : P.rank ≤ 1) :
+    ∀ i j k l, P i j * P k l = P i l * P k j := by
+  rw [rank_eq_finrank_span_cols, finrank_le_one_iff] at h
+  obtain ⟨w, hw⟩ := h
+  have hc : ∀ j, ∃ c : ℂ, ∀ i, P i j = c * (w : Fin n → ℂ) i := by
     intro j
-    obtain ⟨c, hc⟩ := hv ⟨B.row j, Submodule.subset_span (Set.mem_range_self j)⟩
-    refine ⟨c, fun x => ?_⟩
-    have h1 := congrArg Subtype.val hc
-    have h2 := congrFun h1 x
-    simpa using h2.symm
-  choose c hc using hrow
-  have hs : (0 : ℝ) ≤ ∑ j, ‖c j‖ ^ 2 := Finset.sum_nonneg (fun j _ => sq_nonneg _)
-  have hsq : ((Real.sqrt (∑ j, ‖c j‖ ^ 2) : ℝ) : ℂ) * ((Real.sqrt (∑ j, ‖c j‖ ^ 2) : ℝ) : ℂ)
-      = ∑ j, star (c j) * c j := by
-    rw [← Complex.ofReal_mul, Real.mul_self_sqrt hs, Complex.ofReal_sum]
-    apply Finset.sum_congr rfl
-    intro j _
-    rw [Complex.star_def, Complex.conj_mul', Complex.ofReal_pow]
-  refine ⟨fun a => ((Real.sqrt (∑ j, ‖c j‖ ^ 2) : ℝ) : ℂ) * v0 a, fun a b => ?_⟩
-  rw [hPB, Matrix.mul_apply]
-  calc ∑ j, Bᴴ a j * B j b = ∑ j, (star (c j) * c j) * (star (v0 a) * v0 b) := by
-        apply Finset.sum_congr rfl
-        intro j _
-        rw [Matrix.conjTranspose_apply, hc j a, hc j b, star_mul']
-        ring
-    _ = (∑ j, star (c j) * c j) * (star (v0 a) * v0 b) := (Finset.sum_mul _ _ _).symm
-    _ = star (((Real.sqrt (∑ j, ‖c j‖ ^ 2) : ℝ) : ℂ) * v0 a)
-          * (((Real.sqrt (∑ j, ‖c j‖ ^ 2) : ℝ) : ℂ) * v0 b) := by
-        rw [← hsq]
-        simp only [star_mul', Complex.star_def, Complex.conj_ofReal]
-        ring
+    obtain ⟨c, hc⟩ := hw ⟨P.col j, Submodule.subset_span (Set.mem_range_self j)⟩
+    refine ⟨c, fun i => ?_⟩
+    have := congrArg (fun x : Submodule.span ℂ (Set.range P.col) => (x : Fin n → ℂ) i) hc
+    simp only [SetLike.val_smul, Pi.smul_apply, smul_eq_mul] at this
+    exact this.symm
+  choose c hc using hc
+  intro i j k l
+  rw [hc j i, hc l k, hc l i, hc j k]
+  ring
 
-end OMA.Aux454235
+lemma rankOne {n : ℕ} (P : Matrix (Fin n) (Fin n) ℂ) (hP : P.PosSemidef) (h : P.rank ≤ 1) :
+    ∃ v : Fin n → ℂ, P = vecMulVec v (star v) := by
+  have hm := minors P h
+  have hH : ∀ i j, star (P j i) = P i j := hP.isHermitian.apply
+  by_cases hd : ∃ i0, P i0 i0 ≠ 0
+  · obtain ⟨i0, hi0⟩ := hd
+    have hnn : (0 : ℂ) ≤ P i0 i0 := hP.diag_nonneg
+    have hre : P i0 i0 = ((P i0 i0).re : ℂ) := by
+      rw [Complex.nonneg_iff] at hnn
+      apply Complex.ext <;> simp [hnn.2.symm]
+    have hpos : 0 < (P i0 i0).re := by
+      rcases (Complex.nonneg_iff.mp hnn).1.lt_or_eq with h1 | h1
+      · exact h1
+      · exact absurd (by rw [hre, ← h1]; simp) hi0
+    set s : ℝ := Real.sqrt (P i0 i0).re with hs
+    have hss : (s : ℂ) * (s : ℂ) = P i0 i0 := by
+      rw [← Complex.ofReal_mul, hs, Real.mul_self_sqrt hpos.le, ← hre]
+    have hs0 : (s : ℂ) ≠ 0 := by
+      intro h0; rw [h0, zero_mul] at hss; exact hi0 hss.symm
+    refine ⟨fun i => P i i0 / s, ?_⟩
+    ext i j
+    simp only [vecMulVec_apply, Pi.star_apply, star_div₀, Complex.star_def,
+      Complex.conj_ofReal]
+    have e1 : (starRingEnd ℂ) (P j i0) = P i0 j := hH i0 j
+    rw [e1, div_mul_div_comm, hss, hm i i0 i0 j]
+    field_simp
+  · push Not at hd
+    refine ⟨0, ?_⟩
+    ext i j
+    simp only [vecMulVec_apply, Pi.zero_apply, zero_mul]
+    have h1 := hm j i i j
+    rw [hd j, hd i, zero_mul, ← hH j i] at h1
+    have h2 : (Complex.normSq (P i j) : ℂ) = 0 := by
+      rw [Complex.normSq_eq_conj_mul_self]; exact h1
+    exact Complex.normSq_eq_zero.mp (by exact_mod_cast h2)
 
+end OMA.W224
+
+open Matrix in
+open scoped ComplexOrder in
 theorem OMA.solution : type_of% @OMA.S_mo_454235.main := by
   intro n A
   constructor
-  · rintro ⟨U, hU, hUA⟩
-    refine ⟨fun i => (Matrix.replicateRow (Fin 1) (U i)).conjTranspose
-      * Matrix.replicateRow (Fin 1) (U i), ?_, ?_⟩
-    · intro i
-      refine ⟨Matrix.posSemidef_conjTranspose_mul_self _, ?_, ?_⟩
-      · calc ((Matrix.replicateRow (Fin 1) (U i)).conjTranspose
-              * Matrix.replicateRow (Fin 1) (U i)).rank
-            ≤ (Matrix.replicateRow (Fin 1) (U i)).rank := Matrix.rank_mul_le_right _ _
-          _ ≤ Fintype.card (Fin 1) := Matrix.rank_le_card_height _
-          _ = 1 := Fintype.card_fin 1
-      · rw [Matrix.mul_assoc, ← Matrix.replicateRow_vecMul, hUA i]
-        ext a b
-        simp
-    · ext a b
-      rw [Matrix.sum_apply, ← hU, Matrix.mul_apply]
-      apply Finset.sum_congr rfl
-      intro i _
-      simp [Matrix.mul_apply]
+  · rintro ⟨U, hU, hA⟩
+    refine ⟨fun i => vecMulVec (star (U i)) (U i), fun i => ⟨posSemidef_vecMulVec_star_self _,
+      rank_vecMulVec_le _ _, ?_⟩, ?_⟩
+    · rw [vecMulVec_mul, hA i]
+      ext a b
+      simp [vecMulVec_apply]
+    · rw [← hU]
+      ext a b
+      simp [Matrix.sum_apply, vecMulVec_apply, mul_apply]
   · rintro ⟨P, hP, hsum⟩
-    have hex : ∀ i, ∃ v : Fin n → ℂ, ∀ a b, P i a b = star (v a) * v b :=
-      fun i => OMA.Aux454235.extract (P i) (hP i).1 (hP i).2.1
-    choose v hv using hex
-    refine ⟨Matrix.of v, ?_, ?_⟩
-    · ext a b
-      rw [Matrix.mul_apply, ← hsum, Matrix.sum_apply]
-      apply Finset.sum_congr rfl
-      intro i _
-      rw [hv i a b]
-      rfl
-    · intro i
-      have h0 := (hP i).2.2
-      show Matrix.vecMul (v i) (A i) = 0
+    choose v hv using fun i => OMA.W224.rankOne (P i) (hP i).1 (hP i).2.1
+    refine ⟨Matrix.of fun i j => star (v i j), ?_, fun i => ?_⟩
+    · rw [← hsum]
+      ext a b
+      simp [Matrix.sum_apply, hv, vecMulVec_apply, mul_apply, conjTranspose_apply]
+    · have h0 := (hP i).2.2
+      rw [hv i, vecMulVec_mul] at h0
       by_cases hz : v i = 0
-      · rw [hz]
-        exact Matrix.zero_vecMul _
-      · obtain ⟨a, ha⟩ : ∃ a, v i a ≠ 0 := Function.ne_iff.mp hz
-        funext c
-        have h1 := congrFun (congrFun h0 a) c
-        rw [Matrix.mul_apply] at h1
-        simp only [hv i] at h1
-        have h2 : star (v i a) * (Matrix.vecMul (v i) (A i)) c = 0 := by
-          have h1' : ∑ x, star (v i a) * v i x * A i x c = 0 := h1
-          refine Eq.trans ?_ h1'
-          simp only [Matrix.vecMul, dotProduct, Finset.mul_sum]
-          apply Finset.sum_congr rfl
-          intro b _
-          ring
-        rcases mul_eq_zero.mp h2 with h3 | h3
-        · exact absurd (star_eq_zero.mp h3) ha
-        · exact h3
+      · show star (v i) ᵥ* A i = 0
+        rw [hz, star_zero, zero_vecMul]
+      · obtain ⟨j, hj⟩ : ∃ j, v i j ≠ 0 := by
+          by_contra hc; push Not at hc; exact hz (funext hc)
+        show star (v i) ᵥ* A i = 0
+        funext k
+        have := congrFun (congrFun h0 j) k
+        simp only [vecMulVec_apply, Matrix.zero_apply, mul_eq_zero] at this
+        simpa [hj] using this
+

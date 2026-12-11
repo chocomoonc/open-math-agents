@@ -35,32 +35,21 @@ private theorem prime_at {j p : ℕ} (hp : p.Prime) (hc : Nat.count Nat.Prime p 
   rw [← hc]
   exact Nat.nth_count hp
 
-set_option maxHeartbeats 3500000 in
-set_option maxRecDepth 32768 in
+private theorem pv {j p m : ℕ} (hp : p.Prime) (hc : Nat.count Nat.Prime p = j-1)
+    (hm : m.Prime) (he : m = (2*j).choose j + p) : ((2*j).choose j + prime j).Prime := by
+  rw [prime_at hp hc]
+  subst he
+  exact hm
+
 private theorem prime_value {j : ℕ} (h : j ∈ indices) :
     ((2*j).choose j + prime j).Prime := by
   simp only [indices, List.mem_cons, List.not_mem_nil, or_false] at h
   rcases h with rfl|rfl|rfl|rfl|rfl
-  · rw [prime_at (j:=5) (p:=11) (by decide) (by decide)]
-    rw [Nat.choose_eq_descFactorial_div_factorial]
-    change Nat.Prime 263
-    norm_num1
-  · rw [prime_at (j:=7) (p:=17) (by decide) (by decide)]
-    rw [Nat.choose_eq_descFactorial_div_factorial]
-    change Nat.Prime 3449
-    norm_num1
-  · rw [prime_at (j:=8) (p:=19) (by decide) (by decide)]
-    rw [Nat.choose_eq_descFactorial_div_factorial]
-    change Nat.Prime 12889
-    norm_num1
-  · rw [prime_at (j:=12) (p:=37) (by decide) (by decide)]
-    rw [Nat.choose_eq_descFactorial_div_factorial]
-    change Nat.Prime 2704193
-    norm_num1
-  · rw [prime_at (j:=13) (p:=41) (by decide) (by decide)]
-    rw [Nat.choose_eq_descFactorial_div_factorial]
-    change Nat.Prime 10400641
-    norm_num1
+  · exact pv (p:=11) (m:=263) (by decide) (by decide) (by norm_num1) rfl
+  · exact pv (p:=17) (m:=3449) (by decide) (by decide) (by norm_num1) rfl
+  · exact pv (p:=19) (m:=12889) (by decide) (by decide) (by norm_num1) rfl
+  · exact pv (p:=37) (m:=2704193) (by decide) (by decide) (by norm_num1) rfl
+  · exact pv (p:=41) (m:=10400641) (by decide) (by decide) (by norm_num1) rfl
 
 end A236241Finite
 

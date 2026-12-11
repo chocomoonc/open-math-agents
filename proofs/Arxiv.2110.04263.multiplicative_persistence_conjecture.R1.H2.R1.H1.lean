@@ -1,63 +1,59 @@
 import OMAReductions.R_Arxiv_2110_04263_multiplicative_persistence_conjecture_R1_H2_R1
-import Mathlib
 
-namespace MPW
 open Arxiv.«2110.04263»
 
-lemma dp_pos (n : ℕ) (h : 0 < n) : digitProduct n = (Nat.digits 10 n).prod := by
-  cases n with
-  | zero => omega
-  | succ k => rfl
+namespace OMA.MPH1
 
-lemma dp_fix (x : ℕ) (hx : x < 10) : digitProduct x = x := by
-  cases x with
-  | zero => rfl
-  | succ k =>
-    rw [dp_pos _ (by omega), Nat.digits_of_lt 10 (k + 1) (by omega) hx]
+theorem dp_small (x : ℕ) (hx : x < 10) : digitProduct x = x := by
+  rcases x with _ | x
+  · rfl
+  · rw [digitProduct, Nat.digits_of_lt 10 (x + 1) (by omega) hx]
     simp
 
-lemma it_fix (j x : ℕ) (hx : x < 10) : digitProduct^[j] x = x := by
-  induction j with
-  | zero => rfl
-  | succ j ih => rw [Function.iterate_succ_apply, dp_fix x hx, ih]
+theorem iter_small (x : ℕ) (hx : x < 10) (k : ℕ) : digitProduct^[k] x = x :=
+  Function.iterate_fixed (dp_small x hx) k
 
-end MPW
+theorem dp_ten (j : ℕ) : digitProduct (10 * j) = 0 := by
+  rcases j with _ | j
+  · rfl
+  · obtain ⟨t, ht⟩ : ∃ t, 10 * (j + 1) = t + 1 := ⟨10 * (j + 1) - 1, by omega⟩
+    rw [ht, digitProduct, ← ht, Nat.digits_def' (by norm_num) (by omega)]
+    simp
 
-open Arxiv.«2110.04263» in
+theorem dp_five (n : ℕ) (h5 : n % 10 = 5) (h10 : 10 ≤ n) :
+    digitProduct n = 5 * digitProduct (n / 10) := by
+  obtain ⟨t, ht⟩ : ∃ t, n = t + 1 := ⟨n - 1, by omega⟩
+  obtain ⟨s, hs⟩ : ∃ s, n / 10 = s + 1 := ⟨n / 10 - 1, by omega⟩
+  rw [hs, digitProduct, ← hs, ht, digitProduct, ← ht, Nat.digits_def' (by norm_num) (by omega),
+    List.prod_cons, h5]
+
+end OMA.MPH1
+
 theorem OMA.solution : OMA.R_Arxiv_2110_04263_multiplicative_persistence_conjecture_R1_H2_R1.H1 := by
   intro h b c d
-  have hodd : (3 ^ b * 5 ^ (c + 1) * 7 ^ d) % 2 = 1 := by
-    apply Nat.odd_iff.mp
-    exact ((Odd.pow (by decide)).mul (Odd.pow (by decide))).mul (Odd.pow (by decide))
-  have h5 : 5 ∣ 3 ^ b * 5 ^ (c + 1) * 7 ^ d :=
-    dvd_mul_of_dvd_left (dvd_mul_of_dvd_right (dvd_pow_self 5 (Nat.succ_ne_zero c)) _) _
-  have hpos : 0 < 3 ^ b * 5 ^ (c + 1) * 7 ^ d := by positivity
-  have hcases : (b = 0 ∧ c = 0 ∧ d = 0) ∨ (1 ≤ b ∨ 1 ≤ c ∨ 1 ≤ d) := by omega
-  generalize hN : 3 ^ b * 5 ^ (c + 1) * 7 ^ d = N at hodd h5 hpos h
-  have hN10 : N % 10 = 5 := by omega
-  have hdN : digitProduct N = 5 * (Nat.digits 10 (N / 10)).prod := by
-    rw [MPW.dp_pos N hpos, Nat.digits_def' (by norm_num) hpos, List.prod_cons, hN10]
-  rw [Function.iterate_succ_apply, hdN]
-  rcases Nat.eq_zero_or_pos (N / 10) with hz | hz
-  · rw [hz]
-    simp only [Nat.digits_zero, List.prod_nil, mul_one]
-    rw [MPW.it_fix 9 5 (by norm_num)]
-    norm_num
-  · rw [← MPW.dp_pos _ hz]
-    rcases Nat.even_or_odd (digitProduct (N / 10)) with he | ho
-    · obtain ⟨t, ht⟩ := he
-      rw [show 9 = 8 + 1 from rfl, Function.iterate_succ_apply]
-      have h0 : digitProduct (5 * digitProduct (N / 10)) = 0 := by
-        rcases Nat.eq_zero_or_pos (5 * digitProduct (N / 10)) with h0 | h0
-        · rw [h0]; rfl
-        · rw [MPW.dp_pos _ h0, Nat.digits_def' (by norm_num) h0, List.prod_cons,
-            show 5 * digitProduct (N / 10) % 10 = 0 by omega, zero_mul]
-      rw [h0, MPW.it_fix 8 0 (by norm_num)]
+  set n := 3 ^ b * 5 ^ (c + 1) * 7 ^ d with hn
+  have hodd : n % 2 = 1 := by
+    have : Odd n := by
+      rw [hn]
+      exact ((Odd.pow (by decide)).mul (Odd.pow (by decide))).mul (Odd.pow (by decide))
+    exact Nat.odd_iff.mp this
+  have h5 : 5 ∣ n := by
+    rw [hn]
+    exact Dvd.dvd.mul_right (Dvd.dvd.mul_left (dvd_pow_self 5 (by omega)) _) _
+  have hmod : n % 10 = 5 := by omega
+  rcases Nat.lt_or_ge n 10 with hlt | hge
+  · rw [OMA.MPH1.iter_small n hlt]; exact hlt
+  · have hbcd : 1 ≤ b ∨ 1 ≤ c ∨ 1 ≤ d := by
+      by_contra hc
+      push Not at hc
+      have : n = 5 := by
+        rw [hn]
+        obtain ⟨rfl, rfl, rfl⟩ : b = 0 ∧ c = 0 ∧ d = 0 := ⟨by omega, by omega, by omega⟩
+        rfl
+      omega
+    rw [show 10 = 9 + 1 from rfl, Function.iterate_succ_apply, OMA.MPH1.dp_five n hmod hge]
+    rcases Nat.even_or_odd (digitProduct (n / 10)) with ⟨j, hj⟩ | hj
+    · rw [hj, show 5 * (j + j) = 10 * j by ring, show 9 = 8 + 1 from rfl,
+        Function.iterate_succ_apply, OMA.MPH1.dp_ten, OMA.MPH1.iter_small 0 (by norm_num)]
       norm_num
-    · rcases hcases with ⟨rfl, rfl, rfl⟩ | hbcd
-      · subst hN
-        norm_num at hz
-      · rw [← hN] at ho ⊢
-        have := h b c d hbcd
-        rw [hN] at this ho ⊢
-        exact this ho
+    · exact h b c d hbcd hj

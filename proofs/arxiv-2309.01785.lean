@@ -1,68 +1,69 @@
 import OMAStatements.S_arxiv_2309_01785
 import Mathlib
 
-theorem OMA.quad_commute (K R : Type) [Field K] [Ring R] [Algebra K R]
-    (a b : Rˣ) (p q c d : K) (hcd : c * d ≠ 0)
-    (ha : (a : R) ^ 2 + p • (a : R) + c • 1 = 0)
-    (hb : (b : R) ^ 2 + q • (b : R) + d • 1 = 0) :
-    Commute (a : R) ((↑(a*b) : R) + (c * d) • (↑(a*b)⁻¹ : R)) ∧
-    Commute (b : R) ((↑(a*b) : R) + (c * d) • (↑(a*b)⁻¹ : R)) := by
-  have hc : c ≠ 0 := left_ne_zero_of_mul hcd
-  have hd : d ≠ 0 := right_ne_zero_of_mul hcd
-  have hai : (↑a⁻¹ : R) = (-c⁻¹) • ((a : R) + p • 1) := by
-    symm
-    apply Units.eq_inv_of_mul_eq_one_left
-    have : (a : R) * ((a:R) + p • 1) = -(c • 1) := by
-      rw [mul_add, mul_smul_comm, mul_one, ← pow_two]
-      exact eq_neg_of_add_eq_zero_left ha
-    rw [mul_smul_comm, this, smul_neg, neg_smul, neg_neg, smul_smul, inv_mul_cancel₀ hc, one_smul]
-  have hbi : (↑b⁻¹ : R) = (-d⁻¹) • ((b : R) + q • 1) := by
-    symm
-    apply Units.eq_inv_of_mul_eq_one_left
-    have : (b : R) * ((b:R) + q • 1) = -(d • 1) := by
-      rw [mul_add, mul_smul_comm, mul_one, ← pow_two]
-      exact eq_neg_of_add_eq_zero_left hb
-    rw [mul_smul_comm, this, smul_neg, neg_smul, neg_neg, smul_smul, inv_mul_cancel₀ hd, one_smul]
-  have hz : (↑(a*b) : R) + (c * d) • (↑(a*b)⁻¹ : R)
-      = (a:R) * b + ((b : R) + q • 1) * ((a : R) + p • 1) := by
-    rw [mul_inv_rev, Units.val_mul, Units.val_mul, hai, hbi, smul_mul_assoc, mul_smul_comm,
-      smul_smul, smul_smul]
-    rw [show c * d * -d⁻¹ * -c⁻¹ = 1 by field_simp, one_smul]
-  rw [hz]
-  have ha2 : (a : R) ^ 2 = -(p • (a:R)) - c • 1 := by
-    rw [← sub_eq_zero, ← ha]; abel
-  have hb2 : (b : R) ^ 2 = -(q • (b:R)) - d • 1 := by
-    rw [← sub_eq_zero, ← hb]; abel
-  constructor
-  · show (a:R) * _ = _ * (a:R)
-    have e1 : (a:R) * ((a:R) * b + ((b : R) + q • 1) * ((a : R) + p • 1))
-        = (a:R)^2 * b + a * b * a + p • ((a:R) * b) + q • (a:R)^2 + (p*q) • (a:R) := by
-      simp only [mul_add, add_mul, smul_mul_assoc, mul_smul_comm, one_mul, mul_one, pow_two,
-        mul_assoc, smul_smul, smul_add]
-      abel
-    have e2 : ((a:R) * b + ((b : R) + q • 1) * ((a : R) + p • 1)) * a
-        = (a:R) * b * a + b * (a:R)^2 + p • ((b:R) * a) + q • (a:R)^2 + (p*q) • (a:R) := by
-      simp only [mul_add, add_mul, smul_mul_assoc, mul_smul_comm, one_mul, mul_one, pow_two,
-        mul_assoc, smul_smul, smul_add]
-      abel
-    rw [e1, e2, ha2]
-    simp only [sub_mul, mul_sub, neg_mul, mul_neg, smul_mul_assoc, mul_smul_comm, one_mul, mul_one]
-    abel
-  · show (b:R) * _ = _ * (b:R)
-    have e1 : (b:R) * ((a:R) * b + ((b : R) + q • 1) * ((a : R) + p • 1))
-        = (b:R) * a * b + (b:R)^2 * a + p • (b:R)^2 + q • ((b:R) * a) + (p*q) • (b:R) := by
-      simp only [mul_add, add_mul, smul_mul_assoc, mul_smul_comm, one_mul, mul_one, pow_two,
-        mul_assoc, smul_smul, smul_add]
-      abel
-    have e2 : ((a:R) * b + ((b : R) + q • 1) * ((a : R) + p • 1)) * b
-        = (a:R) * (b:R)^2 + (b:R) * a * b + p • (b:R)^2 + q • ((a:R) * b) + (p*q) • (b:R) := by
-      simp only [mul_add, add_mul, smul_mul_assoc, mul_smul_comm, one_mul, mul_one, pow_two,
-        mul_assoc, smul_smul, smul_add]
-      abel
-    rw [e1, e2, hb2]
-    simp only [sub_mul, mul_sub, neg_mul, mul_neg, smul_mul_assoc, mul_smul_comm, one_mul, mul_one]
-    abel
-
 theorem OMA.solution : type_of% @OMA.S_arxiv_2309_01785.main := by
-  intro K V _ _ _ a b p q c d hcd ha hb
-  exact OMA.quad_commute K (Module.End K V) a b p q c d hcd ha hb
+  intro K V _ _ _ a b p q c d _ ha hb
+  let A : Module.End K V := a
+  let B : Module.End K V := b
+  let Ai : Module.End K V := ↑a⁻¹
+  let Bi : Module.End K V := ↑b⁻¹
+  have hAAi : A * Ai = 1 := a.mul_inv
+  have hBBi : B * Bi = 1 := b.mul_inv
+  have hA2 : A * A + p • A + c • 1 = 0 := by simpa [sq, A] using ha
+  have hB2 : B * B + q • B + d • 1 = 0 := by simpa [sq, B] using hb
+  have hcAi : c • Ai = -(A + p • 1) := by
+    have h1 := congrArg (fun x => x * Ai) hA2
+    simp only [add_mul, smul_mul_assoc, one_mul, zero_mul, mul_assoc, hAAi, mul_one] at h1
+    exact eq_neg_of_add_eq_zero_right h1
+  have hdBi : d • Bi = -(B + q • 1) := by
+    have h1 := congrArg (fun x => x * Bi) hB2
+    simp only [add_mul, smul_mul_assoc, one_mul, zero_mul, mul_assoc, hBBi, mul_one] at h1
+    exact eq_neg_of_add_eq_zero_right h1
+  have hcd : (c * d) • (↑(a * b)⁻¹ : Module.End K V) =
+      B * A + p • B + q • A + (p * q) • 1 := by
+    have hinv : (↑(a * b)⁻¹ : Module.End K V) = Bi * Ai := by
+      rw [mul_inv_rev]
+      rfl
+    rw [hinv]
+    calc (c * d) • (Bi * Ai) = (d • Bi) * (c • Ai) := by
+          rw [smul_mul_assoc, mul_smul_comm, smul_smul, mul_comm d c]
+      _ = (-(B + q • 1)) * (-(A + p • 1)) := by rw [hdBi, hcAi]
+      _ = (B + q • 1) * (A + p • 1) := neg_mul_neg _ _
+      _ = B * A + p • B + q • A + (p * q) • 1 := by
+          simp only [add_mul, mul_add, smul_add, smul_mul_assoc, mul_smul_comm, one_mul, mul_one,
+            smul_smul]
+          abel
+  have hA2_eq : A * A + p • A = -(c • 1) := eq_neg_of_add_eq_zero_left hA2
+  have hB2_eq : B * B + q • B = -(d • 1) := eq_neg_of_add_eq_zero_left hB2
+  have hz : (↑(a * b) : Module.End K V) + (c * d) • (↑(a * b)⁻¹ : Module.End K V) =
+      A * B + B * A + p • B + q • A + (p * q) • 1 := by
+    have hab : (↑(a * b) : Module.End K V) = A * B := rfl
+    rw [hab, hcd]
+    abel
+  constructor
+  · show A * _ = _ * A
+    rw [hz]
+    have hL : A * (A * B + B * A + p • B + q • A + (p * q) • 1) =
+        (A * A + p • A) * B + A * B * A + q • (A * A) + (p * q) • A := by
+      simp only [mul_add, add_mul, mul_smul_comm, smul_mul_assoc, mul_one, mul_assoc]
+      abel
+    have hR : (A * B + B * A + p • B + q • A + (p * q) • 1) * A =
+        A * B * A + B * (A * A + p • A) + q • (A * A) + (p * q) • A := by
+      simp only [mul_add, add_mul, mul_smul_comm, smul_mul_assoc, one_mul, mul_assoc]
+      abel
+    rw [hL, hR, hA2_eq]
+    simp only [neg_mul, mul_neg, smul_mul_assoc, mul_smul_comm, one_mul, mul_one]
+    abel
+  · show B * _ = _ * B
+    rw [hz]
+    have hL : B * (A * B + B * A + p • B + q • A + (p * q) • 1) =
+        B * A * B + (B * B + q • B) * A + p • (B * B) + (p * q) • B := by
+      simp only [mul_add, add_mul, mul_smul_comm, smul_mul_assoc, mul_one, mul_assoc]
+      abel
+    have hR : (A * B + B * A + p • B + q • A + (p * q) • 1) * B =
+        A * (B * B + q • B) + B * A * B + p • (B * B) + (p * q) • B := by
+      simp only [mul_add, add_mul, mul_smul_comm, smul_mul_assoc, one_mul, mul_assoc]
+      abel
+    rw [hL, hR, hB2_eq]
+    simp only [neg_mul, mul_neg, smul_mul_assoc, mul_smul_comm, one_mul, mul_one]
+    abel

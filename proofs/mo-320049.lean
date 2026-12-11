@@ -1,44 +1,42 @@
 import OMAStatements.S_mo_320049
-import Mathlib
 
 theorem OMA.solution : type_of% @OMA.S_mo_320049.main := by
-  intro R _ τ hinv h2
-  have h2' : ∀ a b : R, a + a = b + b → a = b := fun a b h => h2 h
+  intro R _ τ hτ hDouble
   constructor
-  · rintro ⟨hfix, hanti⟩ x y
-    have hX : τ (x + τ x) = x + τ x := by rw [map_add, hinv, add_comm]
-    have hY : τ (y + τ y) = y + τ y := by rw [map_add, hinv, add_comm]
-    have hp : τ (x - τ x) = -(x - τ x) := by rw [map_sub, hinv]; abel
-    have hq : τ (y - τ y) = -(y - τ y) := by rw [map_sub, hinv]; abel
-    have gen : ∀ X p Y q : R, X * Y = Y * X → X * q = q * X → Y * p = p * Y →
-        p * q = -(q * p) → (X + p) * (Y + q) - (Y + q) * (X + p) = p * q + p * q := by
-      intro X p Y q g1 g2 g3 g4
-      simp only [add_mul, mul_add]
-      rw [g1, g2, g3, g4]
-      abel
-    have key := gen _ _ _ _ (hfix _ (y + τ y) hX) (hfix _ (y - τ y) hX)
-      (hfix _ (x - τ x) hY) (hanti _ _ hp hq)
-    have hx2 : (x + τ x) + (x - τ x) = x + x := by abel
-    have hy2 : (y + τ y) + (y - τ y) = y + y := by abel
-    rw [hx2, hy2] at key
-    apply h2'
-    rw [← key]
-    simp only [add_mul, mul_add]
-    abel
-  · intro h
+  · rintro ⟨evenCommutes, oddAnticommutes⟩ x y
+    let : LieRing R := LieRing.ofAssociativeRing
+    have evenBracket (a b : R) : ⁅a + τ a, b⁆ = 0 := by
+      change (a + τ a) * b - b * (a + τ a) = 0
+      exact sub_eq_zero.mpr (evenCommutes _ _ (by rw [map_add, hτ, add_comm]))
+    have leftBracket (a b : R) : ⁅a - τ a, b⁆ = ⁅a, b⁆ + ⁅a, b⁆ := by
+      have h := evenBracket a b
+      rw [add_lie] at h
+      rw [sub_lie, eq_neg_of_add_eq_zero_right h, sub_neg_eq_add]
+    have rightBracket (a b : R) : ⁅a, b - τ b⁆ = ⁅a, b⁆ + ⁅a, b⁆ := by
+      rw [← lie_skew a (b - τ b), leftBracket, neg_add, lie_skew]
+    have odd (a : R) : τ (a - τ a) = -(a - τ a) := by
+      rw [map_sub, hτ, neg_sub]
+    have hprod := oddAnticommutes _ _ (odd x) (odd y)
+    apply hDouble
+    calc
+      _ = ⁅x - τ x, y - τ y⁆ := by
+        rw [leftBracket, rightBracket]
+        rfl
+      _ = _ := by
+        change (x - τ x) * (y - τ y) - (y - τ y) * (x - τ x) = _
+        rw [sub_eq_add_neg, ← hprod]
+  · intro identity
     constructor
     · intro x y hx
-      have := h x y
-      rw [hx, sub_self, zero_mul] at this
-      have : (x * y - y * x) = 0 := h2' _ _ (by rw [this, add_zero])
-      exact sub_eq_zero.mp this
+      apply sub_eq_zero.mp
+      apply hDouble
+      simpa only [hx, sub_self, zero_mul, add_zero] using identity x y
     · intro x y hx hy
-      have hh := h x y
-      rw [hx, hy, sub_neg_eq_add, sub_neg_eq_add] at hh
-      simp only [add_mul, mul_add] at hh
-      have e : (x * y + y * x) + (x * y + y * x) = 0 + 0 := by
-        have : (x * y + y * x) + (x * y + y * x) =
-            (x * y + x * y + (x * y + x * y)) - (x * y - y * x + (x * y - y * x)) := by abel
-        rw [this, hh, sub_self, add_zero]
-      exact eq_neg_of_add_eq_zero_left (h2' _ _ e)
-
+      have h := identity x y
+      simp only [hx, hy, sub_neg_eq_add] at h
+      apply hDouble
+      calc
+        x * y + x * y = (x + x) * (y + y) - (x * y + x * y) := by noncomm_ring
+        _ = -(y * x) + -(y * x) := by
+          rw [← h]
+          abel

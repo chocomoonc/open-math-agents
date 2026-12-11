@@ -14,9 +14,9 @@ theorem OMA.solution : type_of% @OMA.S_mo_296109.main := by
   constructor
   · intro x hx y hy
     rcases Finset.mem_insert.mp hx with rfl | hx
-    · exact Or.inl (bot_le : (⊥ : IntermediateField K L) ≤ y.val)
+    · exact .inl (bot_le (a := y.1))
     rcases Finset.mem_insert.mp hy with rfl | hy
-    · exact Or.inr (bot_le : (⊥ : IntermediateField K L) ≤ x.val)
+    · exact .inr (bot_le (a := x.1))
     exact hs x hx y hy
   · intro g
     rw [Finset.image_insert, hv]

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { SITEMAP_CHUNK, xmlEscape, sitemapDate, urlsetXml, sitemapIndexXml, sitemapNames, problemSlice, jsonLd, clip, problemDescription, physicsDescription, breadcrumbList } =
+const { SITEMAP_CHUNK, xmlEscape, sitemapDate, urlsetXml, sitemapIndexXml, sitemapNames, problemSlice, jsonLd, clip, problemDescription, physicsDescription, biologyDescription, breadcrumbList } =
   await import("../lib/seocore.ts");
 
 test("the sitemap index covers every problem, 10,000 per child, past the 50,000-URL limit of one file", () => {
@@ -87,4 +87,13 @@ test("physics problem descriptions: status, fields and contract first, then the 
   assert.ok(d.length <= 160, String(d.length));
   assert.equal(physicsDescription({ ...p, status: "settled", verify: "other", fields: [] }, ""), "Settled physics problem. Mass gap", "title when there is no statement");
   assert.ok(physicsDescription({ ...p, status: "weird", verify: "certified" }, "x").startsWith("Physics problem (quantum field theory; statistical mechanics), checked by a certified computation."));
+});
+
+test("biology problem descriptions: the same shape as physics, with the biology status phrase", () => {
+  const p = { status: "open", verify: "certified", fields: ["Phylogenetics", "Combinatorics", "Probability"], title: "Diameter" };
+  const d = biologyDescription(p, "Determine the diameter of the graph. ".repeat(6));
+  assert.ok(d.startsWith("Open biology problem (Phylogenetics; Combinatorics), checked by a certified computation. Determine"), d);
+  assert.ok(d.length <= 160, String(d.length));
+  assert.equal(biologyDescription({ ...p, status: "settled", verify: "other", fields: [] }, ""), "Settled biology problem. Diameter");
+  assert.ok(biologyDescription({ ...p, status: "weird", verify: "lean" }, "x").startsWith("Biology problem (Phylogenetics; Combinatorics), checked by a Lean proof."));
 });

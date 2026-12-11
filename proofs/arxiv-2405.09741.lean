@@ -1,200 +1,145 @@
 import OMAStatements.S_arxiv_2405_09741
 import Mathlib
 
-namespace OMA.P_arxiv_2405_09741
-
 open scoped ENNReal NNReal
-open OMA.S_arxiv_2405_09741
 
-lemma inner_eq (μ : PMF ℕ) (m x : ℕ) :
-    (∑' y, if m = x + y - 1 then μ y else 0) =
-      ∑ y ∈ Finset.range (m + 2), if m = x + y - 1 then μ y else 0 := by
-  apply tsum_eq_sum
-  intro y hy
-  simp only [Finset.mem_range, not_lt] at hy
-  rw [if_neg]
-  omega
-
-lemma step_apply (μ : PMF ℕ) (m : ℕ) :
-    binaryStep μ m = ∑ x ∈ Finset.range (m + 2),
-      μ x * ∑ y ∈ Finset.range (m + 2), if m = x + y - 1 then μ y else 0 := by
-  unfold binaryStep
+theorem OMA.L09741.stepE (μ : PMF ℕ) :
+    OMA.S_arxiv_2405_09741.binaryStep μ 1 = μ 0 * μ 2 + μ 1 * μ 1 + μ 2 * μ 0 := by
+  unfold OMA.S_arxiv_2405_09741.binaryStep
   rw [PMF.bind_apply]
-  simp only [PMF.map_apply]
-  rw [tsum_eq_sum (s := Finset.range (m + 2))]
-  · apply Finset.sum_congr rfl
-    intro x _
-    convert congrArg (fun t => μ x * t) (inner_eq μ m x)
+  have inner : ∀ x : ℕ, (μ.map fun y => x + y - 1) 1 = if x ≤ 2 then μ (2 - x) else 0 := by
+    intro x
+    rw [PMF.map_apply]
+    split_ifs with h
+    · rw [tsum_eq_single (2 - x)]
+      · rw [if_pos (by omega)]
+      · intro y hy
+        rw [if_neg (by omega)]
+    · exact ENNReal.tsum_eq_zero.2 fun y => if_neg (by omega)
+  simp_rw [inner]
+  rw [tsum_eq_sum (s := Finset.range 3)]
+  · simp [Finset.sum_range_succ]
   · intro x hx
-    simp only [Finset.mem_range, not_lt] at hx
-    have h0 : (∑ y ∈ Finset.range (m + 2), if m = x + y - 1 then μ y else 0) = 0 := by
-      apply Finset.sum_eq_zero
-      intro y _
-      rw [if_neg]
-      omega
-    have h1 := congrArg (fun t => μ x * t) ((inner_eq μ m x).trans h0)
-    simp only [mul_zero] at h1
-    convert h1
+    simp only [Finset.mem_range] at hx
+    rw [if_neg (by omega), mul_zero]
 
-lemma mass_nonneg (μ : PMF ℕ) (k : ℕ) : 0 ≤ mass μ k := ENNReal.toReal_nonneg
-
-lemma step_one (μ : PMF ℕ) :
-    mass (binaryStep μ) 1 = mass μ 1 ^ 2 + 2 * mass μ 0 * mass μ 2 := by
-  unfold mass
-  rw [step_apply]
-  simp [Finset.sum_range_succ, ENNReal.toReal_add, ENNReal.mul_ne_top, PMF.apply_ne_top]
+theorem OMA.L09741.step (μ : PMF ℕ) :
+    OMA.S_arxiv_2405_09741.mass (OMA.S_arxiv_2405_09741.binaryStep μ) 1 =
+      2 * OMA.S_arxiv_2405_09741.mass μ 0 * OMA.S_arxiv_2405_09741.mass μ 2 +
+        OMA.S_arxiv_2405_09741.mass μ 1 ^ 2 := by
+  unfold OMA.S_arxiv_2405_09741.mass
+  rw [OMA.L09741.stepE]
+  have h0 := PMF.apply_ne_top μ 0
+  have h1 := PMF.apply_ne_top μ 1
+  have h2 := PMF.apply_ne_top μ 2
+  rw [ENNReal.toReal_add (by finiteness) (by finiteness), ENNReal.toReal_add (by finiteness)
+    (by finiteness), ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_mul]
   ring
 
-lemma step_zero (μ : PMF ℕ) :
-    mass (binaryStep μ) 0 = mass μ 0 ^ 2 + 2 * mass μ 0 * mass μ 1 := by
-  unfold mass
-  rw [step_apply]
-  simp [Finset.sum_range_succ, ENNReal.toReal_add, ENNReal.mul_ne_top, PMF.apply_ne_top]
-  ring
+theorem OMA.L09741.sum3 (μ : PMF ℕ) :
+    OMA.S_arxiv_2405_09741.mass μ 0 + OMA.S_arxiv_2405_09741.mass μ 1 +
+      OMA.S_arxiv_2405_09741.mass μ 2 ≤ 1 := by
+  unfold OMA.S_arxiv_2405_09741.mass
+  have h : μ 0 + μ 1 + μ 2 ≤ 1 := by
+    have h := ENNReal.sum_le_tsum (f := μ) (Finset.range 3)
+    rw [PMF.tsum_coe] at h
+    simpa [Finset.sum_range_succ] using h
+  have h0 := PMF.apply_ne_top μ 0
+  have h1 := PMF.apply_ne_top μ 1
+  have h2 := PMF.apply_ne_top μ 2
+  have := ENNReal.toReal_mono ENNReal.one_ne_top h
+  rw [ENNReal.toReal_add (by finiteness) (by finiteness), ENNReal.toReal_add (by finiteness)
+    (by finiteness)] at this
+  simpa using this
 
-lemma three_le (μ : PMF ℕ) : mass μ 0 + mass μ 1 + mass μ 2 ≤ 1 := by
-  have h := ENNReal.sum_le_tsum (f := fun k => μ k) (Finset.range 3)
-  rw [PMF.tsum_coe] at h
-  simp [Finset.sum_range_succ] at h
-  unfold mass
-  rw [← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    ← ENNReal.toReal_add (by simp [ENNReal.add_eq_top, PMF.apply_ne_top]) (PMF.apply_ne_top _ _)]
-  exact ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using h)
+theorem OMA.L09741.mass_nn (μ : PMF ℕ) (k : ℕ) : 0 ≤ OMA.S_arxiv_2405_09741.mass μ k :=
+  ENNReal.toReal_nonneg
 
-lemma mass_le_one (μ : PMF ℕ) (k : ℕ) : mass μ k ≤ 1 :=
-  ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.coe_le_one μ k)
+theorem OMA.L09741.mass_le (μ : PMF ℕ) (k : ℕ) : OMA.S_arxiv_2405_09741.mass μ k ≤ 1 := by
+  unfold OMA.S_arxiv_2405_09741.mass
+  have := ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one μ k)
+  simpa using this
 
-lemma inv_step (μ : PMF ℕ) (h : mass μ 1 ≤ 2 / 3) : mass (binaryStep μ) 1 ≤ 1 / 2 := by
-  rw [step_one]
-  have h3 := three_le μ
-  have n0 := mass_nonneg μ 0
-  have n1 := mass_nonneg μ 1
-  have n2 := mass_nonneg μ 2
-  nlinarith [sq_nonneg (mass μ 0 - mass μ 2),
-    mul_nonneg (show 0 ≤ 1 - mass μ 1 - (mass μ 0 + mass μ 2) by linarith)
-      (show 0 ≤ 1 - mass μ 1 + (mass μ 0 + mass μ 2) by linarith),
-    mul_nonneg n1 (show 0 ≤ 2 / 3 - mass μ 1 by linarith)]
+theorem OMA.L09741.bnd (μ : PMF ℕ) :
+    OMA.S_arxiv_2405_09741.mass (OMA.S_arxiv_2405_09741.binaryStep μ) 1 ≤
+      OMA.S_arxiv_2405_09741.mass μ 1 ^ 2 + (1 - OMA.S_arxiv_2405_09741.mass μ 1) ^ 2 / 2 := by
+  rw [OMA.L09741.step]
+  have s := OMA.L09741.sum3 μ
+  have n0 := OMA.L09741.mass_nn μ 0
+  have n1 := OMA.L09741.mass_nn μ 1
+  have n2 := OMA.L09741.mass_nn μ 2
+  have l1 := OMA.L09741.mass_le μ 1
+  set a := OMA.S_arxiv_2405_09741.mass μ 0
+  set b := OMA.S_arxiv_2405_09741.mass μ 1
+  set t := OMA.S_arxiv_2405_09741.mass μ 2
+  nlinarith [sq_nonneg (a - t), mul_nonneg (show 0 ≤ 1 - b - a - t by linarith)
+    (show 0 ≤ 1 - b + a + t by linarith)]
 
-noncomputable def tl (μ : PMF ℕ) : ℝ := 1 - mass μ 0 - mass μ 1
-
-lemma grow_step (μ : PMF ℕ) (h : 2 / 3 < mass μ 1) : 5 / 4 * tl μ ≤ tl (binaryStep μ) := by
-  unfold tl
-  rw [step_one, step_zero]
-  have h3 := three_le μ
-  have n0 := mass_nonneg μ 0
-  have n1 := mass_nonneg μ 1
-  have n2 := mass_nonneg μ 2
-  nlinarith [mul_nonneg (show 0 ≤ 1 - mass μ 0 - mass μ 1 by linarith)
-      (show 0 ≤ 2 * mass μ 1 + (1 - mass μ 0 - mass μ 1) - 5 / 4 by linarith),
-    mul_nonneg n0 (show 0 ≤ 1 - mass μ 0 - mass μ 1 - mass μ 2 by linarith)]
-
-lemma all_big (μ0 : PMF ℕ) (m : ℕ) (h : 1 / 2 < mass (binaryStep^[m + 1] μ0) 1) :
-    ∀ k ≤ m, 2 / 3 < mass (binaryStep^[k] μ0) 1 := by
-  intro k hk
-  by_contra hne
-  rw [not_lt] at hne
-  have key : ∀ j, mass (binaryStep^[k + 1 + j] μ0) 1 ≤ 1 / 2 := by
-    intro j
-    induction j with
-    | zero =>
-      rw [Nat.add_zero, Function.iterate_succ_apply']
-      exact inv_step _ hne
-    | succ j ih =>
-      rw [show k + 1 + (j + 1) = (k + 1 + j) + 1 by ring, Function.iterate_succ_apply']
-      exact inv_step _ (by linarith)
-  have := key (m - k)
-  rw [show k + 1 + (m - k) = m + 1 by omega] at this
+theorem OMA.L09741.init (ν : PMF ℕ) (p : ℝ≥0) (hp : p ≤ 1) :
+    OMA.S_arxiv_2405_09741.mass (OMA.S_arxiv_2405_09741.initial ν p hp) 1 ≤
+      1 - OMA.S_arxiv_2405_09741.tailMass ν := by
+  have h1 : OMA.S_arxiv_2405_09741.initial ν p hp 1 ≤ ν 1 := by
+    unfold OMA.S_arxiv_2405_09741.initial
+    rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
+    simp only [PMF.ofFintype_apply, cond_true, cond_false, if_true]
+    have : (PMF.pure 0 : PMF ℕ) 1 = 0 := by simp
+    simp only [Bool.false_eq_true, if_false, this, mul_zero, add_zero]
+    exact mul_le_of_le_one_left (by positivity) (by exact_mod_cast hp)
+  have h2 : ν 1 + ν.toMeasure (Set.Ici 2) ≤ 1 := by
+    rw [← PMF.toMeasure_apply_singleton ν 1 (measurableSet_singleton 1),
+      ← MeasureTheory.measure_union (by
+        rw [Set.disjoint_singleton_left]; simp) measurableSet_Ici]
+    exact MeasureTheory.prob_le_one
+  unfold OMA.S_arxiv_2405_09741.mass OMA.S_arxiv_2405_09741.tailMass
+  have hA := PMF.apply_ne_top ν 1
+  have hB : ν.toMeasure (Set.Ici 2) ≠ ⊤ := MeasureTheory.measure_ne_top _ _
+  have e1 := ENNReal.toReal_mono hA h1
+  have e2 := ENNReal.toReal_mono ENNReal.one_ne_top h2
+  rw [ENNReal.toReal_add hA hB] at e2
+  simp only [ENNReal.toReal_one] at e2
   linarith
 
-lemma growth (μ0 : PMF ℕ) (m : ℕ) (h : ∀ k ≤ m, 2 / 3 < mass (binaryStep^[k] μ0) 1) :
-    ∀ k ≤ m, (5 / 4 : ℝ) ^ k * tl μ0 ≤ tl (binaryStep^[k] μ0) := by
-  intro k
-  induction k with
-  | zero => intro _; simp
-  | succ k ih =>
-    intro hk
-    have h1 := ih (by omega)
-    have h2 := grow_step _ (h k (by omega))
-    rw [Function.iterate_succ_apply', pow_succ]
-    nlinarith
-
-lemma floor_bound (c : ℝ) (hc : 0 < c) (m : ℕ)
-    (hm : ⌊Real.logb (5 / 4) (1 / c)⌋₊ ≤ m) : 1 < (5 / 4 : ℝ) ^ (m + 1) * c := by
-  have h1 := Nat.lt_floor_add_one (Real.logb (5 / 4) (1 / c))
-  rw [Real.logb_lt_iff_lt_rpow (by norm_num) (by positivity)] at h1
-  have e : ((⌊Real.logb (5 / 4) (1 / c)⌋₊ : ℝ) + 1) = ((⌊Real.logb (5 / 4) (1 / c)⌋₊ + 1 : ℕ) : ℝ) := by
-    push_cast; ring
-  rw [e, Real.rpow_natCast] at h1
-  have h2 : (5 / 4 : ℝ) ^ (⌊Real.logb (5 / 4) (1 / c)⌋₊ + 1) ≤ (5 / 4 : ℝ) ^ (m + 1) :=
-    pow_le_pow_right₀ (by norm_num) (by omega)
-  have h3 : 1 / c < (5 / 4 : ℝ) ^ (m + 1) := lt_of_lt_of_le h1 h2
-  rw [div_lt_iff₀ hc] at h3
-  exact h3
-
-lemma initial_apply (ν : PMF ℕ) (p : ℝ≥0) (hp : p ≤ 1) (k : ℕ) :
-    initial ν p hp k = (p : ℝ≥0∞) * ν k + ((1 - p : ℝ≥0) : ℝ≥0∞) * (PMF.pure 0 : PMF ℕ) k := by
-  simp [initial, PMF.bind_apply, tsum_fintype, PMF.ofFintype_apply]
-
-lemma initial_one (ν : PMF ℕ) (p : ℝ≥0) (hp : p ≤ 1) :
-    mass (initial ν p hp) 1 = (p : ℝ) * mass ν 1 := by
-  unfold mass
-  rw [initial_apply]
-  simp
-
-lemma initial_zero (ν : PMF ℕ) (p : ℝ≥0) (hp : p ≤ 1) (h0 : ν 0 = 0) :
-    mass (initial ν p hp) 0 = 1 - (p : ℝ) := by
-  unfold mass
-  rw [initial_apply, h0]
-  simp only [PMF.pure_apply, if_true, mul_one, mul_zero, zero_add]
-  rw [ENNReal.coe_sub, ENNReal.coe_one,
-    ENNReal.toReal_sub_of_le (by exact_mod_cast hp) ENNReal.one_ne_top]
-  simp
-
-lemma tail_le (ν : PMF ℕ) : mass ν 1 + tailMass ν ≤ 1 := by
-  have h : ν.toMeasure {1} + ν.toMeasure (Set.Ici 2) ≤ 1 := by
-    rw [← MeasureTheory.measure_union (Set.disjoint_singleton_left.mpr (by simp)) measurableSet_Ici]
-    exact MeasureTheory.prob_le_one
-  rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton 1)] at h
-  unfold mass tailMass
-  rw [← ENNReal.toReal_add (PMF.apply_ne_top _ _) (MeasureTheory.measure_ne_top _ _)]
-  exact ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using h)
-
-theorem solution_main : type_of% @OMA.S_arxiv_2405_09741.main := by
-  intro ν p hp h0 hc n hn
-  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-  by_contra hcon
-  rw [not_le] at hcon
-  have hall := all_big _ m hcon
-  have hg := growth _ m hall m le_rfl
-  have hm := hall m le_rfl
-  have ha0 := hall 0 (Nat.zero_le _)
-  simp only [Function.iterate_zero, id] at ha0
-  have hT : tl (binaryStep^[m] (initial ν p hp)) < 1 / 3 := by
-    unfold tl
-    have := mass_nonneg (binaryStep^[m] (initial ν p hp)) 0
+theorem OMA.solution : type_of% @OMA.S_arxiv_2405_09741.main := by
+  intro ν p hp _ hc n hn
+  set c := OMA.S_arxiv_2405_09741.tailMass ν with hcdef
+  set μ0 := OMA.S_arxiv_2405_09741.initial ν p hp
+  have claim : ∀ k : ℕ,
+      OMA.S_arxiv_2405_09741.mass (OMA.S_arxiv_2405_09741.binaryStep^[k] μ0) 1 ≤ 1 / 2 ∨
+      (5 / 4 : ℝ) ^ k * c ≤
+        1 - OMA.S_arxiv_2405_09741.mass (OMA.S_arxiv_2405_09741.binaryStep^[k] μ0) 1 := by
+    intro k
+    induction k with
+    | zero =>
+      right
+      simp only [Function.iterate_zero_apply]
+      linarith [OMA.L09741.init ν p hp]
+    | succ k ih =>
+      have hb := OMA.L09741.bnd (OMA.S_arxiv_2405_09741.binaryStep^[k] μ0)
+      rw [← Function.iterate_succ_apply' OMA.S_arxiv_2405_09741.binaryStep] at hb
+      have n1 := OMA.L09741.mass_nn (OMA.S_arxiv_2405_09741.binaryStep^[k] μ0) 1
+      have l1 := OMA.L09741.mass_le (OMA.S_arxiv_2405_09741.binaryStep^[k] μ0) 1
+      set b := OMA.S_arxiv_2405_09741.mass (OMA.S_arxiv_2405_09741.binaryStep^[k] μ0) 1
+      set b' := OMA.S_arxiv_2405_09741.mass (OMA.S_arxiv_2405_09741.binaryStep^[k+1] μ0) 1
+      rcases le_or_gt b (1 / 2) with h | h
+      · left
+        nlinarith [mul_nonneg n1 (show 0 ≤ 2 - 3 * b by linarith)]
+      · rcases ih with ih | ih
+        · linarith
+        · right
+          have hpow : (5 / 4 : ℝ) ^ (k + 1) * c = 5 / 4 * ((5 / 4 : ℝ) ^ k * c) := by ring
+          rw [hpow]
+          nlinarith [mul_nonneg (show 0 ≤ 1 - b by linarith) (show 0 ≤ 2 * b - 1 by linarith)]
+  have hN : (1 : ℝ) < (5 / 4 : ℝ) ^ n * c := by
+    have h1 : Real.logb (5 / 4) (1 / c) < (n : ℝ) := by
+      have := Nat.lt_floor_add_one (Real.logb (5 / 4) (1 / c))
+      have h2 : ((⌊Real.logb (5 / 4) (1 / c)⌋₊ + 1 : ℕ) : ℝ) ≤ n := by exact_mod_cast hn
+      push_cast at h2
+      linarith
+    have h3 : (5 / 4 : ℝ) ^ (Real.logb (5 / 4) (1 / c)) < (5 / 4 : ℝ) ^ (n : ℝ) :=
+      Real.rpow_lt_rpow_of_exponent_lt (by norm_num) h1
+    rw [Real.rpow_logb (by norm_num) (by norm_num) (by positivity), Real.rpow_natCast] at h3
+    exact (div_lt_iff₀ hc).1 h3
+  rcases claim n with h | h
+  · exact h
+  · have := OMA.L09741.mass_nn (OMA.S_arxiv_2405_09741.binaryStep^[n] μ0) 1
     linarith
-  have hT0 : tl (initial ν p hp) = (p : ℝ) * (1 - mass ν 1) := by
-    unfold tl
-    rw [initial_one, initial_zero ν p hp h0]
-    ring
-  rw [initial_one] at ha0
-  have hν1 := mass_le_one ν 1
-  have hν1n := mass_nonneg ν 1
-  have hpn : (0 : ℝ) ≤ p := p.2
-  have hp23 : (2 / 3 : ℝ) < p := by nlinarith
-  have htl := tail_le ν
-  have hfb := floor_bound (tailMass ν) hc m (by omega)
-  set c := tailMass ν
-  set P := (5 / 4 : ℝ) ^ m
-  have hP : 0 < P := by positivity
-  rw [pow_succ] at hfb
-  have hPc : 4 / 5 < P * c := by nlinarith
-  have hT0' : (p : ℝ) * c ≤ tl (initial ν p hp) := by
-    rw [hT0]; exact mul_le_mul_of_nonneg_left (by linarith) hpn
-  have : P * ((p : ℝ) * c) ≤ P * tl (initial ν p hp) := mul_le_mul_of_nonneg_left hT0' hP.le
-  nlinarith
-
-end OMA.P_arxiv_2405_09741
-
-theorem OMA.solution : type_of% @OMA.S_arxiv_2405_09741.main :=
-  OMA.P_arxiv_2405_09741.solution_main

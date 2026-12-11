@@ -7,55 +7,48 @@ theorem OMA.solution : type_of% @OMA.S_arxiv_1910_05932.main := by
   · exact Or.inr (Or.inl h2)
   by_cases h3 : ∃ γ : Γ, γ + γ ∉ U ∧ γ ∈ U
   · exact Or.inr (Or.inr (Or.inl h3))
-  push_neg at h2 h3
-  have H : ∀ g : Γ, g ∈ U ↔ g + g ∈ U := by
-    intro g
-    constructor
-    · intro hg
-      by_contra hc
-      exact h3 g hc hg
-    · intro hg
-      by_contra hc
-      exact h2 g hc hg
-  by_cases h0 : (0 : Γ) ∈ U
-  · by_cases hneg : ∃ x ∈ U, x < 0
-    · obtain ⟨x, hxU, hx0⟩ := hneg
-      refine Or.inl ⟨x, hx0, fun u hu => ?_⟩
-      have hm : min u x ∈ U := by
-        rcases min_cases u x with ⟨h, _⟩ | ⟨h, _⟩
-        · rw [h]; exact hu
-        · rw [h]; exact hxU
-      have hle : min u x + min u x ≤ u + x := add_le_add (min_le_left u x) (min_le_right u x)
-      exact hU hle ((H _).1 hm)
-    · push_neg at hneg
-      refine Or.inr (Or.inr (Or.inr (Or.inr ?_)))
-      ext u
-      constructor
-      · intro hu
-        exact hneg u hu
-      · intro hu
-        exact hU hu h0
-  · have hsub : ∀ u ∈ U, (0 : Γ) < u := by
-      intro u hu
-      exact lt_of_not_ge (fun h => h0 (hU h hu))
-    by_cases hI : U = Set.Ioi 0
-    · exact Or.inr (Or.inr (Or.inr (Or.inl hI)))
-    have hy : ∃ y : Γ, 0 < y ∧ y ∉ U := by
-      by_contra hc
-      push_neg at hc
-      apply hI
-      ext u
-      constructor
-      · intro hu
-        exact hsub u hu
-      · intro hu
-        exact hc u hu
-    obtain ⟨y, hy0, hyU⟩ := hy
-    refine Or.inl ⟨-y, neg_neg_iff_pos.mpr hy0, fun u hu => ?_⟩
-    have hyy : y + y ∉ U := fun h => hyU ((H y).2 h)
-    have hlt : y + y < u := lt_of_not_ge (fun h => hyy (hU h hu))
-    have heq : (u + -y) + (u + -y) = u + (u - (y + y)) := by abel
-    have hle : u ≤ (u + -y) + (u + -y) := by
-      rw [heq]
-      exact le_add_of_nonneg_right (sub_nonneg.mpr hlt.le)
-    exact (H _).2 (hU hle hu)
+  push Not at h2 h3
+  have hdbl : ∀ γ : Γ, γ ∈ U → γ + γ ∈ U := fun γ hγ => by
+    by_contra h
+    exact h3 γ h hγ
+  by_cases hneg : ∃ a ∈ U, a < 0
+  · refine Or.inl ?_
+    obtain ⟨a, haU, ha0⟩ := hneg
+    refine ⟨a, ha0, fun x hx => ?_⟩
+    rcases le_total a x with hax | hxa
+    · exact hU (add_le_add_left hax a) (hdbl a haU)
+    · exact hU (add_le_add_right hxa x) (hdbl x hx)
+  · push Not at hneg
+    by_cases hpos : ∃ b ∉ U, 0 < b
+    · refine Or.inl ?_
+      obtain ⟨b, hbU, hb0⟩ := hpos
+      refine ⟨-b, neg_lt_zero.mpr hb0, fun x hx => ?_⟩
+      by_contra hxb
+      set m := max b (x + -b)
+      have hmU : m ∉ U := by
+        rcases max_choice b (x + -b) with h | h
+        · rw [show m = b from h]; exact hbU
+        · rw [show m = x + -b from h]; exact hxb
+      have hmm : m + m ∉ U := h2 m hmU
+      have hxle : x ≤ m + m := by
+        calc x = b + (x + -b) := by abel
+          _ ≤ m + m := add_le_add (le_max_left _ _) (le_max_right _ _)
+      exact hmm (hU hxle hx)
+    · push Not at hpos
+      by_cases h0 : (0 : Γ) ∈ U
+      · refine Or.inr (Or.inr (Or.inr (Or.inr ?_)))
+        ext x
+        simp only [Set.mem_Ici]
+        constructor
+        · exact hneg x
+        · intro hx
+          exact hU hx h0
+      · refine Or.inr (Or.inr (Or.inr (Or.inl ?_)))
+        ext x
+        simp only [Set.mem_Ioi]
+        constructor
+        · intro hx
+          exact lt_of_le_of_ne (hneg x hx) (fun h => h0 (h ▸ hx))
+        · intro hx
+          by_contra hxU
+          exact (not_lt.mpr (hpos x hxU)) hx

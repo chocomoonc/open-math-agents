@@ -10,10 +10,7 @@ theorem OMA.solution :
   refine ⟨max N 16, fun n hn => ?_⟩
   have hnN : N ≤ n := le_trans (le_max_left _ _) hn
   have hn16 : 16 ≤ n := le_trans (le_max_right _ _) hn
-  have hlog2_lt1 : Real.log 2 < 1 := by
-    have h1 : (2 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
-    have h2 := Real.log_lt_log (by norm_num) h1
-    rwa [Real.log_exp] at h2
+  have := Real.log_two_lt_d9
   have hlogn_gt1 : 1 < Real.log (n : ℝ) := by
     have h1 : Real.exp 1 < (n : ℝ) := by
       have : (16 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn16
@@ -50,10 +47,7 @@ theorem OMA.solution :
     · rintro ⟨hkd, hsq, heq⟩
       refine ⟨hkd, ?_, hsq, heq⟩
       by_contra hlt2
-      have hk01 : k = 0 ∨ k = 1 := by omega
-      rcases hk01 with rfl | rfl
-      · simp at heq; omega
-      · simp at heq; omega
+      rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;> simp at heq <;> omega
     · rintro ⟨hkd, _, hsq, heq⟩
       exact ⟨hkd, hsq, heq⟩
   rw [hfilter]

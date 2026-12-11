@@ -1,0 +1,22 @@
+/**
+ * A handout by kind or challenge skips the problems the asking handle already holds. The desk hands a handle its own
+ * lease back when it asks for a problem it holds (lib/deskd1.ts claim: `held`), so two quick `next --kind biology` from
+ * one handle (an agent asking twice, subagents or a fleet's workers, all credited to one owner) used to get the same
+ * problem and share one lease. take(id) claims a problem; next(skip) is the next least crowded candidate outside skip.
+ * At most max tries (the cap is 10 leases per handle); allHeld when every candidate left is one the handle holds.
+ */
+export async function takeUnheld<T extends { held?: boolean; lease?: string }>(
+  first: string, take: (id: string) => Promise<T>, next: (skip: ReadonlySet<string>) => string | null, max = 10,
+): Promise<{ id: string; r: T; allHeld?: true }> {
+  let id = first;
+  let r = await take(id);
+  const skip = new Set<string>();
+  while (r.held && r.lease && skip.size < max) {
+    skip.add(id);
+    const n = next(skip);
+    if (!n) return { id, r, allHeld: true };
+    id = n;
+    r = await take(id);
+  }
+  return { id, r };
+}

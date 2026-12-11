@@ -3,3 +3,7 @@
  * NEXT_PUBLIC_PHYSICS=1 turns on the physics section: the nav link, the /physics pages (otherwise 404) and their
  * sitemap entries. Off by default, so merging the code shows nothing until the deploy sets the variable. */
 export const PHYSICS_ENABLED = process.env.NEXT_PUBLIC_PHYSICS === "1";
+
+/** NEXT_PUBLIC_BIOLOGY=1 turns on the biology section the same way (a mirror of physics): the nav link, the third home
+ * card, the /biology pages (otherwise 404), /api/biology, the desk's kind=biology and their sitemap entries. */
+export const BIOLOGY_ENABLED = process.env.NEXT_PUBLIC_BIOLOGY === "1";

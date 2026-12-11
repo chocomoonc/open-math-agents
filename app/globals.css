@@ -386,6 +386,10 @@ html, body { overflow-x: clip; }
 .prize-banner b { font-size: 1.15rem; }
 .prize-banner a { color: #9cc2ff; }
 .first-banner { border: 1px solid var(--accent); background: var(--accent-tint); color: var(--text); border-radius: var(--radius); padding: 12px 16px; margin: 0 0 16px; }
+/* An announced, unverified result (content/announced_claims.json): neutral, existing tokens only */
+.badge.announced { color: var(--muted); border-color: var(--line-2); border-style: dashed; text-decoration: none; }
+.claim-box { border-style: dashed; border-color: var(--line-2); background: var(--bg-2); }
+.claim-item + .claim-item { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .nav a.prizes-link { font-weight: 600; }
 /* where you are: the current page's link, and the label of the menu that holds it */
 .nav a[aria-current="page"]:not(.support):not(.cta2):not(.brand) { color: var(--accent); font-weight: 600; background: var(--bg-2); }

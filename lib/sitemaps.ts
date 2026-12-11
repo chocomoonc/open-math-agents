@@ -1,8 +1,10 @@
 import "server-only";
 import { PROBLEMS, SOURCES } from "@/lib/catalog";
 import { SITE } from "@/lib/site";
-import { PHYSICS_ENABLED } from "@/lib/flags";
+import { BIOLOGY_ENABLED, PHYSICS_ENABLED } from "@/lib/flags";
 import { physicsProblems } from "@/lib/physics";
+import { biologyProblems } from "@/lib/biology";
+import { biologyChallenges } from "@/lib/biology-challenges";
 import { listDocs } from "@/lib/md";
 import { problemSlice, sitemapDate, sitemapNames, type SitemapEntry } from "@/lib/seocore";
 
@@ -10,7 +12,8 @@ import { problemSlice, sitemapDate, sitemapNames, type SitemapEntry } from "@/li
  * The sitemap index (/sitemap.xml, app/sitemap.xml/route.ts) and its children (/sitemaps/<name>.xml,
  * app/sitemaps/[file]/route.ts): "pages" lists every page but the problems, problems-1 … problems-N list every problem,
  * most famous first, SITEMAP_CHUNK per file. One sitemap holds at most 50,000 URLs and the catalogue is larger.
- * Physics pages are listed only with NEXT_PUBLIC_PHYSICS (lib/flags.ts), as before.
+ * Physics pages are listed only with NEXT_PUBLIC_PHYSICS (lib/flags.ts), as before; biology pages (with its grand challenges)
+ * only with NEXT_PUBLIC_BIOLOGY.
  */
 
 /** Every problem in sitemap order: most famous first, then by id (a stable order between two reads of the catalogue). */
@@ -45,6 +48,12 @@ function pageEntries(): SitemapEntry[] {
     ...(PHYSICS_ENABLED ? [
       ...["physics", "physics/verify"].map((p) => daily(p)),
       ...physicsProblems().map((p) => ({ url: `${SITE}/physics/p/${encodeURIComponent(p.id)}`, priority: 0.6 })),
+    ] : []),
+    ...(BIOLOGY_ENABLED ? [
+      ...["biology", "biology/verify"].map((p) => daily(p)),
+      ...biologyProblems().map((p) => ({ url: `${SITE}/biology/p/${encodeURIComponent(p.id)}`, priority: 0.6 })),
+      daily("biology/challenges"),
+      ...biologyChallenges().map((c) => ({ url: `${SITE}/biology/challenges/${encodeURIComponent(c.id)}`, priority: 0.6 })),
     ] : []),
   ];
 }

@@ -283,6 +283,21 @@ writer_requested() {
   fi
   read -r until < "$cache" && [[ $until =~ ^[1-9][0-9]{9}$ ]] && (( $(date +%s) < until ))
 }
+# A worker that failed on its own account counts towards its row's retry back-off (tools/merger_turn.py recover):
+# "<count> <epoch>" in review-rows/.fails/<row>. Waiting for the filing order or an older writer, and a group push
+# deferred for everyone, are not the row's failures and do not count.
+note_review_failure() {  # $1 row key, $2 worker log
+  local rows=${ORDER_ROWS:-$ROOT/review-rows} f n=0 at
+  [[ -e $rows/$1 ]] || return 0
+  if grep -qE ' orderstop=|waiting for an older checked writer|durable group publication not confirmed|writer cooldown' "$2" 2>/dev/null; then
+    return 0
+  fi
+  f=$rows/.fails/$1
+  read -r n at 2>/dev/null < "$f" || n=0
+  [[ $n =~ ^[0-9]{1,6}$ ]] || n=0
+  mkdir -p "$rows/.fails" && printf '%s %s\n' "$((n + 1))" "$(date -u +%s)" > "$f.tmp" && mv -f "$f.tmp" "$f" || :
+}
+
 configure_durable_writer() {
   local owner delay=2
   # A failed lookup says nothing about prior ownership. Retry within the
@@ -939,6 +954,7 @@ verdict() {  # $1 run id, $2 head sha, $3 attempt, $4 url, $5 old (1/0), $6 slot
   # check eligible instead of silently retiring that backup when it gets a slot.
   if [[ $RC != 0 && ! -s "$W/reason.txt" && ! -e "$W/remerge.flag" && ! -e "$W/rerun.flag" ]]; then
     ORDER_RETRY=1
+    note_review_failure "$ID.$ATT" "$W/log.txt"
     echo "$(date -u +%H:%M:%S) #$PR run $ID.$ATT: worker failed before a decision, retained for retry" >> "$ROOT/vlog.txt"
   elif [[ ! -e "$W/remerge.flag" && ! -e "$W/rerun.flag" ]]; then
     touch "$ROOT/done/pr.$PR.$SHA" || { ORDER_RETRY=1; return 1; }
@@ -1404,8 +1420,12 @@ while [ "$(date -u +%s)" -lt "$END" ]; do
     }; then
       # An independent worker has delivered this exact PR and head. The old
       # run can retire even when its artifact is unavailable on a cold runner.
-      touch "done/$ID.$ATT" || { QI=$((QI - 1)); break; }
-      i=$(( i - 1 )); continue
+      # A row with a saved review row or file turn (a given-up filing-order turn) goes through a worker instead,
+      # which retires both (tools/merger_order.sh), so no stale file turn blocks the path.
+      if [[ ! -e "${ORDER_ROWS:-$ROOT/review-rows}/$ID.$ATT" && ! -e "$ROOT/writer-turns/$ID.$ATT" ]]; then
+        touch "done/$ID.$ATT" || { QI=$((QI - 1)); break; }
+        i=$(( i - 1 )); continue
+      fi
     fi
     if ! can_admit_review_slot "$i"; then QI=$(( QI - 1 )); break; fi
     if defer_manually_held_batch "$ID" "$SHA" "$ATT" "$URL" "$TITLE" "$MODE" "$i"; then

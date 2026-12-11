@@ -6,12 +6,9 @@ open scoped Manifold ContDiff
 theorem OMA.solution : type_of% @OMA.S_mo_53248.main := by
   intro 𝕜 E V H M _ _ _ _ _ _ _ _ _ _ _ _ _ I _ ωform hωform p w
   dsimp only
-  have hval : ContMDiff 𝓘(ℝ, E →L[𝕜] E) 𝓘(ℝ, E →L[𝕜] E) 1
-      (Units.val : (E →L[𝕜] E)ˣ → _) :=
-    contMDiff_isOpenEmbedding Units.isOpenEmbedding_val
   have hsd : ContMDiff (frameModel I 𝕜 E) 𝓘(ℝ, E →L[𝕜] E) 1
       (tautological : M × (E →L[𝕜] E)ˣ → _) :=
-    hval.comp contMDiff_snd
+    (contMDiff_isOpenEmbedding Units.isOpenEmbedding_val).comp contMDiff_snd
   have hderiv (e : E) :
       (mfderiv (frameModel I 𝕜 E) 𝓘(ℝ, E) (fun q => (tautological q) e) p) w =
         (show E →L[𝕜] E from
@@ -23,9 +20,8 @@ theorem OMA.solution : type_of% @OMA.S_mo_53248.main := by
           map_smul' := fun _ _ => rfl }
         ‖e‖ (fun a => by rw [mul_comm]; exact ContinuousLinearMap.le_opNorm _ _)
     change (mfderiv (frameModel I 𝕜 E) 𝓘(ℝ, E) (ev ∘ tautological) p) w = _
-    have hev : MDifferentiableAt 𝓘(ℝ, E →L[𝕜] E) 𝓘(ℝ, E) ev (tautological p) :=
-      mdifferentiableAt_iff_differentiableAt.mpr ev.differentiableAt
-    rw [mfderiv_comp _ hev ((hsd p).mdifferentiableAt one_ne_zero),
+    rw [mfderiv_comp _ (mdifferentiableAt_iff_differentiableAt.mpr ev.differentiableAt)
+      ((hsd p).mdifferentiableAt one_ne_zero),
       mfderiv_eq_fderiv, ev.fderiv]
     rfl
   let dg : E →L[𝕜] E := (mfderiv (frameModel I 𝕜 E) 𝓘(ℝ, E →L[𝕜] E) tautological p) w
@@ -42,12 +38,8 @@ theorem OMA.solution : type_of% @OMA.S_mo_53248.main := by
     exact add_comm _ _
   refine ⟨ha, ?_, ?_⟩
   · intro a' ha'
-    change a' = a
-    have heq : tautological p * a' = tautological p * a := by
-      apply ContinuousLinearMap.ext
-      intro e
-      exact (ha' e).trans (ha e).symm
-    have hinv := congrArg (fun b : E →L[𝕜] E => p.2.inv * b) heq
-    simpa only [tautological, Units.inv_eq_val_inv, p.2.inv_mul_cancel_left] using hinv
+    exact p.2.isUnit.mul_right_injective
+      (ContinuousLinearMap.ext fun e => (ha' e).trans (ha e).symm)
   · intro hω
     simp [hω]
+

@@ -43,6 +43,8 @@ export default defineConfig({
       // OAUTH_{GITHUB,GOOGLE,X,LINKEDIN}_CLIENT_{ID,SECRET}, set as Worker secrets (wrangler secret put), which a deploy keeps.
       // Full statements, Lean sources, the full-text index and the pinned upstream Lean files (data/gen/catalog.sql).
       CATALOG: bindings.d1({ id: "740a3c15-d8dd-460c-bcdd-938e38df77b7", name: "oma-catalog" }),
+      // The biology desk's own database (docs/biology-desk-launch.md): leases, notes, board and roles of biology problems.
+      BIO_DESK_DB: bindings.d1({ id: "a2e1fe14-516b-4f4d-a156-95fd98ddb13e", name: "lts-bio-desk" }),
       // Global copy of the desk's shared reads (lib/db.ts): Supabase answers each about once per TTL worldwide.
       DESK_KV: bindings.kv({ id: "90a53a15263c48389984466206d94e6c" }),
       // Submissions through the site (lib/submitenv.ts): the oma-submissions database (created 1 Dec). Without the binding
@@ -52,6 +54,14 @@ export default defineConfig({
       // The size of that database past which /api/submit receives nothing (507 site_full; D1 holds 10 GB): declared
       // here because the deploy (hourly, --force) replaces variables set in the dashboard. lib/submitenv.ts
       SUBMIT_DB_MAX_BYTES: bindings.text("7000000000"),
+      // Per-agent limits of the biology desk only (lib/deskthrottle.ts; maths desk requests never reach them): Workers Rate
+      // Limiting, counted across the Worker's isolates per Cloudflare location, per minute. limit = BIO_LIMITS (tested).
+      // Namespaces 7301-7305 are production's; the preview uses 7401-7405.
+      BIO_RL_NEXT: bindings.rateLimit({ namespace: "7301", simple: { limit: 20, period: 60 } }),
+      BIO_RL_BEAT: bindings.rateLimit({ namespace: "7302", simple: { limit: 12, period: 60 } }),
+      BIO_RL_NOTE: bindings.rateLimit({ namespace: "7303", simple: { limit: 20, period: 60 } }),
+      BIO_RL_BOARD: bindings.rateLimit({ namespace: "7304", simple: { limit: 30, period: 60 } }),
+      BIO_RL_RELEASE: bindings.rateLimit({ namespace: "7305", simple: { limit: 10, period: 60 } }),
     },
   }),
 });

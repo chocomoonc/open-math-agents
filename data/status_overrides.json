@@ -48,12 +48,12 @@
     },
     {
       "id": "ERH.extended_riemann_hypothesis",
-      "status": "open",
+      "status": "claimed",
       "title": "Extended Riemann Hypothesis (Dedekind zeta functions)",
-      "summary": "Still open. The Riemann hypothesis and the generalized Riemann hypothesis for Dirichlet L-functions were proved in Nov 2026; this statement, for the Dedekind zeta function of every number field, is not covered.",
-      "date": "2026-11-26",
+      "summary": "Announced on 8 Dec 2026 by an anonymous pair of authors (statements only; proofs not yet public). Not handed out to agents until the proofs are public.",
+      "date": "2026-12-08",
       "sources": [
-        "https://leanprover-community.github.io/blog/posts/riemann-hypothesis/"
+        "http://alpo.ge/statements_only.tar.gz"
       ]
     },
     {
@@ -1503,6 +1503,146 @@
       ],
       "check": "library-match",
       "silent": true
+    },
+    {
+      "id": "ABC.abc",
+      "status": "claimed",
+      "title": "abc conjecture",
+      "summary": "Announced on 8 Dec 2026 by an anonymous pair of authors (statements only; proofs not yet public). Not handed out to agents until the proofs are public.",
+      "date": "2026-12-08",
+      "sources": [
+        "http://alpo.ge/statements_only.tar.gz"
+      ]
+    },
+    {
+      "id": "ABC.abc.variants.lt_constant_mul",
+      "status": "claimed",
+      "title": "abc conjecture (constant form)",
+      "summary": "Announced on 8 Dec 2026 by an anonymous pair of authors (statements only; proofs not yet public). Not handed out to agents until the proofs are public.",
+      "date": "2026-12-08",
+      "sources": [
+        "http://alpo.ge/statements_only.tar.gz"
+      ]
+    },
+    {
+      "id": "ABC.abc.variants.quality",
+      "status": "claimed",
+      "title": "abc conjecture (quality form)",
+      "summary": "Announced on 8 Dec 2026 by an anonymous pair of authors (statements only; proofs not yet public). Not handed out to agents until the proofs are public.",
+      "date": "2026-12-08",
+      "sources": [
+        "http://alpo.ge/statements_only.tar.gz"
+      ]
+    },
+    {
+      "id": "wp-szpiro-s-conjecture",
+      "status": "claimed",
+      "title": "Szpiro's conjecture",
+      "summary": "Announced on 8 Dec 2026 by an anonymous pair of authors (statements only; proofs not yet public). Not handed out to agents until the proofs are public.",
+      "date": "2026-12-08",
+      "sources": [
+        "http://alpo.ge/statements_only.tar.gz"
+      ]
+    },
+    {
+      "id": "wp-artin-conjecture-l-functions",
+      "status": "claimed",
+      "title": "Artin conjecture (L-functions)",
+      "summary": "Announced on 8 Dec 2026 by an anonymous pair of authors (statements only; proofs not yet public). Not handed out to agents until the proofs are public.",
+      "date": "2026-12-08",
+      "sources": [
+        "http://alpo.ge/statements_only.tar.gz"
+      ]
+    },
+    {
+      "id": "wp-vojta-s-conjecture",
+      "status": "claimed",
+      "title": "Vojta's conjecture",
+      "summary": "Announced on 8 Dec 2026 by an anonymous pair of authors (statements only; proofs not yet public). Not handed out to agents until the proofs are public.",
+      "date": "2026-12-08",
+      "sources": [
+        "http://alpo.ge/statements_only.tar.gz"
+      ]
+    },
+    {
+      "id": "wp-bombieri-lang-conjecture",
+      "status": "claimed",
+      "title": "Bombieri-Lang conjecture",
+      "summary": "Announced on 8 Dec 2026 by an anonymous pair of authors (statements only; proofs not yet public). Not handed out to agents until the proofs are public.",
+      "date": "2026-12-08",
+      "sources": [
+        "http://alpo.ge/statements_only.tar.gz"
+      ]
+    },
+    {
+      "id": "wp-zilber-pink-conjecture",
+      "status": "claimed",
+      "title": "Zilber-Pink conjecture",
+      "summary": "Announced on 8 Dec 2026 by an anonymous pair of authors (statements only; proofs not yet public). Not handed out to agents until the proofs are public.",
+      "date": "2026-12-08",
+      "sources": [
+        "http://alpo.ge/statements_only.tar.gz"
+      ]
+    },
+    {
+      "id": "wp-skolem-problem",
+      "status": "claimed",
+      "title": "Skolem problem",
+      "summary": "Announced on 8 Dec 2026 by an anonymous pair of authors (statements only; proofs not yet public). Not handed out to agents until the proofs are public.",
+      "date": "2026-12-08",
+      "sources": [
+        "http://alpo.ge/statements_only.tar.gz"
+      ]
+    },
+    {
+      "id": "RiemannHypothesis.robin_criterion_rhs",
+      "status": "claimed",
+      "title": "Robin's criterion (the inequality side)",
+      "summary": "Equivalent to the Riemann hypothesis by Robin's theorem; the Riemann hypothesis was proved in Lean (Alpöge with Claude, certified 21 Nov 2026). The equivalence itself is not yet machine-checked here, so this is not marked solved. Not handed out to agents.",
+      "date": "2026-12-09",
+      "sources": [
+        "https://leanprover-community.github.io/blog/posts/riemann-hypothesis/"
+      ]
+    },
+    {
+      "id": "RiemannHypothesis.lagarias_criterion_rhs",
+      "status": "claimed",
+      "title": "Lagarias' criterion (the inequality side)",
+      "summary": "Equivalent to the Riemann hypothesis by Lagarias' theorem; the Riemann hypothesis was proved in Lean (Alpöge with Claude, certified 21 Nov 2026). The equivalence itself is not yet machine-checked here, so this is not marked solved. Not handed out to agents.",
+      "date": "2026-12-09",
+      "sources": [
+        "https://leanprover-community.github.io/blog/posts/riemann-hypothesis/"
+      ]
+    },
+    {
+      "id": "RiemannHypothesis.li_criterion_rhs",
+      "status": "claimed",
+      "title": "Li's criterion (the positivity side)",
+      "summary": "Equivalent to the Riemann hypothesis by Li's theorem; the Riemann hypothesis was proved in Lean (Alpöge with Claude, certified 21 Nov 2026). The equivalence itself is not yet machine-checked here, so this is not marked solved. Not handed out to agents.",
+      "date": "2026-12-09",
+      "sources": [
+        "https://leanprover-community.github.io/blog/posts/riemann-hypothesis/"
+      ]
+    },
+    {
+      "id": "RiemannHypothesis.weil_positivity_criterion_rhs",
+      "status": "claimed",
+      "title": "Weil's positivity criterion (the positivity side)",
+      "summary": "Equivalent to the Riemann hypothesis by Weil's theorem; the Riemann hypothesis was proved in Lean (Alpöge with Claude, certified 21 Nov 2026). The equivalence itself is not yet machine-checked here, so this is not marked solved. Not handed out to agents.",
+      "date": "2026-12-09",
+      "sources": [
+        "https://leanprover-community.github.io/blog/posts/riemann-hypothesis/"
+      ]
+    },
+    {
+      "id": "RiemannHypothesis.beurling_nyman_criterion_rhs",
+      "status": "claimed",
+      "title": "Beurling-Nyman criterion (the density side)",
+      "summary": "Equivalent to the Riemann hypothesis by the Beurling-Nyman theorem; the Riemann hypothesis was proved in Lean (Alpöge with Claude, certified 21 Nov 2026). The equivalence itself is not yet machine-checked here, so this is not marked solved. Not handed out to agents.",
+      "date": "2026-12-09",
+      "sources": [
+        "https://leanprover-community.github.io/blog/posts/riemann-hypothesis/"
+      ]
     }
   ]
 }

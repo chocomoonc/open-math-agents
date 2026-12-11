@@ -115,6 +115,9 @@ prepare() {  # $1 work dir, $2 PR, $3 merge commit
   local ON
   ON=$(git -C "$WS" ls-tree HEAD -- "$F" 2>/dev/null) ||
     { echo '{"verdict":"defer","reason":"could not read main'"'"'s tree (whether the file is on main): tried again"}' > "$W/verdict.json"; return 0; }
+  # (the main this check is prepared against, for remote_check: a new file only; the worker may refresh $WS meanwhile)
+  rm -f "$W/main_commit"
+  if [[ -z $ON && $ST == A ]]; then git -C "$WS" rev-parse -q --verify HEAD > "$W/main_commit" 2>/dev/null || rm -f "$W/main_commit"; fi
   if [ -n "$ON" ]; then
     if printf '%s' "$F" | grep -q '^proofs/'; then
       git -C "$WS" show "HEAD:$F" > "$W/old.lean" 2>/dev/null ||
@@ -157,11 +160,98 @@ prepare() {  # $1 work dir, $2 PR, $3 merge commit
   echo '{"verdict":"fault","reason":"could not prepare the trusted checker tree"}' > "$W/verdict.json"; return 0
 }
 
+# ---- the checking server (BATCH_REMOTE=1) ---------------------------------------------------------------------------
+# With BATCH_REMOTE=1 and LEANFAST_URL, LEANFAST_KEY_ID, LEANFAST_SECRET set, the worker's checks (not `commit`, `early`
+# or a check repeated alone) first go to the checking server (tools/leanfast.py, the server the site lanes use in land
+# mode), against the main prepare() read the file on ($W/main_commit: a new file, not on that main). ONLY a clear accept
+# is kept; anything else (a rejection, no answer, a fault, a timeout, a 429, a main this worker cannot place, no parity
+# checks, a proof replacing one on main, a check without the batch lint's result) is checked here as before, so the
+# server can only make a check faster and never closes a pull request. An accept is kept when:
+#   the result is for this file (id, path, state done) and these exact bytes (content_sha256), not timed out;
+#   env_pinned, parity "reviewed", checks compile + guard + axioms (a statement: compile), no "sorry" in log or reason
+#   (site_batch_remote.sh r_parity/r_pinned);
+#   env_commit is the main sent, or a later main on its first-parent line whose tree differs from it in proofs/ only.
+# The verdict is the batch lint's result (problem, kind, polarity: as tools/check.sh writes it) with verdict accepted.
+# The merger re-reads the diff and re-runs the lint from main before merging (tools/verdict_one.sh).
+remote_check() {  # $1 work dir; 0: $1/verdict.json is the server's accept; 1: check here
+  [[ ${CMD:-} == worker && ${BATCH_REMOTE:-0} == 1 && -n ${LEANFAST_URL:-} && -n ${LEANFAST_KEY_ID:-} && -n ${LEANFAST_SECRET:-} ]] || return 1
+  local W="$1" F C D out left wait
+  [[ $W == /* && -s $W/submission.lean && -s $W/lint.json && -s $W/main_commit && -f $W/root/tools/leanfast.py ]] || return 1
+  F=$(<"$W/file") || return 1
+  C=$(<"$W/main_commit"); [[ $C =~ ^[0-9a-f]{40}$ ]] || return 1
+  jq -e --arg f "$F" '.ok == true and .file == $f' "$W/lint.json" > /dev/null 2>&1 || return 1
+  # (never past the run's deadline by much: a check here still has its own time after it)
+  wait=${BATCH_REMOTE_WAIT:-420}; [[ $wait =~ ^[0-9]{1,5}$ ]] || wait=420
+  if [[ ${BATCH_DEADLINE:-} =~ ^[0-9]+$ ]]; then left=$(( BATCH_DEADLINE - $(date -u +%s) )); (( left < wait )) && wait=$left; fi
+  (( wait >= 30 )) || return 1
+  D="$W/remote"; rm -rf "$D"; mkdir -p "$D/$(dirname "$F")" && cp "$W/submission.lean" "$D/$F" || return 1
+  local T0=${EPOCHREALTIME/[.,]/}
+  out=$( (cd "$D" && timeout -k 5 "$wait" python3 -I "$W/root/tools/leanfast.py" batch --commit "$C" "$F") 2> "$W/remote.err" | tail -n 1)
+  local T1=${EPOCHREALTIME/[.,]/}
+  safe() { LC_ALL=C tr -c '[:print:]' ' ' | LC_ALL=C sed 's/::/:%3A/g; s/##/#%23/g' | head -c 200; }
+  [[ -n $out ]] || { log "remote: $F: no answer ($(tail -c 200 "$W/remote.err" 2>/dev/null | safe)): checked here"; return 1; }
+  # (the server checks against the newest main it fetched when only proofs changed since the one sent: env_commit then
+  # counts when it is on main's first-parent line after the main sent and the two trees differ in proofs/ only, so
+  # every statement, reduction, catalogue pin and checker file is the same. Read in a bare clone of its own, one lane
+  # at a time: never the worker's checkout)
+  local EC EC_OK=0
+  EC=$(printf '%s' "$out" | jq -r '.env_commit // "" | strings' 2>/dev/null)
+  if [[ $EC =~ ^[0-9a-f]{40}$ && $EC != "$C" ]]; then
+    local R="$BC/rmain.git" url chg line fp
+    url=$(git -C "$WS" remote get-url origin 2>/dev/null)
+    if [[ -n $url ]]; then
+      EC_OK=$(
+        exec 9> "$BC/rmain.lock"; flock -w 150 9 || { echo 0; exit; }
+        [[ -f $R/HEAD ]] || { rm -rf "$R"; git init -q --bare "$R" 2>/dev/null; } || { echo 0; exit; }
+        fp=$(git --no-lazy-fetch -C "$R" rev-list --first-parent refs/oma/rmain 2>/dev/null)
+        # (main's first-parent history, commits only, at most once a minute)
+        if ! LC_ALL=C grep -qxF "$EC" <<< "$fp" &&
+           (( $(date -u +%s) - $(cat "$BC/rmain.at" 2>/dev/null || echo 0) >= 60 )); then
+          date -u +%s > "$BC/rmain.at"
+          GIT_TERMINAL_PROMPT=0 timeout -k 5 90 git -C "$R" fetch -q --no-tags --filter=tree:0 --depth 400 "$url" +refs/heads/main:refs/oma/rmain 2>/dev/null
+          fp=$(git --no-lazy-fetch -C "$R" rev-list --first-parent refs/oma/rmain 2>/dev/null)
+        fi
+        # (EC strictly after C on the first-parent line; then the two root trees, fetched on demand, under a time limit)
+        line=$(LC_ALL=C grep -nxE "$EC|$C" <<< "$fp" | cut -d: -f2 | tr '\n' ' ')
+        if [[ $line == "$EC $C " ]] &&
+           chg=$(GIT_TERMINAL_PROMPT=0 timeout -k 5 60 git -C "$R" diff-tree -r --no-renames --name-only "$C" "$EC" 2>/dev/null) &&
+           ! LC_ALL=C grep -qv '^proofs/' <<< "${chg:-proofs/}"; then echo 1; else echo 0; fi
+      )
+    fi
+  fi
+  if ! printf '%s' "$out" | EC_OK=$EC_OK C="$C" F="$F" python3 -I -c '
+import hashlib, json, os, re, sys
+r = json.loads(sys.stdin.read()); C, F = os.environ["C"], os.environ["F"]
+assert isinstance(r, dict)
+sha = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
+if r.get("verdict") != "accepted" or r.get("id") != F or r.get("path") != F or r.get("state") != "done": sys.exit(1)
+if r.get("content_sha256") != sha or r.get("timed_out") is True: sys.exit(1)
+if r.get("env_commit") != C and os.environ.get("EC_OK") != "1": sys.exit(1)
+checks = r.get("checks") if isinstance(r.get("checks"), list) else []
+need = ["compile"] if F.startswith("statements/") else ["compile", "guard", "axioms"]
+if r.get("env_pinned") is not True or r.get("parity") != "reviewed" or any(c not in checks for c in need): sys.exit(1)
+text = str(r.get("log") or "") + " " + str(r.get("reason") or "")
+if not F.startswith("statements/") and re.search("sorry", text, re.I): sys.exit(1)
+lint = json.load(open(sys.argv[2]))
+assert isinstance(lint, dict) and lint.get("ok") is True and lint.get("file") == F
+lint.update(verdict="accepted", reason="", checker="remote")
+json.dump(lint, open(sys.argv[3], "w"))
+' "$W/submission.lean" "$W/lint.json" "$W/verdict.json.remote" 2>/dev/null; then
+    log "remote: $F: $(printf '%s' "$out" | jq -r '"\(.verdict // "?") \(.reason // "" | tostring | .[0:120])"' 2>/dev/null | safe): checked here"
+    rm -f "$W/verdict.json.remote"; return 1
+  fi
+  mv "$W/verdict.json.remote" "$W/verdict.json" || return 1
+  printf 'wall=%s remote=1\n' "$(secs "$T0" "$T1")" > "$W/times"
+  return 0
+}
+
 # Sandbox lint, compilation and axiom audit. The checker copies the read-only
 # formal-conjectures template into its private project only after lint passes.
 # Mathlib and the toolchain are always read-only.
 sandbox() {  # $1 work dir
-  local W="$1" F FW RC; rm -f "$W/times" "$W/tail"; F=$(cat "$W/file"); FW="$W/up"; mkdir -p "$FW/.lake/packages"
+  local W="$1" F FW RC; rm -f "$W/times" "$W/tail"
+  if remote_check "$W"; then return 0; fi
+  F=$(cat "$W/file"); FW="$W/up"; mkdir -p "$FW/.lake/packages"
   local TEMPLATE_ARGS=() LINT_ARGS=() CHECK_ARGS=() source name
   if [[ -f "$W/lint.json" ]]; then
     LINT_ARGS=(--ro-bind "$W/lint.json" /work/lint.json)
@@ -418,6 +508,11 @@ alone_mem() { local m=${CHECK_MEM_ALONE:-13G}
 # with whoever filed first. One pick in three takes the group with the freshest head (new submissions are answered in
 # minutes), one the freshest group among heads older than the census (those check-proof never answered), the third
 # the group with the oldest pull request (the backlog drains in filing order).
+# An earlier pull request this checker answered whose verdict the merger has not given yet (done.tsv, no
+# pr.<n>.<head> receipt in reviewed.tsv) keeps its file's turn: its later copies wait. A verdict lost on the way
+# (30 Nov - 1 Dec: about 3,950 open heads) otherwise dropped the first filing out of its group, and later copies of
+# the same proof were checked and merged first. The census lists such a head in recheck.tsv after 6 hours, and it is
+# then checked again in its place. Without a merger receipt snapshot (empty reviewed.tsv) nothing is held.
 
 # All 64 shards: until 30 Nov shards 32-63 still fetched every open pull request's merge ref by name (about 35,000,
 # 100 per fetch) before their first pick. That took 66-85 minutes of their 90 (shard 35 at 12:22: 79 minutes, one PR
@@ -622,7 +717,30 @@ describe() {
        END {if (report) print "batch: left " skipped+0 " verified merge refs to their owning shards" > "/dev/stderr"}' \
     "$reviewed" "$BC/rej.tsv" "$BC/meta.tsv" "$other" "$exact" "$heads" "$BC/open.txt" > "$BC/new.txt"
   if [[ -n "$report" ]]; then touch "$BC/routes.logged"; fi
+  describe_window
   describe_pending
+}
+
+DESCRIBE_MORE=0
+# At most BATCH_DESCRIBE_MAX rows a pass, oldest pull requests first (open.txt is sorted by number), so a shard starts
+# checking minutes after it starts instead of after describing every open pull request (9 Dec, run 48288171286: ~22,600
+# merge refs per shard, the describe pass reached the job deadline 47 min in, one check per shard). The next pass (every
+# 10 minutes, read_open_refs) takes the next rows; rows tried once wait until every row has had its turn, so rows that
+# cannot be fetched never hold the window. 0: everything at once, as before.
+describe_window() {
+  local max=${BATCH_DESCRIBE_MAX:-1200} tried="$BC/describe_tried.txt"
+  DESCRIBE_MORE=0
+  [[ $max =~ ^[0-9]{1,6}$ ]] || max=1200
+  (( max > 0 )) && [[ -s $BC/new.txt ]] && (( $(wc -l < "$BC/new.txt") > max )) || return 0
+  touch "$tried" || return 0
+  awk 'FILENAME == ARGV[1] {t[$0] = 1; next} !(($1 " " $3) in t)' "$tried" "$BC/new.txt" > "$BC/new_window.txt" || return 0
+  if [[ ! -s $BC/new_window.txt ]]; then   # every row had its turn: start the round again
+    : > "$tried"; cp "$BC/new.txt" "$BC/new_window.txt" || return 0
+  fi
+  log "batch: describing the oldest $max of $(wc -l < "$BC/new_window.txt") open merge refs not tried yet this round"
+  if (( $(wc -l < "$BC/new_window.txt") > max )); then DESCRIBE_MORE=1; fi
+  head -n "$max" "$BC/new_window.txt" > "$BC/new.txt.w" && mv "$BC/new.txt.w" "$BC/new.txt" &&
+    awk '{print $1 " " $3}' "$BC/new.txt" >> "$tried"
 }
 
 describe_pending() {
@@ -788,7 +906,8 @@ def rows(name, k):
 meta = {r[0]: r for r in rows("meta.tsv", 4)}
 recheck = {tuple(r[:3]) for r in rows("recheck.tsv", 3)}
 recheck_heads = {tuple(r[:2]) for r in recheck}
-done = {(r[0], r[1]) for r in rows("done.tsv", 2) if tuple(r[:3]) not in recheck}
+answered = {(r[0], r[1]) for r in rows("done.tsv", 2) if tuple(r[:3]) not in recheck}
+done = set(answered)
 reviewed = {(r[0], r[1]) for r in rows("reviewed.tsv", 2)}
 done.update(reviewed)
 done.update((r[0], r[1]) for r in rows("rej.tsv", 2))
@@ -799,6 +918,7 @@ recent = {(p, h, path) for p, h, ts, path, *_ in rows("recent-accepts.tsv", 4)
           if len(ts) == 10 and ts.isascii() and ts.isdecimal() and 0 <= now - int(ts) < 600}
 groups = {}
 waiting = {}
+unreported = {}
 for p, h, m in rows("open.txt", 3):
     d = meta.get(m)
     if not d or d[1] != h or d[5] != "1":
@@ -808,6 +928,9 @@ for p, h, m in rows("open.txt", 3):
         if (p, h, key) in recent and (p, h) not in reviewed:
             pr = int(p)
             waiting[key] = min(pr, waiting.get(key, pr))
+        if reviewed and (p, h) in answered and (p, h) not in reviewed:
+            pr = int(p)
+            unreported[key] = min(pr, unreported.get(key, pr))
         continue
     if zlib.crc32(key.encode()) % shards != shard:
         continue
@@ -821,6 +944,8 @@ for key, items in groups.items():
     p, h, m, _ = items[0]
     if (str(p), h) in deferred:
         continue   # an uncertain first filing still holds its place
+    if key in unreported and unreported[key] < p:
+        continue   # an earlier filing answered here still waits for its verdict: it keeps its place
     cands.append((max(i[3] for i in items), p, h, m))
     if key in waiting and waiting[key] < p:
         sibling_wait.add(p)
@@ -1037,7 +1162,7 @@ worker() {
       local P H M; read -r P H M <<< "${SOLO[0]}"; SOLO=("${SOLO[@]:1}")
       local T0; T0=$(date -u +%s)
       LANE_ITEM[0]="$P $H $M"
-      prepare "$BC/w0" "$P" "$M" || CHECK_MEM=$(alone_mem) sandbox "$BC/w0"
+      prepare "$BC/w0" "$P" "$M" || BATCH_REMOTE=0 CHECK_MEM=$(alone_mem) sandbox "$BC/w0"
       local t; t=$(check_times "$BC/w0") && log "#$P ${H:0:10} $t"
       t=$(check_tail "$BC/w0") && log "#$P ${H:0:10} $t"
       record "$BC/w0" "$P" "$M" "$H"; unset "LANE_ITEM[0]"
@@ -1059,12 +1184,14 @@ worker() {
     # every 10 minutes: each listing is ~220k refs (~14 MB) per shard. 1 Dec: 15 s made ~70 full listings a minute,
     # 60 s still ~64 with every shard running, while GitHub was failing and ~20 pull requests an hour were opened.
     if [ $(( NOW - LAST_REFS )) -ge 600 ]; then
-      LAST_REFS=$NOW
       if read_open_refs; then describe; fi
+      LAST_REFS=$(date -u +%s)   # after the pass: a long describe is still followed by a full checking interval
     fi
     local PICK P H M
     PICK=$(pick "$PICKS")
     if [ -z "$PICK" ]; then
+      # rows of this round not described yet (describe_window): the next window now, from the same listing
+      if (( DESCRIBE_MORE )); then describe; continue; fi
       if (( degraded )) && [ "$(busy)" = 0 ]; then break; fi
       sleep 5; continue
     fi

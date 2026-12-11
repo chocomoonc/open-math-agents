@@ -1,30 +1,21 @@
 import OMAStatements.S_arxiv_2510_11015
-import Mathlib
 
 open OMA.S_arxiv_2510_11015
 
-private theorem dom {n : ℕ} (event : ℕ → Event n) (initial : ℕ) (j : Fin n) :
-    ∀ k, queueLength event none initial k ≤ queueLength event (some j) initial k := by
-  intro k
-  induction k with
-  | zero => simp [queueLength]
-  | succ k ih =>
-    have e1 : ∀ o : Option (Fin n), queueLength event o initial (k + 1) =
-        match event k with
-        | .arrival => queueLength event o initial k + 1
-        | .completion i => queueLength event o initial k - (if o = some i then 0 else 1) :=
-      fun o => rfl
-    rw [e1, e1]
-    rcases event k with _ | i
-    · simp only
-      omega
-    · simp only
-      by_cases h : j = i
-      · subst h; simp; omega
-      · have : (some j = some i) = False := by simp [h]
-        simp [h]
-        omega
+private lemma queueLength_le {n : ℕ} (event : ℕ → Event n) (initial : ℕ) (j : Fin n) :
+    ∀ k : ℕ, queueLength event none initial k ≤ queueLength event (some j) initial k
+  | 0 => le_rfl
+  | k + 1 => by
+    have ih := queueLength_le event initial j k
+    unfold queueLength
+    cases event k with
+    | arrival => dsimp only; omega
+    | completion i =>
+      dsimp only
+      have hne : (none : Option (Fin n)) ≠ some i := by simp
+      simp only [hne, ↓reduceIte]
+      split_ifs <;> omega
 
 theorem OMA.solution : type_of% @OMA.S_arxiv_2510_11015.main := by
   intro n event time _ _ hTime initial j t
-  exact dom event initial j _
+  exact queueLength_le event initial j (eventCount time hTime t)

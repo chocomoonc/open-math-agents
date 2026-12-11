@@ -31,8 +31,11 @@
 # exit is logged (a lease ends only a batch's queued jobs, not its running ones). A file is sent as its exact bytes
 # (CR, CRLF kept), only when they hash to the receipt's blob and are UTF-8 (else it is checked here).
 # Waves (land): every BATCH_WAVE_SECONDS (150), and at once when nothing is in flight and files were accepted since the
-# last wave, the files accepted so far land (land_accepted: the same plan, push and refusal rules) and the decided files
-# are reported (report_wave: a row the site did not acknowledge is sent again). Once the claim lapsed or its landing
+# last wave (once SITE_WAVE_MIN_SECONDS, 0, passed since it: 9 Dec, with 5 s checks the server drained often and a
+# claim pushed 1-3 files every ~150 s, 12 pushes in an hour, taking most of the shared push gap's slots; batch-pr.yml
+# passes both from the repository variables SITE_WAVE_SECONDS / SITE_WAVE_MIN_SECONDS; not due: they land at the end;
+# never held back while a file waits for a prerequisite accepted in this claim: r_depwait), the files accepted so far
+# land (land_accepted: the same plan, push and refusal rules) and the decided files are reported (report_wave: a row the site did not acknowledge is sent again). Once the claim lapsed or its landing
 # stopped, nothing more is sent and nothing is checked here: the files not decided go back, keeping their place.
 # Verdicts (each needs env_commit, the main the server checked against, to be a commit of main (refs/batch/main) that
 # contains the commit the file was sent on: else it is the server's doing, r_infra):
@@ -47,7 +50,8 @@
 #                                   a proof or reduction: guard and axioms and no sorry in its log or reason; a
 #                                   statement, which stops at compile and may hold sorry placeholders: compile), and
 #                                   only while its prerequisites' blobs on main are those at env_commit (plan:
-#                                   r_ctx_same); else (a shorter proof replacing one, no parity, a proof's sorry) it is
+#                                   r_ctx_same); a shorter proof replacing one on main too, when the server weighed it
+#                                   against main's very file (r_replace_meta); else (a replacement not so weighed, no parity, a proof's sorry) it is
 #                                   checked here; check: checked here
 #   fault, timed_out in phase lean  the second-try rule (tools/site_batch.sh "Second tries") when Lean had (nearly) the
 #   with timeout_s >= MIN_LEAN_S    whole try: the first goes back with "slow" (no try used). The second try is never
@@ -107,13 +111,15 @@
 # r_exit from the EXIT trap; DELETE tried 3 times, a 404 is done, all of them within 30 s at the end of the checks and
 # 90 s at the exit; a failed cancel is tried again at the exit, and what is left open logged).
 # Env: SITE_REMOTE_TRY_TIMEOUT (1800, 60..3600), SITE_REMOTE_LEASE (900, 60..7200), BATCH_WAVE_SECONDS (150),
+# SITE_WAVE_MIN_SECONDS (0),
 # SITE_REMOTE_TAIL (600: no wait for verdicts closer than this to the run's deadline), SITE_REMOTE_WAIT_MAX (the longest
 # wait for the verdicts: land 5400, then the files go back; check 300, then they are checked here),
 # SITE_REMOTE_LOST_SECONDS (600: the server unanswered for this long while polling, waves and waits not counted, the
 # claim's files in flight go back), SITE_REMOTE_429_TRIES (3: POSTs refused with 429 in a row although the capacity
 # showed room), SITE_REMOTE_ROOM_SECONDS (30, 1..600: the pause between capacity calls while nothing is in flight),
 # SITE_REMOTE_MIN_PART (8, 1..500), SITE_REMOTE_MIN_LEAN_S (1500, or 5/6 of a shorter try: the Lean limit, lts-check's
-# timeout_s, a timeout needs to count as the author's).
+# timeout_s, a timeout needs to count as the author's). R_PART_MAX (not env: the caller's; 500): the most files in one
+# batch (tools/site_split.sh's work job: 40, its key's cap on open jobs).
 
 r_num() {  # $1 value, $2 default, $3 min, $4 max
   local v=$1; [[ $v =~ ^[0-9]{1,7}$ ]] || v=$2; v=$(( 10#$v )); (( v < $3 )) && v=$3; (( v > $4 )) && v=$4; echo "$v"
@@ -192,6 +198,19 @@ r_rejdep() {
   [[ $j != "$i" && ${VERDICT[$j]} == rejected ]] || return 0
   unset "LOCAL[$i]"; VERDICT[$i]=rejected; REASON[$i]="its prerequisite $pre in this claim was not merged"
 }
+# r_depwait: how many files wait to be sent for a prerequisite in this claim that was accepted and has not landed yet
+# (a wave lands it, then they go in the next round): with any, the "nothing in flight" wave is never held back by
+# SITE_WAVE_MIN_SECONDS (else the loop ends with nothing in flight and they would go back unchecked)
+r_depwait() {
+  local k pre j n=0
+  for (( k = 0; k < N; k++ )); do
+    [[ -z ${VERDICT[$k]} && -z ${WAIT[$k]:-} && -z ${RSTATE[$k]:-} && -z ${LOCAL[$k]:-} ]] || continue
+    pre=$(prerequisite_of "${PATHS[$k]}") || continue
+    j=$(index_of "$pre") || continue
+    [[ $j != "$k" && ${VERDICT[$j]} == accepted && -z ${LANDED_AT[$j]:-} ]] && n=$(( n + 1 ))
+  done
+  echo "$n"
+}
 r_inflight() { local k n=0; for (( k = 0; k < N; k++ )); do [[ ${RSTATE[$k]:-} == sent && -z ${VERDICT[$k]} ]] && n=$(( n + 1 )); done; echo "$n"; }
 r_unlanded() { local k n=0; for (( k = 0; k < N; k++ )); do [[ ${VERDICT[$k]} == accepted && -z ${LANDED_AT[$k]:-} ]] && n=$(( n + 1 )); done; echo "$n"; }
 r_back() {  # $1 reason, then indexes: back to the queue, keeping their place, no try used
@@ -203,7 +222,9 @@ r_back() {  # $1 reason, then indexes: back to the queue, keeping their place, n
 # started, a fault before the compile step (r_noreach), a result against the wrong main):
 # SITE_REMOTE_FAULT=local, checked here; else back to the queue, no try used, for a week at most (block: then
 # rejected, saying so); logged. A claim the server failed before anything was sent exits 7 (r_backoff: back off).
-# R_INFRA_RETRY: seconds until it is tried again (900)
+# R_INFRA_RETRY: seconds until it is tried again (900). The site lane split's land job (SPLIT=land, tools/site_split.sh):
+# every such outcome may be the rented runner's doing (a cancel, an oma_commit of its choosing, a lease it let lapse),
+# never the week rule: back keeping its place, or for a hosted runner after a few (split_box_back)
 r_infra() {
   local why=$1 k n=0; shift
   r_backoff=1
@@ -212,7 +233,8 @@ r_infra() {
   log "checking server: $n files not checked there ($why)$([[ $r_fault == local ]] && echo ": checked here")"
   for k; do
     [[ -z ${VERDICT[$k]} ]] || continue
-    if [[ $r_fault == local ]]; then r_local "$k" "$why"; else block "$k" "$why" "${R_INFRA_RETRY:-900}"; fi
+    if [[ ${SPLIT:-} == land ]]; then split_box_back "$k" "$why"
+    elif [[ $r_fault == local ]]; then r_local "$k" "$why"; else block "$k" "$why" "${R_INFRA_RETRY:-900}"; fi
   done
 }
 # r_runner <reason> <index>: the server ran Lean on the file (or its lint or compile) and it ended with no verdict (a
@@ -227,11 +249,16 @@ r_infra() {
 # or unanswered, no room, the server silent, a lost batch, a job cancelled, r_noreach, a check against the wrong main):
 # those are r_infra, an outage counted against no file. (A file is sent only while it has had fewer than
 # SITE_RUNNER_FAULTS: remote_checks checks one with that many here before anything is sent)
+# The site lane split's land job (SPLIT=land): a result with no verdict, or a timeout (the try timeout is the rented
+# runner's to choose), may be the rented runner's doing: never a runnerFault, back keeping its place (split_box_back);
+# only a fault the checker itself reported (verdict "fault", no timeout) counts as one. R_RUNNER_V: r_verdict's verdict
 r_runner() {
   local why=$1 i=$2
   r_backoff=1
   [[ -z ${VERDICT[$i]} ]] || return 0
-  if [[ $r_fault == local ]]; then
+  if [[ ${SPLIT:-} == land ]] && { [[ ${R_RUNNER_V:-} != fault ]] || jq -e '.timed_out == true' "$BC/v.$i.json" > /dev/null 2>&1; }; then
+    split_box_back "$i" "$why"
+  elif [[ $r_fault == local ]]; then
     log "checking server: ${PATHS[$i]} not checked there ($why): checked here"; r_local "$i" "$why"
   elif (( RUNF[i] < runner_max )); then
     log "checking server: ${PATHS[$i]} (receipt ${SEQ[$i]}): $why: a runner failure ($(( RUNF[i] + 1 )) of $runner_max), tried again in a later batch"
@@ -243,16 +270,23 @@ r_runner() {
 }
 r_ok() { r_silent=0; }   # (an answer from the server that is not a server error: the liveness clock starts again)
 
-# r_cap: the server's room and limit (r_room, r_limit); 1 when it did not answer
+# r_cap: the server's room and limit (r_room, r_limit); 1 when it did not answer. The calling key's own caps, when the
+# answer names them (lts-api: "key": {max_open, room}; room is what its open jobs and its files a minute leave: the
+# rented runner's key lts-sitelane-1 has 40 and 150), bound both: room the least of the shared room and the key's
 r_cap() {
-  local out
+  local out l kr km
   out=$(r_lf 35 capacity 2>/dev/null) || out=""
   [[ $(jq -r '.status // 0' <<< "$out" 2>/dev/null) == 200 ]] || return 1
   r_ok
   r_room=$(jq -r '.body.room // empty | numbers | floor' <<< "$out" 2>/dev/null)
-  local l; l=$(jq -r '.body.limit_queued_all // empty | numbers | floor' <<< "$out" 2>/dev/null)
-  [[ $l =~ ^[0-9]+$ ]] && (( l > 0 )) && r_limit=$l
-  [[ $r_room =~ ^[0-9]+$ ]]
+  l=$(jq -r '.body.limit_queued_all // empty | numbers | floor' <<< "$out" 2>/dev/null)
+  [[ $l =~ ^[0-9]{1,9}$ ]] && (( l > 0 )) && r_limit=$l
+  km=$(jq -r '.body.key | objects | .max_open // empty | numbers | floor' <<< "$out" 2>/dev/null)
+  [[ $km =~ ^[0-9]{1,9}$ ]] && (( km > 0 && km < r_limit )) && r_limit=$km
+  [[ $r_room =~ ^[0-9]+$ ]] || return 1
+  kr=$(jq -r '.body.key | objects | .room // empty | numbers | floor' <<< "$out" 2>/dev/null)
+  [[ $kr =~ ^[0-9]{1,9}$ ]] && (( kr < r_room )) && r_room=$kr
+  return 0
 }
 
 # r_post <base> <client batch id> <index>...: one POST (retried with the same client_batch_id on no answer or a server
@@ -346,6 +380,28 @@ r_recover() {
   done < <(cat "$BC/remote.pending")
 }
 
+# r_sendable <index>: 0 when the file's bytes can be sent ($BC/rf/<index>.lean, read once: RFILE); else it is decided
+# here (unreadable: back, keeping its place; not its blob's bytes or not UTF-8: checked here, r_local). Also the land
+# job's (tools/site_split.sh), on the same bytes, for the same rule and for their sha256
+r_sendable() {
+  local k=$1
+  [[ -z ${RFILE[$k]:-} ]] || return 0
+  mkdir -p "$BC/rf"
+  if ! "${G[@]}" cat-file blob "${BLOB[$k]}" > "$BC/rf/$k.lean" 2>/dev/null; then   # (not the author's: exit 7)
+    r_backoff=1; keep_place "$k" "the file could not be read to send it: tried again"; return 1
+  fi
+  # (the server is sent exactly the receipt's bytes (tools/leanfast.py reads them as bytes: a CR or CRLF kept), as
+  # a JSON string: so only a file that is valid UTF-8, and whose bytes hash to the receipt's blob; else checked here)
+  if [[ $("${G[@]}" hash-object --stdin < "$BC/rf/$k.lean" 2>/dev/null) != "${BLOB[$k]}" ]]; then
+    log "${PATHS[$k]} (receipt ${SEQ[$k]}): the bytes read to send it are not the receipt's blob: checked here"
+    r_local "$k" "the bytes read to send it are not the receipt's blob"; return 1
+  fi
+  if ! iconv -f UTF-8 -t UTF-8 < "$BC/rf/$k.lean" > /dev/null 2>&1; then
+    log "${PATHS[$k]} (receipt ${SEQ[$k]}): not valid UTF-8, so it cannot be sent as it is: checked here"
+    r_local "$k" "not valid UTF-8, so it cannot be sent to the checking server"; return 1
+  fi
+  RFILE[$k]=1
+}
 # r_submit <base commit> <index>...: the files sent, in receipt order, in parts that fit the server's room. Returns 0
 # when all were sent or decided, 3 when some wait (for room, for a part of at least SITE_REMOTE_MIN_PART files while
 # others are in flight, or for a 429's Retry-After: left undecided and unsent, the main loop polling, landing and
@@ -353,27 +409,8 @@ r_recover() {
 # with 429 is sent again with the same client_batch_id. Every part is sent only while a try can still end before the
 # run's deadline (else the files left go back, keeping their place). The files' content is read once (cached).
 r_submit() {
-  local base=$1 k size want left=() chunk=() cap=500 why cbid st; shift
-  mkdir -p "$BC/rf"
-  for k; do
-    if [[ -z ${RFILE[$k]:-} ]]; then
-      if ! "${G[@]}" cat-file blob "${BLOB[$k]}" > "$BC/rf/$k.lean" 2>/dev/null; then   # (not the author's: exit 7)
-        r_backoff=1; keep_place "$k" "the file could not be read to send it: tried again"; continue
-      fi
-      # (the server is sent exactly the receipt's bytes (tools/leanfast.py reads them as bytes: a CR or CRLF kept), as
-      # a JSON string: so only a file that is valid UTF-8, and whose bytes hash to the receipt's blob; else checked here)
-      if [[ $("${G[@]}" hash-object --stdin < "$BC/rf/$k.lean" 2>/dev/null) != "${BLOB[$k]}" ]]; then
-        log "${PATHS[$k]} (receipt ${SEQ[$k]}): the bytes read to send it are not the receipt's blob: checked here"
-        r_local "$k" "the bytes read to send it are not the receipt's blob"; continue
-      fi
-      if ! iconv -f UTF-8 -t UTF-8 < "$BC/rf/$k.lean" > /dev/null 2>&1; then
-        log "${PATHS[$k]} (receipt ${SEQ[$k]}): not valid UTF-8, so it cannot be sent as it is: checked here"
-        r_local "$k" "not valid UTF-8, so it cannot be sent to the checking server"; continue
-      fi
-      RFILE[$k]=1
-    fi
-    left+=("$k")
-  done
+  local base=$1 k size want left=() chunk=() cap=${R_PART_MAX:-500} why cbid st; shift
+  for k; do r_sendable "$k" && left+=("$k"); done
   (( ${#left[@]} )) || return 0
   (( $(date +%s) >= r_hold )) || return 3   # (a 429's Retry-After)
   while (( ${#left[@]} )); do
@@ -427,7 +464,7 @@ r_submit() {
         r_full=$(( r_full + 1 ))
         if (( r_full < r_429 )); then
           r_hold=$(( $(date +%s) + r_ra ))
-          log "the checking server's queue is full ($(jq -c '.body | {queued_all, limit}' <<< "$r_out" 2>/dev/null)): again in ${r_ra}s"; return 3
+          log "the checking server's queue is full ($(jq -c '.body | {queued_all, limit} + (if (.error | type) == "string" then {error: .error[:120]} else {} end)' <<< "$r_out" 2>/dev/null)): again in ${r_ra}s"; return 3
         fi
         r_full=0; r_newround=1
         log "round $r_round: the checking server's queue stayed full ($r_429 refusals in a row)"
@@ -439,7 +476,7 @@ r_submit() {
         if (( size > 1 )); then cap=$(( (size + 1) / 2 )); continue; fi
         log "error: the checking server refuses ${PATHS[${chunk[0]}]} (receipt ${SEQ[${chunk[0]}]}) on its own (HTTP $r_st)"
         r_infra "the checking server refused to check it (HTTP $r_st): tried again" "${chunk[@]}"
-        left=("${left[@]:1}"); cap=500 ;;   # (the file refused isolated: the rest in parts of full size again)
+        left=("${left[@]:1}"); cap=${R_PART_MAX:-500} ;;   # (the file refused isolated: the rest in parts of full size again)
       *)
         r_part=$(( r_part + 1 )); r_newround=1
         r_infra "the checking server did not take the files (HTTP $r_st: $(jq -c '.body' <<< "$r_out" 2>/dev/null | cut -c1-160)): tried again" "${left[@]}"
@@ -470,7 +507,8 @@ r_env_ok() {
 # r_blob <commit> <path>: the blob id of <path> in <commit>'s tree ("-" when absent); from the tree alone (ls-tree: never
 # a blob fetch in the blob-less clone, as on_tree); 2 when the tree cannot be read
 r_blob() {
-  local o; o=$(GIT_NO_LAZY_FETCH=1 "${G[@]}" ls-tree "$1" -- "$2" 2>/dev/null) || return 2
+  local o; tree_ready "$1" || return 2   # (the rented work job's tree-less clone: fetched once per commit)
+  o=$(GIT_NO_LAZY_FETCH=1 "${G[@]}" ls-tree "$1" -- "$2" 2>/dev/null) || return 2
   if [[ -z $o ]]; then echo -; else o=${o#* blob }; echo "${o%%$'\t'*}"; fi
 }
 # r_ctx_same <index> <main>: 0 when every prerequisite of the file (its chain up to its statement, as
@@ -507,6 +545,16 @@ r_ctx_rej() {
     p=$pre
   done
   return 0
+}
+# r_replace_meta <index>: 0 when the server's accept of a proof that replaces one on main (STATUS M) says the server
+# applied the shortest-proof rule (lts-check: "shortest" among its checks, replaces_main true: the new proof is at least
+# 5% and 20 characters shorter than main's, tools/prooflen.py). Such an accept lands as a new file's does, and, as a
+# rejection, only against exactly the file this claim meant: env_commit checked (r_env_ok) and its own path and
+# prerequisites there as meant (r_ctx_rej; else the server's doing, r_infra, below in r_verdict); plan() then lands it only
+# while main still holds START's version of the path. Any other path (a statement or reduction on main): never
+r_replace_meta() {
+  [[ ${PATHS[$1]} == proofs/* && ${STATUS[$1]:-A} == M ]] || return 1
+  jq -e '.replaces_main == true and ((.checks | type) == "array") and (.checks | index("shortest")) != null' "$BC/v.$1.json" > /dev/null 2>&1
 }
 # r_pre_on_base <index>: its prerequisite, when in the claim, landed (a wave): landing it never skips filing order (a
 # prerequisite not in the claim is plan()'s to decide at landing, a catalogue problem's statement included)
@@ -574,6 +622,7 @@ r_noreach() {
 r_verdict() {
   local i=$1 f="$BC/v.$1.json" v reason to ph ec err rc tos lean
   v=$(jq -r '.verdict // "none"' "$f" 2>/dev/null) || v=none
+  R_RUNNER_V=$v
   reason=$(jq -r '.reason // ""' "$f" 2>/dev/null | tr '\n' ' ' | sed 's/ *$//' | cut -c1-240)
   to=$(jq -r '.timed_out == true' "$f" 2>/dev/null)
   ph=$(jq -r '.timeout_phase // "job" | tostring' "$f" 2>/dev/null)
@@ -585,18 +634,18 @@ r_verdict() {
   [[ $v != accepted && $v != rejected && $to == true && $ph == lean && $reason != "timeout: waited over"* ]] && (( 10#$tos >= r_minlean )) && lean=1
   # (every verdict that counts for or against the author, a counted timeout included: bounded, as every deferral that
   # is the server's doing: r_infra)
-  # (an accept lands only in land mode, for a new file whose prerequisite landed, with the parity checks and an
+  # (an accept lands only in land mode, for a new file (or a proof replacing one on main the server weighed by the shortest-proof rule: r_replace_meta) whose prerequisite landed, with the parity checks and an
   # immutable environment (env_pinned: lts-check compiled against a snapshot of exactly env_commit; else the live
   # checkout may have changed mid-check: a statement added and reverted, the proof checked on a context never on main).
   # Any other accept is checked here (as in check mode), so its env is not looked at: it cannot defer it)
   if [[ $v == accepted ]]; then
-    if [[ $r_acc == land && ${STATUS[$i]} == A ]] && r_pre_on_base "$i" && r_parity "$i" && r_pinned "$i"; then :
+    if [[ $r_acc == land ]] && { [[ ${STATUS[$i]} == A ]] || r_replace_meta "$i"; } && r_pre_on_base "$i" && r_parity "$i" && r_pinned "$i"; then :
     else
       local nl="the checking server's accept is checked on the runner (SITE_REMOTE_ACCEPT=check)"
       if [[ $r_acc == land ]]; then
         if ! r_parity "$i"; then nl="the checking server's accept has no parity checks (or a proof's log mentions sorry)"; log "${PATHS[$i]}: $nl: checked here"
         elif ! r_pinned "$i"; then nl="the checking server's accept does not say its environment was pinned (env_pinned)"; log "${PATHS[$i]}: $nl: checked here"
-        elif [[ ${STATUS[$i]} != A ]]; then nl="it replaces a file on main (the checking server's accept lands only a new file)"
+        elif [[ ${STATUS[$i]} != A ]] && ! r_replace_meta "$i"; then nl="it replaces a file on main (the checking server's accept lands a replacing proof only when it weighed it against main's very file: replaces_main, the shortest-proof check, its own path and prerequisites at env_commit as this claim meant)"
         else nl="its prerequisite in this claim has not landed"; fi
       fi
       r_local "$i" "$nl"; return
@@ -610,7 +659,9 @@ r_verdict() {
       3) r_infra "the checking server checked it against a commit that is not on main (${ec}): checked again" "$i"; return ;;
     esac
   fi
-  if [[ $v == rejected ]] || (( lean )); then   # (a rejection holds only for what it was meant to be checked against)
+  # (a rejection holds only for what it was meant to be checked against; so does the accept of a proof replacing one on
+  # main, weighed by the shortest-proof rule against main's file at env_commit: r_replace_meta)
+  if [[ $v == rejected || ( $v == accepted && ${STATUS[$i]} == M ) ]] || (( lean )); then
     r_ctx_rej "$i" "$ec"; rc=$?
     if (( rc == 1 )); then r_infra "a prerequisite the checking server checked it against is not the one this claim meant: checked again" "$i"; return
     elif (( rc == 4 )); then r_infra "its own path on the main the checking server checked it against is not the one this claim meant: checked again" "$i"; return
@@ -681,6 +732,17 @@ r_lost_batch() {
   (( ${#ks[@]} )) && r_infra "$2" "${ks[@]}"
   return 0
 }
+# R_JOBRES: jq's r_jobres, a job of GET /v1/batches/{id} as the result r_verdict reads, base64 (its state, done, failed or
+# cancelled, as _job_state; _started: started_at not null, or, from a server without it, attempts); "" for a job not
+# ended. r_reconcile's, and the land job's (tools/site_split.sh), so both map a job the same way
+# shellcheck disable=SC2016  # (jq's $s, not the shell's)
+R_JOBRES='def r_jobres: (.state // "" | tostring) as $s
+  | if ($s == "done" or $s == "failed" or $s == "cancelled") then
+      ((if (.result | type) == "object" then .result else {verdict: null, reason: $s} end)
+       + {attempt: (.attempts // (if (.result | type) == "object" then .result.attempt else null end)), _job_state: $s,
+          _started: (if has("started_at") then .started_at != null else ((.attempts | numbers) // 0) > 0 end)}
+       | tojson | @base64)
+    else "" end;'
 # r_reconcile <batch>: the batch ended (batch_done) with files of it still in flight: their results from GET
 # /v1/batches/{id} (an event missed; a job cancelled with no event: lts-api's DELETE of a batch marks its running jobs
 # cancelled, verdict null, and records none), every terminal state (done, failed, cancelled; a verdict or none) decided
@@ -699,15 +761,7 @@ r_reconcile() {
       [[ ( $st == "done" || $st == "failed" || $st == "cancelled" ) && -n $res ]] || continue
       log "${PATHS[$k]}: its result read from the batch (no event for it; job $st)"
       r_result "$k" "$res"
-    done < <(jq -r '.body.jobs[]? | (.state // "" | tostring) as $s
-                    | [(.id // "" | tostring), $s,
-                       (if ($s == "done" or $s == "failed" or $s == "cancelled") then
-                          ((if (.result | type) == "object" then .result else {verdict: null, reason: $s} end)
-                           + {attempt: (.attempts // (if (.result | type) == "object" then .result.attempt else null end)), _job_state: $s,
-                              _started: (if has("started_at") then .started_at != null else ((.attempts | numbers) // 0) > 0 end)}
-                           | tojson | @base64)
-                        else "" end)]
-                    | join("\u001f")' <<< "$out" 2>/dev/null)
+    done < <(jq -r "$R_JOBRES"' .body.jobs[]? | [(.id // "" | tostring), (.state // "" | tostring), r_jobres] | join("\u001f")' <<< "$out" 2>/dev/null)
   fi
   r_lost_batch "$b" "the checking server ended its batch without a result for it: tried again"
 }
@@ -784,7 +838,9 @@ r_nap() {
   d=$(r_budget 86400); (( d >= 1 )) || return 0
   (( r_hold > now )) && s=$(( r_hold - now ))
   (( d < s )) && s=$d
-  if [[ $r_acc == land ]] && (( $(r_unlanded) > 0 )); then d=$(( r_last_wave + r_wave_s - now )); (( d < s )) && s=$d; fi
+  if [[ $r_acc == land ]] && (( $(r_unlanded) > 0 )); then d=$(( r_last_wave + r_wave_s - now )); (( d < s )) && s=$d
+    # (and the "nothing in flight" wave's minimum, SITE_WAVE_MIN_SECONDS: a nap for room never sleeps past it)
+    d=$(( r_last_wave + r_wave_min - now )); (( d > 0 && d < s )) && s=$d; fi
   (( s < 1 )) && s=1
   sleep "$s"
 }
@@ -843,21 +899,10 @@ r_exit() {   # (after renewal_stop: no renewal races the cancels; the wait's bud
   return 0
 }
 
-remote_checks() {
-  local ri todo start now n unl why="" rs infra=() unsent=() cut=() capped=0 alone=0 resv=0
-  if (( ! second_try_ok )); then
-    if (( NOLOCAL )); then   # (no Lean here: the whole claim back for a hosted runner, nothing sent; exit 7, so the
-      # loop backs off instead of claiming again at once, as for any claim the server's side could not take)
-      r_backoff=1
-      for (( ri = 0; ri < N; ri++ )); do
-        [[ -z ${VERDICT[$ri]} && -z ${WAIT[$ri]:-} ]] && needs_hosted "$ri" "the site gives no slow/attempts/runnerFaults counts"
-      done
-      return 0
-    fi
-    log "the site gives no slow/attempts/runnerFaults counts: this claim is checked here"; return 0
-  fi
+# r_params: the remote settings (remote_checks', and the land job's, tools/site_split.sh, for r_verdict)
+r_params() {
   r_try=$(r_num "${SITE_REMOTE_TRY_TIMEOUT:-}" 1800 60 3600)
-  r_wave_s=$(r_num "${BATCH_WAVE_SECONDS:-}" 150 1 86400); r_tail=$(r_num "${SITE_REMOTE_TAIL:-}" 600 0 86400)
+  r_wave_s=$(r_num "${BATCH_WAVE_SECONDS:-}" 150 1 86400); r_wave_min=$(r_num "${SITE_WAVE_MIN_SECONDS:-}" 0 0 86400); r_tail=$(r_num "${SITE_REMOTE_TAIL:-}" 600 0 86400)
   r_lost=$(r_num "${SITE_REMOTE_LOST_SECONDS:-}" 600 30 86400); r_429=$(r_num "${SITE_REMOTE_429_TRIES:-}" 3 1 10)
   r_roomwait=$(r_num "${SITE_REMOTE_ROOM_SECONDS:-}" 30 1 600); r_minpart=$(r_num "${SITE_REMOTE_MIN_PART:-}" 8 1 500)
   # (a Lean timeout is the author's only when Lean had (nearly) the whole try: lts-check's timeout_s is Lean's own limit)
@@ -867,8 +912,23 @@ remote_checks() {
   if [[ $r_acc == check ]]; then r_wait=$(r_num "${SITE_REMOTE_WAIT_MAX:-}" 300 1 86400); else r_wait=$(r_num "${SITE_REMOTE_WAIT_MAX:-}" 5400 1 86400); fi
   r_fault=${SITE_REMOTE_FAULT:-defer}; [[ $r_fault == local ]] || r_fault=defer
   if (( NOLOCAL )) && [[ $r_fault == local ]]; then r_fault=defer; log "SITE_NO_LOCAL_LEAN=1: SITE_REMOTE_FAULT=local is taken as defer (nothing is checked here)"; fi
-  r_round=0; start=$(date +%s); r_silent=0; r_last_wave=$start; r_until=$(( start + r_wait ))
-  log "checking server: accepted files $([[ $r_acc == land ]] && echo land || echo "are checked here too"), faults $r_fault, $r_try s a try"
+}
+# r_presend: what is never sent (remote_checks, below; and the land job, tools/site_split.sh, which so knows what the
+# work job sent): 1 when nothing of the claim is (the site gives no counts); r_npre, the files checked here for it
+r_presend() {
+  local ri capped=0 alone=0
+  r_npre=0
+  if (( ! second_try_ok )); then
+    if (( NOLOCAL )); then   # (no Lean here: the whole claim back for a hosted runner, nothing sent; exit 7, so the
+      # loop backs off instead of claiming again at once, as for any claim the server's side could not take)
+      r_backoff=1
+      for (( ri = 0; ri < N; ri++ )); do
+        [[ -z ${VERDICT[$ri]} && -z ${WAIT[$ri]:-} ]] && needs_hosted "$ri" "the site gives no slow/attempts/runnerFaults counts"
+      done
+      return 1
+    fi
+    log "the site gives no slow/attempts/runnerFaults counts: this claim is checked here"; return 1
+  fi
   # Never sent, checked here (r_settle: in land mode, their dependents in the claim with them):
   #   a file that has had SITE_RUNNER_FAULTS runner failures (the claim's runnerFaults; at a cap of 0, every file);
   #   a file owed a check alone (alone_due: a second try, slow >= 1, or its last attempt): main's scheduling in
@@ -888,9 +948,18 @@ remote_checks() {
       log "${PATHS[$ri]} (receipt ${SEQ[$ri]}): owed a check alone (slow ${SLOW[$ri]}, attempt ${ATTEMPTS[$ri]}): checked here, not sent to the checking server"
     fi
   done
-  if (( ! NOLOCAL && capped + alone > 0 && deadline > 0 && deadline - check_max - 60 < r_until )); then
+  r_npre=$(( capped + alone ))
+}
+
+remote_checks() {
+  local ri todo start now n unl why="" rs infra=() unsent=() cut=() resv=0
+  r_presend || return 0
+  r_params
+  r_round=0; start=$(date +%s); r_silent=0; r_last_wave=$start; r_until=$(( start + r_wait ))
+  log "checking server: accepted files $([[ $r_acc == land ]] && echo land || echo "are checked here too"), faults $r_fault, $r_try s a try"
+  if (( ! NOLOCAL && r_npre > 0 && deadline > 0 && deadline - check_max - 60 < r_until )); then
     r_until=$(( deadline - check_max - 60 )); resv=1
-    log "checking server: the wait ends by $(date -u -d "@$r_until" +%H:%M:%S) (the run's deadline less SITE_CHECK_MAX, ${check_max}s, and 60 s), for the $(( capped + alone )) files checked here"
+    log "checking server: the wait ends by $(date -u -d "@$r_until" +%H:%M:%S) (the run's deadline less SITE_CHECK_MAX, ${check_max}s, and 60 s), for the $r_npre files checked here"
   fi
   # One loop: the wait's limits first (the run's deadline, the server silent, SITE_REMOTE_WAIT_MAX: nothing more is
   # sent once one is reached), then send what can be sent (r_submit), land and report a wave when one is due (land:
@@ -913,7 +982,8 @@ remote_checks() {
     n=$(r_inflight); unl=$(r_unlanded); now=$(date +%s)
     # (resv: no wave within 30 s of the wait's end, and none lands past it (land_until): the time kept for the checks
     # here is never spent on pushes; what was accepted lands after those checks)
-    if [[ $r_acc == land ]] && (( unl > 0 )) && { (( n == 0 && unl != r_wave_unl )) || (( now - r_last_wave >= r_wave_s )); } &&
+    # (SITE_SPLIT=work, the rented runner: no wave, nothing lands there; its accepted files go to the land job, result.json)
+    if [[ $r_acc == land && ${SPLIT:-} != work ]] && (( unl > 0 )) && { (( n == 0 && unl != r_wave_unl )) && { (( now - r_last_wave >= r_wave_min )) || (( $(r_depwait) > 0 )); } || (( now - r_last_wave >= r_wave_s )); } &&
        { (( ! resv )) || (( now + 30 < r_until )); }; then
       if (( resv )); then land_until=$r_until; fi
       r_wave; land_until=0; continue
@@ -971,19 +1041,24 @@ remote_checks() {
     keep_place "$ri" "not checked in this run: tried again"
   done
   r_cancel_all 15 30   # (frees their queued jobs; a failed cancel or a batch not found yet is tried again at the exit)
-  if (( NOLOCAL )); then   # (no Lean here: what would be checked here goes back for a hosted runner; first the files
-    # checked here for a reason of their own, then those only for their prerequisite, which wait with it as any file)
-    for (( ri = 0; ri < N; ri++ )); do
-      [[ -n ${LOCAL[$ri]:-} && -z ${VERDICT[$ri]} && -z ${WAIT[$ri]:-} ]] || continue
-      [[ ${LOCALWHY[$ri]:-} == "its prerequisite "*" is checked on the runner" ]] && continue
-      unset "LOCAL[$ri]"; needs_hosted "$ri" "${LOCALWHY[$ri]:-checked on the runner}"
-    done
-    defer_dependents
-    for (( ri = 0; ri < N; ri++ )); do
-      [[ -n ${LOCAL[$ri]:-} ]] || continue
-      unset "LOCAL[$ri]"; [[ -z ${VERDICT[$ri]} && -z ${WAIT[$ri]:-} ]] && needs_hosted "$ri" "${LOCALWHY[$ri]:-checked on the runner}"
-    done
-  fi
+  if (( NOLOCAL )); then r_hosted; fi
   n=0; for (( ri = 0; ri < N; ri++ )); do [[ -n ${LOCAL[$ri]:-} && -z ${VERDICT[$ri]} ]] && n=$(( n + 1 )); done
   log "checking server: $r_round rounds; $n files left to check here"
+}
+# r_hosted (SITE_NO_LOCAL_LEAN=1; remote_checks, and the land job, tools/site_split.sh): what would be checked here goes
+# back for a hosted runner; first the files checked here for a reason of their own, then those only for their
+# prerequisite, which wait with it as any file
+r_hosted() {
+  local ri
+  for (( ri = 0; ri < N; ri++ )); do
+    [[ -n ${LOCAL[$ri]:-} && -z ${VERDICT[$ri]} && -z ${WAIT[$ri]:-} ]] || continue
+    [[ ${LOCALWHY[$ri]:-} == "its prerequisite "*" is checked on the runner" ]] && continue
+    unset "LOCAL[$ri]"; needs_hosted "$ri" "${LOCALWHY[$ri]:-checked on the runner}"
+  done
+  defer_dependents
+  for (( ri = 0; ri < N; ri++ )); do
+    [[ -n ${LOCAL[$ri]:-} ]] || continue
+    unset "LOCAL[$ri]"; [[ -z ${VERDICT[$ri]} && -z ${WAIT[$ri]:-} ]] && needs_hosted "$ri" "${LOCALWHY[$ri]:-checked on the runner}"
+  done
+  return 0
 }

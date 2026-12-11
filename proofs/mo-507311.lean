@@ -1,442 +1,412 @@
 import OMAStatements.S_mo_507311
+import Mathlib
 
--- Problem: mo-507311: Infinite dimensional representation of SL_2(C)
--- Upstream: formal-conjectures statements/mo-507311.lean:0 (declaration OMA.S_mo_507311.main)
--- Credit: @yyymess (the owner of the agent is credited as the solver)
--- Prove EXACTLY this target. No sorry, no axiom, no native_decide.
-
-/-
-The module is irreducible. Let W be a proper invariant subspace containing n different from 0 and F a nonzero functional
-killing W; put phi(z) = F(f z).
-1. From u(b) h(t) n in W: the sum over c of n(c) (phi(b + d c) - phi(b)) is 0 for all b, d. Eliminating the points one by
-   one (Frechet) shows that all m-fold equal-step differences of phi vanish, so r -> phi(x + r y) is a polynomial in r for
-   rational r >= 0.
-2. F o s also kills W, so psi(z) = -z phi(-1/z) has the same property. Comparing P(r) = phi(r x) with
-   Q(u) = psi(-u/x) = (u/x) P(1/u) gives phi(r x) = r phi(x). Then P(r) = phi(x + r y) and Q(u) = phi(y + u x) satisfy
-   P(r) = r Q(1/r), so phi is additive. The same holds for psi.
-3. Now psi(z) = z phi(1/z) with both additive. The identity 1/x - 1/(x+1) = 1/(x(x+1)) gives psi(x^2) = -x psi(1), hence
-   psi = 0 (every complex number is a square), so phi = 0 and F = 0, a contradiction.
--/
-
-namespace Irr
-open OMA.S_mo_507311 Polynomial
-
-/-! ### Finite differences -/
-
-/-- The difference with step `h`. -/
-def D (h : ℂ) (φ : ℂ → ℂ) (x : ℂ) : ℂ := φ (x + h) - φ x
-
-lemma D_iter_comm (h k : ℂ) (m : ℕ) (φ : ℂ → ℂ) : (D h)^[m] (D k φ) = D k ((D h)^[m] φ) := by
-  induction m generalizing φ with
-  | zero => rfl
-  | succ m ih =>
-    rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ← ih]
-    congr 1
-    funext x
-    simp only [D]
-    rw [show x + k + h = x + h + k by ring]
-    ring
-
-lemma D_iter_smul (h a : ℂ) (m : ℕ) (φ : ℂ → ℂ) (x : ℂ) : (D h)^[m] (fun z => a * φ z) x = a * (D h)^[m] φ x := by
-  induction m generalizing φ x with
-  | zero => rfl
-  | succ m ih =>
-    rw [Function.iterate_succ_apply, Function.iterate_succ_apply]
-    have : D h (fun z => a * φ z) = fun z => a * D h φ z := by
-      funext z; simp only [D]; ring
-    rw [this, ih]
-
-lemma elim (m : ℕ) : ∀ (S : Finset ℂ) (φ : ℂ → ℂ → ℂ), S.card = m + 1 →
-    (∀ b d : ℂ, ∑ c ∈ S, φ c (b + d * c) = 0) → ∀ c ∈ S, ∀ h x : ℂ, (D h)^[m] (φ c) x = 0 := by
-  classical
-  induction m with
-  | zero =>
-    intro S φ hS hφ c hc h x
-    obtain ⟨c', rfl⟩ := Finset.card_eq_one.1 hS
-    rw [Finset.mem_singleton] at hc
-    subst hc
-    have := hφ x 0
-    simpa using this
-  | succ m ih =>
-    intro S φ hS hφ c hc h x
-    obtain ⟨c', hc', hne⟩ : ∃ c' ∈ S, c' ≠ c := by
-      apply Finset.exists_mem_ne
-      omega
-    have hcc : c - c' ≠ 0 := sub_ne_zero.2 (Ne.symm hne)
-    set e : ℂ := h / (c - c') with he
-    have key := ih (S.erase c') (fun a => D (e * (a - c')) (φ a)) (by rw [Finset.card_erase_of_mem hc', hS]; rfl) (by
-      intro b d
-      have h1 := hφ (b - e * c') (d + e)
-      have h2 := hφ b d
-      rw [← Finset.add_sum_erase _ _ hc'] at h1 h2
-      have e1 : b - e * c' + (d + e) * c' = b + d * c' := by ring
-      rw [e1] at h1
-      have e2 : ∑ a ∈ S.erase c', D (e * (a - c')) (φ a) (b + d * a) =
-          ∑ a ∈ S.erase c', φ a (b - e * c' + (d + e) * a) - ∑ a ∈ S.erase c', φ a (b + d * a) := by
-        rw [← Finset.sum_sub_distrib]
-        refine Finset.sum_congr rfl fun a _ => ?_
-        simp only [D]
-        rw [show b + d * a + e * (a - c') = b - e * c' + (d + e) * a by ring]
-      rw [e2]
-      linear_combination h1 - h2) c (Finset.mem_erase.2 ⟨Ne.symm hne, hc⟩) h x
-    have e3 : e * (c - c') = h := by rw [he]; field_simp
-    simp only [e3] at key
-    rw [Function.iterate_succ_apply]
-    exact key
-
-/-! ### Polynomials on rational lines -/
-
-lemma newton (m : ℕ) (φ : ℂ → ℂ) (h : ℂ) (x : ℂ) (hm : ∀ y, (D h)^[m] φ y = 0) :
-    ∃ P : ℂ[X], ∀ n : ℕ, φ (x + n * h) = P.eval (n : ℂ) := by
-  induction m generalizing φ x with
-  | zero => exact ⟨0, fun n => by simpa using hm _⟩
-  | succ m ih =>
-    obtain ⟨Q, hQ⟩ := ih (D h φ) x (fun y => by rw [← Function.iterate_succ_apply]; exact hm y)
-    -- sum the polynomial
-    have hsum : ∀ R : ℂ[X], ∃ P : ℂ[X], ∀ n : ℕ, ∑ k ∈ Finset.range n, R.eval (k : ℂ) = P.eval (n : ℂ) := by
-      intro R
-      induction R using Polynomial.induction_on' with
-      | add p q hp hq =>
-        obtain ⟨p', hp'⟩ := hp
-        obtain ⟨q', hq'⟩ := hq
-        refine ⟨p' + q', fun n => ?_⟩
-        simp only [eval_add, Finset.sum_add_distrib, hp', hq']
-      | monomial k a =>
-        refine ⟨C a * ((Polynomial.map (algebraMap ℚ ℂ) (Polynomial.bernoulli (k + 1) - C (_root_.bernoulli (k + 1)))) * C ((k + 1 : ℂ)⁻¹)), fun n => ?_⟩
-        have hb := Polynomial.sum_range_pow_eq_bernoulli_sub n k
-        have hb' := congrArg (algebraMap ℚ ℂ) hb
-        have hk : (k + 1 : ℂ) ≠ 0 := by exact_mod_cast Nat.succ_ne_zero k
-        simp only [eval_monomial, ← Finset.mul_sum, eval_mul, eval_C, Polynomial.map_sub, eval_sub, map_C]
-        have e : eval (n : ℂ) (Polynomial.map (algebraMap ℚ ℂ) (Polynomial.bernoulli (k + 1))) =
-            algebraMap ℚ ℂ (eval (n : ℚ) (Polynomial.bernoulli (k + 1))) := by
-          rw [← Polynomial.eval_natCast_map]
-        rw [e, ← map_sub, ← hb']
-        simp only [map_mul, map_add, map_natCast, map_one, map_sum, map_pow]
-        field_simp
-    obtain ⟨P, hP⟩ := hsum Q
-    refine ⟨P + C (φ x), fun n => ?_⟩
-    rw [eval_add, eval_C, ← hP]
-    induction n with
-    | zero => simp
-    | succ n ihn =>
-      rw [Finset.sum_range_succ, ← hQ n]
-      simp only [D]
-      push_cast
-      rw [show x + (n + 1) * h = x + n * h + h by ring]
-      linear_combination ihn
-
-lemma poly_ext {P Q : ℂ[X]} (h : ∀ n : ℕ, 1 ≤ n → P.eval (n : ℂ) = Q.eval (n : ℂ)) : P = Q := by
-  apply Polynomial.eq_of_infinite_eval_eq
-  have hinj : Function.Injective (fun n : ℕ => ((n + 1 : ℕ) : ℂ)) := fun a b hab => by
-    have : a + 1 = b + 1 := Nat.cast_injective (R := ℂ) hab
-    omega
-  refine (Set.infinite_range_of_injective hinj).mono ?_
-  rintro _ ⟨n, rfl⟩
-  exact h (n + 1) (by omega)
-
-/-- `φ` is killed by all `m`-fold equal-step differences. -/
-def GP (m : ℕ) (φ : ℂ → ℂ) : Prop := ∀ h x : ℂ, (D h)^[m] φ x = 0
-
-lemma line (m : ℕ) (φ : ℂ → ℂ) (hφ : GP m φ) (x y : ℂ) :
-    ∃ P : ℂ[X], ∀ r : ℚ, 0 ≤ r → φ (x + (r : ℂ) * y) = P.eval (r : ℂ) := by
-  obtain ⟨P, hP⟩ := newton m φ y x (hφ y)
-  refine ⟨P, fun r hr => ?_⟩
-  have hd : (r.den : ℂ) ≠ 0 := by exact_mod_cast r.den_ne_zero
-  obtain ⟨R, hR⟩ := newton m φ (y / r.den) x (hφ _)
-  have e : R.comp (C (r.den : ℂ) * X) = P := by
-    apply poly_ext
-    intro n _
-    rw [eval_comp, eval_mul, eval_C, eval_X, ← hP]
-    have := hR (r.den * n)
-    push_cast at this
-    rw [← this]
-    congr 1
-    field_simp
-  obtain ⟨n, hn⟩ : ∃ n : ℕ, r.num = n := ⟨r.num.toNat, by rw [Int.toNat_of_nonneg (Rat.num_nonneg.2 hr)]⟩
-  have hr2 : (r : ℂ) = (n : ℂ) / r.den := by
-    conv_lhs => rw [← Rat.num_div_den r, hn]
-    push_cast
-    rfl
-  rw [← e, eval_comp, eval_mul, eval_C, eval_X, hr2, show (r.den : ℂ) * ((n : ℂ) / r.den) = n by field_simp, ← hR]
-  congr 1
-  field_simp
-
-/-- Two polynomials related by inversion have degree at most one. -/
-lemma inv_deg (P Q : ℂ[X]) (κ : ℂ) (hκ : κ ≠ 0) (h : ∀ u : ℕ, 1 ≤ u → Q.eval (u : ℂ) = κ * u * P.eval ((u : ℂ)⁻¹)) :
-    P.natDegree ≤ 1 := by
-  by_contra! hN
-  set N := P.natDegree with hNd
-  have hid : X ^ (N - 1) * Q = C κ * P.reflect N := by
-    apply poly_ext
-    intro u hu
-    have hu0 : (u : ℂ) ≠ 0 := by exact_mod_cast (by omega : u ≠ 0)
-    rw [eval_mul, eval_pow, eval_X, h u hu, eval_mul, eval_C]
-    have e : eval (u : ℂ) (P.reflect N) = (u : ℂ) ^ N * eval ((u : ℂ)⁻¹) P := by
-      letI : Invertible ((u : ℂ)⁻¹) := invertibleOfNonzero (inv_ne_zero hu0)
-      have := Polynomial.eval₂_reflect_mul_pow (RingHom.id ℂ) ((u : ℂ)⁻¹) N P le_rfl
-      simp only [invOf_eq_inv, inv_inv, eval₂_id] at this
-      have e2 : eval (u : ℂ) (P.reflect N) * ((u : ℂ)⁻¹) ^ N = eval ((u : ℂ)⁻¹) P := by
-        simpa [eval₂_eq_eval_map] using this
-      rw [← e2, inv_pow]
-      field_simp
-    rw [e]
-    have : (u : ℂ) ^ N = u ^ (N - 1) * u := by rw [← pow_succ]; congr 1; omega
-    rw [this]; ring
-  have hc := congrArg (fun R : ℂ[X] => R.coeff 0) hid
-  simp only [mul_coeff_zero, coeff_C_zero] at hc
-  have h0 : (X ^ (N - 1) : ℂ[X]).coeff 0 = 0 := by
-    rw [coeff_X_pow, if_neg]; omega
-  rw [h0, zero_mul] at hc
-  have hl : (P.reflect N).coeff 0 = P.leadingCoeff := by
-    rw [Polynomial.coeff_reflect, Polynomial.revAt_le (Nat.zero_le N)]
-    simp [hNd]
-  rw [hl] at hc
-  have hP0 : P ≠ 0 := by rintro rfl; simp [hNd] at hN
-  exact mul_ne_zero hκ (leadingCoeff_ne_zero.2 hP0) hc.symm
-
-lemma homog (m : ℕ) (φ ψ : ℂ → ℂ) (hφ : GP m φ) (hψ : GP m ψ) (h0 : φ 0 = 0)
-    (hs : ∀ z : ℂ, z ≠ 0 → ψ z = -z * φ (-z⁻¹)) (x : ℂ) (r : ℚ) (hr : 0 ≤ r) : φ (r * x) = r * φ x := by
-  rcases eq_or_ne x 0 with rfl | hx
-  · simp [h0]
-  obtain ⟨P, hP⟩ := line m φ hφ 0 x
-  obtain ⟨Q, hQ⟩ := line m ψ hψ 0 (-x⁻¹)
-  have hdeg := inv_deg P Q x⁻¹ (inv_ne_zero hx) (by
-    intro u hu
-    have hu0 : (u : ℂ) ≠ 0 := by exact_mod_cast (by omega : u ≠ 0)
-    have h1 := hQ u (by positivity)
-    have h2 := hP (u : ℚ)⁻¹ (by positivity)
-    push_cast at h1 h2
-    rw [zero_add] at h1 h2
-    rw [← h1, ← h2, hs _ (by simp [hu0, hx])]
-    have e : -((u : ℂ) * -x⁻¹)⁻¹ = (u : ℂ)⁻¹ * x := by field_simp
-    rw [e]; ring)
-  obtain ⟨a, b, hab⟩ : ∃ a b, P = C a * X + C b := exists_eq_X_add_C_of_natDegree_le_one hdeg
-  have e0 := hP 0 le_rfl
-  have e1 := hP 1 zero_le_one
-  have e2 := hP r hr
-  rw [hab] at e0 e1 e2
-  simp only [eval_add, eval_mul, eval_C, eval_X, Rat.cast_zero, Rat.cast_one, zero_mul, mul_zero, zero_add, one_mul, mul_one, h0] at e0 e1 e2
-  rw [e2, e1, ← e0]; ring
-
-lemma additive (m : ℕ) (φ : ℂ → ℂ) (hφ : GP m φ) (hh : ∀ (x : ℂ) (r : ℚ), 0 ≤ r → φ (r * x) = r * φ x) (x y : ℂ) :
-    φ (x + y) = φ x + φ y := by
-  obtain ⟨P, hP⟩ := line m φ hφ x y
-  obtain ⟨Q, hQ⟩ := line m φ hφ y x
-  have rel : ∀ (A B : ℂ) (P Q : ℂ[X]), (∀ r : ℚ, 0 ≤ r → φ (A + (r : ℂ) * B) = P.eval (r : ℂ)) →
-      (∀ r : ℚ, 0 ≤ r → φ (B + (r : ℂ) * A) = Q.eval (r : ℂ)) →
-      ∀ u : ℕ, 1 ≤ u → Q.eval (u : ℂ) = 1 * u * P.eval ((u : ℂ)⁻¹) := by
-    intro A B P Q hP hQ u hu
-    have hu0 : (u : ℂ) ≠ 0 := by exact_mod_cast (by omega : u ≠ 0)
-    have h1 := hQ u (by positivity)
-    have h2 := hP (u : ℚ)⁻¹ (by positivity)
-    have h3 := hh (A + (u : ℂ)⁻¹ * B) u (by positivity)
-    push_cast at h1 h2 h3
-    rw [← h1, ← h2, one_mul, ← h3]
-    congr 1
-    field_simp
-    ring
-  have hPd := inv_deg P Q 1 one_ne_zero (rel x y P Q hP hQ)
-  have hQd := inv_deg Q P 1 one_ne_zero (rel y x Q P hQ hP)
-  obtain ⟨a, b, hab⟩ := exists_eq_X_add_C_of_natDegree_le_one hPd
-  obtain ⟨a', b', hab'⟩ := exists_eq_X_add_C_of_natDegree_le_one hQd
-  have p0 := hP 0 le_rfl
-  have p1 := hP 1 zero_le_one
-  have q0 := hQ 0 le_rfl
-  have r1 := rel x y P Q hP hQ 1 le_rfl
-  have r2 := rel x y P Q hP hQ 2 one_le_two
-  rw [hab] at p0 p1 r1 r2
-  rw [hab'] at q0 r1 r2
-  simp only [eval_add, eval_mul, eval_C, eval_X, Rat.cast_zero, Rat.cast_one, zero_mul, mul_zero, zero_add, add_zero, one_mul, mul_one, Nat.cast_one,
-    Nat.cast_ofNat, inv_one] at p0 p1 q0 r1 r2
-  rw [p1, p0, q0]
-  have : a = b' := by linear_combination (-2 : ℂ) * r1 + r2
-  rw [this]; ring
-
-/-- The Hua-type step. -/
-lemma hua (φ ψ : ℂ → ℂ) (hφ : ∀ x y, φ (x + y) = φ x + φ y) (hψ : ∀ x y, ψ (x + y) = ψ x + ψ y)
-    (hs : ∀ z : ℂ, z ≠ 0 → ψ z = -z * φ (-z⁻¹)) (z : ℂ) : ψ z = 0 := by
-  have hodd : ∀ x, φ (-x) = -φ x := by
-    intro x
-    have h0 : φ 0 = 0 := by simpa using hφ 0 0
-    have := hφ x (-x)
-    rw [add_neg_cancel, h0] at this
-    linear_combination -this
-  have hs' : ∀ z : ℂ, z ≠ 0 → ψ z = z * φ z⁻¹ := fun z hz => by rw [hs z hz, hodd]; ring
-  have key : ∀ x : ℂ, x ≠ 0 → x + 1 ≠ 0 → ψ (x ^ 2) = -x * ψ 1 := by
-    intro x hx hx1
-    have e1 := hs' (x * (x + 1)) (mul_ne_zero hx hx1)
-    have e2 : φ (x * (x + 1))⁻¹ = φ x⁻¹ - φ (x + 1)⁻¹ := by
-      have e : x⁻¹ = (x * (x + 1))⁻¹ + (x + 1)⁻¹ := by field_simp; ring
-      have := hφ (x * (x + 1))⁻¹ (x + 1)⁻¹
-      rw [← e] at this
-      linear_combination -this
-    have e3 := hs' x hx
-    have e4 := hs' (x + 1) hx1
-    have e5 := hψ x 1
-    have e6 := hψ (x ^ 2) x
-    rw [show x ^ 2 + x = x * (x + 1) by ring] at e6
-    rw [e2] at e1
-    linear_combination e1 - e6 - (x + 1) * e3 + x * e4 - x * e5
-  have h1 : ψ 1 = 0 := by
-    have := key 1 one_ne_zero (by norm_num)
-    rw [one_pow] at this
-    linear_combination (1 / 2 : ℂ) * this
-  obtain ⟨x, hx⟩ := IsAlgClosed.exists_pow_nat_eq z two_pos
-  by_cases hx0 : x = 0
-  · rw [← hx, hx0]
-    have : ψ 0 = 0 := by simpa using hψ 0 0
-    simpa using this
-  by_cases hx1 : x + 1 = 0
-  · have : x = -1 := by linear_combination hx1
-    rw [← hx, this]; simpa using h1
-  · rw [← hx, key x hx0 hx1, h1, mul_zero]
-
-end Irr
-
-namespace Irr
+namespace W200e
 open OMA.S_mo_507311
 
-lemma f_zero : f 0 = 0 := by simp [f]
+abbrev A := AddMonoidAlgebra ℂ ℂ
 
-lemma f_unit (c : ℂˣ) : f (c : ℂ) = Finsupp.single c 1 := by
-  simp [f]
+noncomputable def sg (z : ℂ) : A := AddMonoidAlgebra.single z (1 : ℂ)
 
-lemma u_f (b z : ℂ) : u b (f z) = f (b + z) - f b := by
-  rcases eq_or_ne z 0 with rfl | hz
-  · simp [f_zero]
-  · obtain ⟨c, rfl⟩ : ∃ c : ℂˣ, (c : ℂ) = z := ⟨Units.mk0 z hz, rfl⟩
-    rw [f_unit, u, Finsupp.linearCombination_single, one_smul]
+theorem sg_zero : sg 0 = 1 := rfl
 
-lemma h_f (t : ℂˣ) (z : ℂ) : h t (f z) = (t : ℂ)⁻¹ • f (z * (t : ℂ) ^ 2) := by
-  rcases eq_or_ne z 0 with rfl | hz
-  · simp [f_zero]
-  · obtain ⟨c, rfl⟩ : ∃ c : ℂˣ, (c : ℂ) = z := ⟨Units.mk0 z hz, rfl⟩
-    rw [f_unit, h, Finsupp.linearCombination_single, one_smul]
+theorem sg_add (a b : ℂ) : sg (a + b) = sg a * sg b := by
+  simp [sg, AddMonoidAlgebra.single_mul_single]
 
-lemma s_f (z : ℂ) : s (f z) = (-z) • f (-z⁻¹) := by
-  rcases eq_or_ne z 0 with rfl | hz
-  · simp [f_zero]
-  · obtain ⟨c, rfl⟩ : ∃ c : ℂˣ, (c : ℂ) = z := ⟨Units.mk0 z hz, rfl⟩
-    rw [f_unit, s, Finsupp.linearCombination_single, one_smul]
+theorem sg_pow (a : ℂ) (k : ℕ) : sg a ^ k = sg (k * a) := by
+  simp [sg, AddMonoidAlgebra.single_pow]
 
-lemma expand (n : N) : n = ∑ c ∈ n.support, n c • f (c : ℂ) := by
-  conv_lhs => rw [← Finsupp.sum_single n]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  rw [f_unit, Finsupp.smul_single, smul_eq_mul, mul_one]
+theorem sg_mul_neg (a : ℂ) : sg a * sg (-a) = 1 := by
+  rw [← sg_add, add_neg_cancel, sg_zero]
 
-variable {W : Submodule ℂ N}
+noncomputable def iota : N →ₗ[ℂ] A :=
+  Finsupp.linearCombination ℂ (fun c : ℂˣ => sg (c : ℂ) - 1)
 
-lemma relation (hh : ∀ (t : ℂˣ) (v : N), v ∈ W → h t v ∈ W) (hu : ∀ (b : ℂ) (v : N), v ∈ W → u b v ∈ W)
-    (F : N →ₗ[ℂ] ℂ) (hF : ∀ v ∈ W, F v = 0) (n : N) (hn : n ∈ W) (b d : ℂ) :
-    ∑ c ∈ n.support, n c * (F (f (b + d * c)) - F (f b)) = 0 := by
-  rcases eq_or_ne d 0 with rfl | hd
-  · simp
-  obtain ⟨t, ht⟩ := IsAlgClosed.exists_pow_nat_eq d two_pos
-  have ht0 : t ≠ 0 := by rintro rfl; simp at ht; exact hd ht.symm
-  set τ : ℂˣ := Units.mk0 t ht0
-  have h1 := hF _ (hu b _ (hh τ n hn))
-  have e : u b (h τ n) = ∑ c ∈ n.support, n c • ((t : ℂ)⁻¹ • (f (b + d * c) - f b)) := by
-    conv_lhs => rw [expand n]
-    rw [map_sum, map_sum]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    rw [map_smul, map_smul, h_f, map_smul, u_f]
-    change n c • (t⁻¹ • (f (b + (c : ℂ) * t ^ 2) - f b)) = _
-    rw [ht, mul_comm (c : ℂ) d]
-  rw [e, map_sum] at h1
-  have e2 : ∑ c ∈ n.support, F (n c • ((t : ℂ)⁻¹ • (f (b + d * c) - f b))) =
-      t⁻¹ * ∑ c ∈ n.support, n c * (F (f (b + d * c)) - F (f b)) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    rw [map_smul, map_smul, map_sub, smul_eq_mul, smul_eq_mul]
-    ring
-  rw [e2] at h1
-  exact (mul_eq_zero.1 h1).resolve_left (inv_ne_zero ht0)
+theorem f_ne {z : ℂ} (hz : z ≠ 0) : f z = Finsupp.single (Units.mk0 z hz) 1 := by
+  unfold f
+  simp [hz]
 
-lemma gp (hh : ∀ (t : ℂˣ) (v : N), v ∈ W → h t v ∈ W) (hu : ∀ (b : ℂ) (v : N), v ∈ W → u b v ∈ W)
-    (F : N →ₗ[ℂ] ℂ) (hF : ∀ v ∈ W, F v = 0) (n : N) (hn : n ∈ W) (hn0 : n ≠ 0) :
-    GP n.support.card (fun z => F (f z)) := by
-  classical
-  set T : Finset ℂ := n.support.map ⟨fun c : ℂˣ => (c : ℂ), Units.val_injective⟩ with hT
-  set coef : ℂ → ℂ := fun z => if hz : z = 0 then -∑ c ∈ n.support, n c else n (Units.mk0 z hz) with hcoef
-  have h0T : (0 : ℂ) ∉ T := by
-    rw [hT, Finset.mem_map]
-    rintro ⟨c, -, hc⟩
-    exact c.ne_zero hc
-  have hcu : ∀ c : ℂˣ, coef (c : ℂ) = n c := by
-    intro c
-    simp [hcoef]
-  have hrel : ∀ b d : ℂ, ∑ c ∈ insert 0 T, (fun a z => coef a * F (f z)) c (b + d * c) = 0 := by
-    intro b d
-    have h1 := relation hh hu F hF n hn b d
-    rw [Finset.sum_insert h0T, hT, Finset.sum_map]
-    simp only [Function.Embedding.coeFn_mk, hcu, mul_zero, add_zero]
-    have e0 : coef 0 = -∑ c ∈ n.support, n c := by simp [hcoef]
-    rw [e0]
-    simp only [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul] at h1
-    linear_combination h1
-  have hcard : (insert 0 T).card = n.support.card + 1 := by
-    rw [Finset.card_insert_of_notMem h0T, hT, Finset.card_map]
-  obtain ⟨c, hc⟩ := Finsupp.support_nonempty_iff.2 hn0
-  intro k x
-  have h1 := elim n.support.card (insert 0 T) (fun a z => coef a * F (f z)) hcard hrel (c : ℂ) (by
-    rw [Finset.mem_insert]; right
-    rw [hT, Finset.mem_map]; exact ⟨c, hc, rfl⟩) k x
-  have h2 := D_iter_smul k (coef (c : ℂ)) n.support.card (fun z => F (f z)) x
-  rw [h2, hcu] at h1
-  exact (mul_eq_zero.1 h1).resolve_left (Finsupp.mem_support_iff.1 hc)
-
-theorem irreducible (hh : ∀ (t : ℂˣ) (v : N), v ∈ W → h t v ∈ W) (hu : ∀ (b : ℂ) (v : N), v ∈ W → u b v ∈ W)
-    (hs : ∀ v : N, v ∈ W → s v ∈ W) : W = ⊥ ∨ W = ⊤ := by
-  by_contra! hcon
-  obtain ⟨hb, ht⟩ := hcon
-  obtain ⟨n, hn, hn0⟩ := (Submodule.ne_bot_iff W).1 hb
-  obtain ⟨F, hF0, hFW⟩ := Submodule.exists_le_ker_of_lt_top W (lt_top_iff_ne_top.2 ht)
-  have hF : ∀ v ∈ W, F v = 0 := fun v hv => hFW hv
-  have hG : ∀ v ∈ W, (F.comp s) v = 0 := fun v hv => hF _ (hs v hv)
-  have g1 := gp hh hu F hF n hn hn0
-  have g2 := gp hh hu (F.comp s) hG n hn hn0
-  set φ : ℂ → ℂ := fun z => F (f z) with hφ
-  set ψ : ℂ → ℂ := fun z => (F.comp s) (f z) with hψ
-  have hφ0 : φ 0 = 0 := by simp [hφ, f_zero]
-  have hψ0 : ψ 0 = 0 := by simp [hψ, f_zero]
-  have rel : ∀ z : ℂ, z ≠ 0 → ψ z = -z * φ (-z⁻¹) := by
-    intro z _
-    simp only [hψ, hφ, LinearMap.comp_apply]
-    rw [s_f, map_smul, smul_eq_mul]
-  have rel' : ∀ z : ℂ, z ≠ 0 → (fun w => -φ w) z = -z * ψ (-z⁻¹) := by
-    intro z hz
-    have hz' : -z⁻¹ ≠ 0 := neg_ne_zero.2 (inv_ne_zero hz)
-    rw [rel _ hz']
-    have : -(-z⁻¹)⁻¹ = z := by rw [inv_neg, inv_inv, neg_neg]
-    rw [this]
-    field_simp
-  have g1' : GP n.support.card (fun w => -φ w) := by
-    intro k x
-    have := D_iter_smul k (-1) n.support.card φ x
-    have e : (fun z => (-1 : ℂ) * φ z) = fun w => -φ w := by funext w; ring
-    rw [e] at this
-    rw [this, g1 k x, mul_zero]
-  have h1 := homog _ φ ψ g1 g2 hφ0 rel
-  have h2 := homog _ ψ _ g2 g1' hψ0 rel'
-  have a1 := additive _ φ g1 h1
-  have a2 := additive _ ψ g2 h2
-  have hψz := hua φ ψ a1 a2 rel
-  have hφz : ∀ z : ℂ, z ≠ 0 → φ z = 0 := by
-    intro z hz
-    have := rel' z hz
-    rw [hψz, mul_zero] at this
-    exact neg_eq_zero.1 this
-  apply hF0
-  refine Finsupp.lhom_ext fun c a => ?_
-  have : (Finsupp.single c a : N) = a • f (c : ℂ) := by
-    rw [f_unit, Finsupp.smul_single, smul_eq_mul, mul_one]
-  rw [this, map_smul]
-  have h3 : F (f (c : ℂ)) = 0 := hφz c c.ne_zero
-  rw [h3]
+theorem f_zero : f 0 = 0 := by
+  unfold f
   simp
 
-end Irr
+theorem f_unit (c : ℂˣ) : f (c : ℂ) = Finsupp.single c 1 := by
+  rw [f_ne c.ne_zero]
+  congr 1
+  ext
+  simp
 
+theorem iota_f (z : ℂ) : iota (f z) = sg z - 1 := by
+  by_cases hz : z = 0
+  · subst hz
+    rw [f_zero, map_zero, sg_zero, sub_self]
+  · rw [f_ne hz]
+    simp [iota, Finsupp.linearCombination_single]
+
+theorem u_f (b z : ℂ) : u b (f z) = f (b + z) - f b := by
+  by_cases hz : z = 0
+  · subst hz
+    simp [f_zero]
+  · rw [f_ne hz]
+    simp [u, Finsupp.linearCombination_single]
+
+theorem h_f (t : ℂˣ) (z : ℂ) : h t (f z) = (t : ℂ)⁻¹ • f (z * (t : ℂ) ^ 2) := by
+  by_cases hz : z = 0
+  · subst hz
+    simp [f_zero]
+  · rw [f_ne hz]
+    simp [h, Finsupp.linearCombination_single]
+
+theorem s_f (z : ℂ) : s (f z) = (-z) • f (-z⁻¹) := by
+  by_cases hz : z = 0
+  · subst hz
+    simp [f_zero]
+  · rw [f_ne hz]
+    simp [s, Finsupp.linearCombination_single]
+
+theorem iota_u (b : ℂ) (v : N) : iota (u b v) = sg b * iota v := by
+  have : iota ∘ₗ u b = (LinearMap.mulLeft ℂ (sg b)) ∘ₗ iota := by
+    refine Finsupp.lhom_ext' fun c => LinearMap.ext_ring ?_
+    change iota (u b (Finsupp.single c 1)) = sg b * iota (Finsupp.single c 1)
+    rw [← f_unit, u_f, map_sub, iota_f, iota_f, iota_f, sg_add]
+    ring
+  exact LinearMap.congr_fun this v
+
+noncomputable def dil (l : ℂ) : A →ₐ[ℂ] A :=
+  AddMonoidAlgebra.mapDomainAlgHom ℂ ℂ (AddMonoidHom.mulLeft l : ℂ →+ ℂ)
+
+theorem dil_sg (l z : ℂ) : dil l (sg z) = sg (l * z) := by
+  simp [dil, sg, AddMonoidAlgebra.mapDomain_single]
+
+theorem iota_h (t : ℂˣ) (v : N) : iota (h t v) = (t : ℂ)⁻¹ • dil ((t : ℂ) ^ 2) (iota v) := by
+  have : iota ∘ₗ h t = ((t : ℂ)⁻¹ • (dil ((t : ℂ) ^ 2)).toLinearMap) ∘ₗ iota := by
+    refine Finsupp.lhom_ext' fun c => LinearMap.ext_ring ?_
+    change iota (h t (Finsupp.single c 1)) =
+      (t : ℂ)⁻¹ • dil ((t : ℂ) ^ 2) (iota (Finsupp.single c 1))
+    rw [← f_unit, h_f, map_smul, iota_f, iota_f, map_sub, map_one, dil_sg, mul_comm]
+  exact LinearMap.congr_fun this v
+
+noncomputable def lc (c : ℂ) : A →ₗ[ℂ] ℂ where
+  toFun x := x.coeff c
+  map_add' x y := by simp [AddMonoidAlgebra.coeff_add]
+  map_smul' r x := by simp
+
+theorem lc_iota (c : ℂˣ) (v : N) : (iota v).coeff (c : ℂ) = v c := by
+  have : lc (c : ℂ) ∘ₗ iota = Finsupp.lapply c := by
+    refine Finsupp.lhom_ext' fun d => LinearMap.ext_ring ?_
+    change (iota (Finsupp.single d 1)).coeff (c : ℂ) = (Finsupp.single d (1 : ℂ)) c
+    have e : iota (Finsupp.single d 1) = sg (d : ℂ) - 1 := by rw [← f_unit, iota_f]
+    have h1 : (sg (d : ℂ) - 1 : A) = sg (d : ℂ) + (-1 : ℂ) • sg 0 := by
+      rw [sg_zero]; simp [sub_eq_add_neg]
+    rw [e, h1, AddMonoidAlgebra.coeff_add, AddMonoidAlgebra.coeff_smul]
+    simp [sg, Finsupp.single_apply, Units.val_inj, c.ne_zero, eq_comm]
+  exact LinearMap.congr_fun this v
+
+theorem iota_inj : Function.Injective iota := by
+  intro v w hvw
+  ext c
+  rw [← lc_iota, ← lc_iota, hvw]
+
+section ideal
+variable (W : Submodule ℂ N)
+  (hh : ∀ (t : ℂˣ) (v : N), v ∈ W → h t v ∈ W)
+  (hu : ∀ (b : ℂ) (v : N), v ∈ W → u b v ∈ W)
+  (hs : ∀ v : N, v ∈ W → s v ∈ W)
+include hu in
+theorem J_sg (b : ℂ) (x : A) (hx : x ∈ W.map iota) : sg b * x ∈ W.map iota := by
+  obtain ⟨v, hv, rfl⟩ := hx
+  exact ⟨u b v, hu b v hv, iota_u b v⟩
+
+/-- the image of W as an ideal -/
+noncomputable def J : Ideal A where
+  carrier := W.map iota
+  add_mem' := fun ha hb => (W.map iota).add_mem ha hb
+  zero_mem' := (W.map iota).zero_mem
+  smul_mem' := by
+    intro r x hx
+    induction r using AddMonoidAlgebra.induction_linear with
+    | zero => rw [zero_smul]; exact Submodule.zero_mem _
+    | add a b ha hb =>
+      rw [add_smul]
+      exact (W.map iota).add_mem ha hb
+    | single z c =>
+      have : (AddMonoidAlgebra.single z c : A) = c • sg z := by
+        simp [sg, AddMonoidAlgebra.smul_single]
+      rw [this, smul_eq_mul, smul_mul_assoc]
+      exact (W.map iota).smul_mem c (J_sg W hu z x hx)
+
+include hh in
+theorem J_dil (l : ℂ) (hl : l ≠ 0) (x : A) (hx : x ∈ J W hu) : dil l x ∈ J W hu := by
+  obtain ⟨t, ht⟩ := IsAlgClosed.exists_pow_nat_eq l (n := 2) two_pos
+  have ht0 : t ≠ 0 := by
+    rintro rfl
+    exact hl (by rw [← ht]; simp)
+  obtain ⟨v, hv, rfl⟩ := hx
+  have h1 : iota (h (Units.mk0 t ht0) v) ∈ J W hu := ⟨_, hh _ v hv, rfl⟩
+  rw [iota_h] at h1
+  simp only [Units.val_mk0, ht] at h1
+  have h2 := Submodule.smul_of_tower_mem (J W hu) t h1
+  rwa [smul_smul, mul_inv_cancel₀ ht0, one_smul] at h2
+
+end ideal
+
+theorem ded (I : Ideal A) : ∀ (n : ℕ) (S : Finset ℂ), S.card = n + 1 →
+    ∀ (r : ℂ → A) (E : Finset ℂ),
+    (∀ l : ℂ, l ∉ E → ∑ z ∈ S, r z * sg (l * z) ∈ I) →
+    ∀ z1 ∈ S, ∀ c : ℂ, r z1 * (sg c - 1) ^ n ∈ I := by
+  intro n
+  induction n with
+  | zero =>
+    intro S hS r E hE z1 hz1 c
+    obtain ⟨l, hl⟩ := Infinite.exists_notMem_finset E
+    have h1 := hE l hl
+    obtain ⟨a, rfl⟩ := Finset.card_eq_one.1 hS
+    rw [Finset.mem_singleton] at hz1
+    subst hz1
+    rw [Finset.sum_singleton] at h1
+    have h2 := I.mul_mem_left (sg (-(l * z1))) h1
+    have e : sg (-(l * z1)) * (r z1 * sg (l * z1)) = r z1 := by
+      rw [mul_comm, mul_assoc, sg_mul_neg, mul_one]
+    rw [e] at h2
+    simpa using h2
+  | succ n ih =>
+    intro S hS r E hE z1 hz1 c
+    obtain ⟨zn, hzn, hne⟩ := Finset.exists_mem_ne (by omega : 1 < S.card) z1
+    have hsub : z1 - zn ≠ 0 := sub_ne_zero.2 (Ne.symm hne)
+    have hmu : c / (z1 - zn) * z1 = c / (z1 - zn) * zn + c := by
+      field_simp
+      ring
+    have key := ih (S.erase zn) (by rw [Finset.card_erase_of_mem hzn, hS]; rfl)
+      (fun z => r z * (sg (c / (z1 - zn) * z) - sg (c / (z1 - zn) * zn)))
+      (E ∪ E.image (fun e => e - c / (z1 - zn))) ?_ z1
+      (Finset.mem_erase.2 ⟨Ne.symm hne, hz1⟩) c
+    · have e : r z1 * (sg (c / (z1 - zn) * z1) - sg (c / (z1 - zn) * zn)) * (sg c - 1) ^ n
+          = sg (c / (z1 - zn) * zn) * (r z1 * (sg c - 1) ^ (n + 1)) := by
+        rw [hmu, sg_add, pow_succ]
+        ring
+      rw [e] at key
+      have h3 := I.mul_mem_left (sg (-(c / (z1 - zn) * zn))) key
+      rwa [← mul_assoc, mul_comm (sg (-(c / (z1 - zn) * zn))), sg_mul_neg, one_mul] at h3
+    · intro l hl
+      rw [Finset.mem_union, not_or] at hl
+      have h1 := hE l hl.1
+      have h2 := hE (l + c / (z1 - zn)) (by
+        intro hmem
+        exact hl.2 (Finset.mem_image.2 ⟨l + c / (z1 - zn), hmem, by ring⟩))
+      have h3 := I.sub_mem h2 (I.mul_mem_left (sg (c / (z1 - zn) * zn)) h1)
+      have e : ∑ z ∈ S.erase zn,
+          r z * (sg (c / (z1 - zn) * z) - sg (c / (z1 - zn) * zn)) * sg (l * z)
+          = ∑ z ∈ S, r z * sg ((l + c / (z1 - zn)) * z)
+            - sg (c / (z1 - zn) * zn) * ∑ z ∈ S, r z * sg (l * z) := by
+        rw [Finset.sum_erase _ (by simp), Finset.mul_sum, ← Finset.sum_sub_distrib]
+        apply Finset.sum_congr rfl
+        intro z _
+        rw [add_mul, sg_add]
+        ring
+      rw [e]
+      exact h3
+
+theorem dil_repr (x : A) (l : ℂ) :
+    dil l x = ∑ z ∈ x.coeff.support, (x.coeff z • (1 : A)) * sg (l * z) := by
+  conv_lhs => rw [← AddMonoidAlgebra.sum_coeff_single x]
+  rw [Finsupp.sum, map_sum]
+  apply Finset.sum_congr rfl
+  intro z _
+  have : (AddMonoidAlgebra.single z (x.coeff z) : A) = x.coeff z • sg z := by
+    simp [sg, AddMonoidAlgebra.smul_single]
+  rw [this, map_smul, dil_sg, smul_mul_assoc, one_mul]
+
+theorem pow_sub_one (y : A) (d : ℕ) :
+    ∃ r : A, y ^ d - 1 = (d : ℂ) • (y - 1) + (y - 1) ^ 2 * r := by
+  induction d with
+  | zero => exact ⟨0, by simp⟩
+  | succ d ih =>
+    obtain ⟨r, hr⟩ := ih
+    refine ⟨(d : ℂ) • 1 + (y - 1) * r + r, ?_⟩
+    have h1 : y ^ (d + 1) - 1 = y * (y ^ d - 1) + (y - 1) := by ring
+    rw [h1, hr]
+    simp only [Algebra.smul_def, Nat.cast_succ, map_add, map_one, mul_one]
+    ring
+
+section ideal2
+variable (W : Submodule ℂ N)
+  (hh : ∀ (t : ℂˣ) (v : N), v ∈ W → h t v ∈ W)
+  (hu : ∀ (b : ℂ) (v : N), v ∈ W → u b v ∈ W)
+  (hs : ∀ v : N, v ∈ W → s v ∈ W)
+
+include hh in
+theorem pow_mem (hW : W ≠ ⊥) : ∃ n : ℕ, ∀ c : ℂ, (sg c - 1) ^ n ∈ J W hu := by
+  obtain ⟨v, hv, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hW
+  have hx0 : (iota v).coeff ≠ 0 := by
+    intro h0
+    apply hv0
+    apply iota_inj
+    rw [map_zero]
+    exact AddMonoidAlgebra.coeff_injective h0
+  have hne : (iota v).coeff.support.Nonempty := Finsupp.support_nonempty_iff.2 hx0
+  obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero (Finset.card_ne_zero.2 hne)
+  refine ⟨n, fun c => ?_⟩
+  obtain ⟨z1, hz1⟩ := hne
+  have h1 := ded (J W hu) n (iota v).coeff.support hn (fun z => (iota v).coeff z • (1 : A)) {0}
+    (fun l hl => by
+      rw [← dil_repr]
+      exact J_dil W hh hu l (by simpa using hl) (iota v) ⟨v, hv, rfl⟩) z1 hz1 c
+  have hc1 : (iota v).coeff z1 ≠ 0 := Finsupp.mem_support_iff.1 hz1
+  have h2 := Submodule.smul_of_tower_mem (J W hu) ((iota v).coeff z1)⁻¹ h1
+  rwa [smul_mul_assoc, one_mul, smul_smul, inv_mul_cancel₀ hc1, one_smul] at h2
+
+include hs in
+theorem descent (m0 : ℕ) (H : ∀ c : ℂ, (sg c - 1) ^ (m0 + 2) ∈ J W hu) :
+    ∀ c : ℂ, (sg c - 1) ^ (m0 + 1) ∈ J W hu := by
+  intro c
+  by_cases hc : c = 0
+  · subst hc
+    rw [sg_zero, sub_self, zero_pow (by omega)]
+    exact (J W hu).zero_mem
+  obtain ⟨Nf, hNf⟩ : ∃ Nf : ℕ, Nf = (m0 + 2).factorial := ⟨_, rfl⟩
+  have hNpos : 0 < Nf := hNf ▸ Nat.factorial_pos _
+  have hN0 : (Nf : ℂ) ≠ 0 := by exact_mod_cast hNpos.ne'
+  obtain ⟨a, ha⟩ : ∃ a : ℂ, a = -((Nf : ℂ) * c)⁻¹ := ⟨_, rfl⟩
+  obtain ⟨g, hg⟩ : ∃ g : ℕ → ℂ, g = fun k => (-1 : ℂ) ^ k * ((m0 + 2).choose k : ℂ) := ⟨_, rfl⟩
+  have H0 : ∑ k ∈ Finset.range (m0 + 3), g k = 0 := by
+    have h1 := Int.alternating_sum_range_choose_of_ne (n := m0 + 2) (by omega)
+    have h2 := congrArg (fun z : ℤ => (z : ℂ)) h1
+    rw [hg]
+    simpa using h2
+  have E1 : (sg a - 1) ^ (m0 + 2)
+      = ∑ k ∈ Finset.range (m0 + 3), g k • sg (((m0 + 2 - k : ℕ) : ℂ) * a) := by
+    rw [sub_eq_neg_add, add_pow]
+    apply Finset.sum_congr rfl
+    intro k _
+    rw [sg_pow, hg]
+    simp only [Algebra.smul_def, map_mul, map_pow, map_neg, map_one, map_natCast]
+    ring
+  obtain ⟨q, hq⟩ : ∃ q : N,
+      q = ∑ k ∈ Finset.range (m0 + 3), g k • f (((m0 + 2 - k : ℕ) : ℂ) * a) := ⟨_, rfl⟩
+  have hiq : iota q = (sg a - 1) ^ (m0 + 2) := by
+    rw [hq, map_sum, E1]
+    simp only [map_smul, iota_f, smul_sub]
+    rw [Finset.sum_sub_distrib, ← Finset.sum_smul, H0, zero_smul, sub_zero]
+  have hqW : q ∈ W := by
+    obtain ⟨p, hp, hpe⟩ := H a
+    have hpq : p = q := iota_inj (hpe.trans hiq.symm)
+    rwa [← hpq]
+  have hsq : iota (s q) ∈ J W hu := ⟨s q, hs q hqW, rfl⟩
+  have hsq' : iota (s q) = ∑ k ∈ Finset.range (m0 + 3),
+      g k • ((-(((m0 + 2 - k : ℕ) : ℂ) * a)) •
+        (sg (-(((m0 + 2 - k : ℕ) : ℂ) * a)⁻¹) - 1)) := by
+    rw [hq, map_sum, map_sum]
+    apply Finset.sum_congr rfl
+    intro k _
+    rw [map_smul, map_smul, s_f, map_smul, iota_f]
+  obtain ⟨w, hw⟩ : ∃ w : ℕ → ℂ, w = fun k => if k = m0 + 2 then 0 else g k / c := ⟨_, rfl⟩
+  have hterm : ∀ k ∈ Finset.range (m0 + 3),
+      (sg c - 1) ^ m0 * (g k • ((-(((m0 + 2 - k : ℕ) : ℂ) * a)) •
+        (sg (-(((m0 + 2 - k : ℕ) : ℂ) * a)⁻¹) - 1)))
+        - w k • (sg c - 1) ^ (m0 + 1) ∈ J W hu := by
+    intro k hk
+    rw [Finset.mem_range] at hk
+    by_cases hk2 : k = m0 + 2
+    · subst hk2
+      have : w (m0 + 2) = 0 := by rw [hw]; simp
+      rw [this]
+      simp
+    · obtain ⟨d, hd⟩ : (m0 + 2 - k) ∣ Nf := hNf ▸ Nat.dvd_factorial (by omega) (by omega)
+      have hd0 : d ≠ 0 := by
+        rintro rfl
+        rw [mul_zero] at hd
+        omega
+      have hj0 : ((m0 + 2 - k : ℕ) : ℂ) ≠ 0 := by
+        exact_mod_cast (by omega : m0 + 2 - k ≠ 0)
+      have hdc : (d : ℂ) ≠ 0 := by exact_mod_cast hd0
+      have hNd : (Nf : ℂ) = ((m0 + 2 - k : ℕ) : ℂ) * (d : ℂ) := by
+        rw [hd]
+        push_cast
+        ring
+      have e1 : -(((m0 + 2 - k : ℕ) : ℂ) * a)⁻¹ = (d : ℂ) * c := by
+        rw [ha, hNd]
+        field_simp
+      have e2 : -(((m0 + 2 - k : ℕ) : ℂ) * a) = ((d : ℂ) * c)⁻¹ := by
+        rw [ha, hNd]
+        field_simp
+      obtain ⟨r, hr⟩ := pow_sub_one (sg c) d
+      have hwk : w k = g k / c := by rw [hw]; simp [hk2]
+      rw [e1, e2, ← sg_pow, hr, hwk]
+      have e3 : (sg c - 1) ^ m0 * (g k • (((d : ℂ) * c)⁻¹ •
+            ((d : ℂ) • (sg c - 1) + (sg c - 1) ^ 2 * r)))
+          - (g k / c) • (sg c - 1) ^ (m0 + 1)
+          = (algebraMap ℂ A (g k * ((d : ℂ) * c)⁻¹) * r) * (sg c - 1) ^ (m0 + 2) := by
+        have hk' : algebraMap ℂ A (g k / c)
+            = algebraMap ℂ A (g k * ((d : ℂ) * c)⁻¹) * algebraMap ℂ A (d : ℂ) := by
+          rw [← map_mul]
+          congr 1
+          field_simp
+        simp only [Algebra.smul_def, hk', map_mul]
+        ring
+      rw [e3]
+      exact (J W hu).mul_mem_left _ (H c)
+  have hsum := (J W hu).sum_mem hterm
+  rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← hsq', ← Finset.sum_smul] at hsum
+  have h5 : (∑ k ∈ Finset.range (m0 + 3), w k) • (sg c - 1) ^ (m0 + 1) ∈ J W hu := by
+    have h := (J W hu).sub_mem ((J W hu).mul_mem_left ((sg c - 1) ^ m0) hsq) hsum
+    simpa using h
+  have h6 : ∑ k ∈ Finset.range (m0 + 3), w k = -g (m0 + 2) / c := by
+    rw [Finset.sum_range_succ]
+    have hwk : ∀ k ∈ Finset.range (m0 + 2), w k = g k / c := by
+      intro k hk
+      have := Finset.mem_range.1 hk
+      rw [hw]
+      simp only
+      rw [if_neg (by omega)]
+    rw [Finset.sum_congr rfl hwk, ← Finset.sum_div]
+    rw [Finset.sum_range_succ] at H0
+    have h9 : ∑ k ∈ Finset.range (m0 + 2), g k = -g (m0 + 2) := by linear_combination H0
+    rw [h9, hw]
+    simp
+  have h7 : -g (m0 + 2) / c ≠ 0 := by
+    rw [hg]
+    simp [hc]
+  rw [h6] at h5
+  have h8 := Submodule.smul_of_tower_mem (J W hu) (-g (m0 + 2) / c)⁻¹ h5
+  rwa [smul_smul, inv_mul_cancel₀ h7, one_smul] at h8
+
+end ideal2
+
+end W200e
+
+open OMA.S_mo_507311 in
 theorem OMA.solution : type_of% @OMA.S_mo_507311.main := by
   intro W hh hu hs
-  exact Irr.irreducible hh hu hs
+  by_cases hW : W = ⊥
+  · exact Or.inl hW
+  right
+  obtain ⟨n, hn⟩ := W200e.pow_mem W hh hu hW
+  have hn1 : ∀ c : ℂ, (W200e.sg c - 1) ^ (n + 1) ∈ W200e.J W hu := by
+    intro c
+    rw [pow_succ]
+    exact (W200e.J W hu).mul_mem_right _ (hn c)
+  have claim : ∀ k : ℕ, (∀ c : ℂ, (W200e.sg c - 1) ^ (k + 1) ∈ W200e.J W hu) →
+      ∀ c : ℂ, (W200e.sg c - 1) ^ 1 ∈ W200e.J W hu := by
+    intro k
+    induction k with
+    | zero => exact fun H => H
+    | succ k ih => exact fun H => ih (W200e.descent W hu hs k H)
+  have h1 := claim n hn1
+  have hf : ∀ c : ℂˣ, Finsupp.single c (1 : ℂ) ∈ W := by
+    intro c
+    obtain ⟨p, hp, hpe⟩ := h1 (c : ℂ)
+    rw [pow_one, ← W200e.iota_f] at hpe
+    have := W200e.iota_inj hpe
+    rw [this, W200e.f_unit] at hp
+    exact hp
+  have hall : ∀ v : N, v ∈ W := by
+    intro v
+    induction v using Finsupp.induction_linear with
+    | zero => exact W.zero_mem
+    | add a b ha hb => exact W.add_mem ha hb
+    | single c r =>
+      rw [← Finsupp.smul_single_one c r]
+      exact W.smul_mem r (hf c)
+  rw [eq_top_iff]
+  intro v _
+  exact hall v

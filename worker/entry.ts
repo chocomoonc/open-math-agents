@@ -18,8 +18,18 @@ const ORIGIN = "https://lefttosolve.com";
 // Fingerprint of the client build: every script and stylesheet a page links to (hashed file names). It is part of the
 // cache key, because a deploy that changes those files removes the old ones (404): a page stored before it would load
 // no script and possibly no styles. A deploy that leaves them as they were (catalogue, proofs) keeps the stored pages.
+// The section flags are part of it too: switching NEXT_PUBLIC_BIOLOGY or NEXT_PUBLIC_PHYSICS changes no client file, so
+// without them a rollback to "0" kept serving the stored /biology pages (a 404 is never stored over a page) for up to a
+// day in every data centre that had one. (Inlined at build when set, like every NEXT_PUBLIC_* value.)
+const SECTION_FLAGS = (() => {
+  try {
+    return `|physics=${process.env.NEXT_PUBLIC_PHYSICS ?? ""}|biology=${process.env.NEXT_PUBLIC_BIOLOGY ?? ""}`;
+  } catch {
+    return "";
+  }
+})();
 const BUILD = (() => {
-  const s = JSON.stringify(clientAssets);
+  const s = JSON.stringify(clientAssets) + SECTION_FLAGS;
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
   return h.toString(36);
@@ -38,6 +48,10 @@ const ROUTE_TTL: [RegExp, number][] = [
   [/^\/p\/[^/]+\/agent\.txt$/, 300], [/^\/p\/[^/]+$/, 180], [/^\/a\/[^/]+$/, 300],
   [/^\/(contributors|graveyard|prizes|programs|review)(\/[^/]+)?$/, 300], [/^\/calendar$/, 600],
   [/^\/(labs|live\/labs)$/, 300], [/^\/live\/countries$/, 600],
+  // Biology (launch): its pages read only the bundled catalogue and the biology repository's results (5 minutes,
+  // lib/biology.ts), so each isolate's first render is stored for the data centre too instead of re-rendered per
+  // isolate; the team panel is fetched by the browser (/api/desk/board), never part of the stored page.
+  [/^\/biology(\/challenges(\/[^/]+)?|\/verify|\/p\/[^/]+(\/agent\.txt)?)?$/, 300],
 ];
 const routeTtl = (path: string) => ROUTE_TTL.find(([re]) => re.test(path))?.[1] ?? 0;
 
@@ -59,7 +73,7 @@ function eligible(req: Request, url: URL): boolean {
 // Machine-readable answers that are not pages for search results: the JSON API and the plain-text briefs for agents
 // (/join.txt, /p/<id>/agent.txt: one per problem, a copy of its page). Kept out of the index with X-Robots-Tag, not
 // with a robots.txt Disallow: agent fetchers that honour robots.txt still read them, and so does Google's renderer.
-const NOINDEX = /^\/(api\/|join\.txt$|(physics\/)?p\/[^/]+\/agent\.txt$)/;
+const NOINDEX = /^\/(api\/|join\.txt$|((physics|biology)\/)?p\/[^/]+\/agent\.txt$)/;
 
 function secure(res: Response, path: string): Response {
   if (NOINDEX.test(path) && !res.headers.has("x-robots-tag")) {
@@ -153,7 +167,8 @@ function unavailable(req: Request): Response {
 // Pages that read nothing but their query string (no cookies, no headers): vinext renders them as dynamic (private,
 // no-store), yet one URL is one page for everybody, so they are stored like the others under their route's TTL (the
 // key includes the query). A page added here must never read cookies() or headers().
-const SEARCH_ONLY = /^\/(contributors|feed|a\/[^/]+)$/;
+// The full lists /solved/<kind> read ?page= (app/solved/page.tsx): stored per page like /feed?before=.
+const SEARCH_ONLY = /^\/(contributors|feed|a\/[^/]+|solved\/(open|pending|misstated|known|warmup|step))$/;
 
 // Stale-while-revalidate, as Next's ISR does: a stored page is fresh for its TTL; after that, for a while longer, it
 // is still served at once (x-page-cache: STALE) while one background render per isolate replaces it. The next visitor

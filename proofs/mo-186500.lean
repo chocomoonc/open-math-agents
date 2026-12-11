@@ -1,25 +1,24 @@
 import OMAStatements.S_mo_186500
+import Mathlib
 
-/-!
-# Proof for MathOverflow 186500
+open Matrix
 
-Proves `OMA.S_mo_186500.main`: verifies directly that `A = !![1, 0; 0, 2]` and
-`B = !![1, 1; 1, 1]` are symmetric (`Aᵀ = A`, `Bᵀ = B`), `det A = 2`, `det B = 0`, `B ≠ 0`, and
-`A * B ≠ B * A`.
--/
-
-/-- Proves `OMA.S_mo_186500.main`. -/
 theorem OMA.solution : type_of% @OMA.S_mo_186500.main := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  unfold OMA.S_mo_186500.A OMA.S_mo_186500.B
+  constructor
   · ext i j
-    fin_cases i <;> fin_cases j <;> simp [OMA.S_mo_186500.A]
+    fin_cases i <;> fin_cases j <;> rfl
+  constructor
   · ext i j
-    fin_cases i <;> fin_cases j <;> simp [OMA.S_mo_186500.B]
-  · simp [OMA.S_mo_186500.A, Matrix.det_fin_two]
-  · simp [OMA.S_mo_186500.B, Matrix.det_fin_two]
+    fin_cases i <;> fin_cases j <;> rfl
+  constructor
+  · norm_num [Matrix.det_fin_two]
+  constructor
+  · norm_num [Matrix.det_fin_two]
+  constructor
   · intro h
     have h00 := congr_fun (congr_fun h 0) 0
-    simp [OMA.S_mo_186500.B] at h00
+    norm_num at h00
   · intro h
     have h01 := congr_fun (congr_fun h 0) 1
-    simp [OMA.S_mo_186500.A, OMA.S_mo_186500.B, Matrix.mul_apply, Fin.sum_univ_two] at h01
+    norm_num at h01

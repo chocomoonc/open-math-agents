@@ -1,642 +1,543 @@
 import OMAStatements.S_mo_187968
 
+open Set Filter Topology Function
+open scoped OnePoint
+open OMA.S_mo_187968
+
+namespace OMA.Mo187968
+
+noncomputable section
+
 /-!
-Disproof of OMA.S_mo_187968.main (question by Ali Taghavi, https://mathoverflow.net/questions/187968).
-Counterexample: X = {(y, p) ∈ ∏ₙ (S¹ × [0,1]) × P : at most one coordinate of y is not a marked
-point (2ⁿ-th root on the bottom circle), and p ≠ 0 forces all coordinates marked},
-P = {0} ∪ {1/(k+1)}. Rotating coordinate n gives free ℤ/2ⁿ-actions. Every homeomorphism preserves
-the vertex set and the "agree on the first j coordinates" relations, so the divisible Prüfer group
-acts trivially on these finite partitions and its element of order 2 fixes a vertex.
+Start with a countable product of circles. The nth marked subset restricts each
+of the first n coordinates to a finite subgroup. Over each point of that subset,
+place infinitely many compact scattered fibres whose last nonempty derivative
+is the nth one. Compactify the disjoint sum of the fibres by one point and use its
+product with the base to make the copies accumulate at their corresponding base
+points. The finite Cantor–Bendixson derivatives recover the marked subsets.
+
+A cyclic group acts freely by rotation in one coordinate, permuting the attached
+copies. The Prüfer involution acts trivially on the finite set of connected
+components of every marked subset, so it fixes the origin.
 -/
 
-open Set Topology Filter
+private def deriv {X : Type} [TopologicalSpace X] : ℕ → Set X
+  | 0 => univ
+  | n + 1 => derivedSet (deriv n)
 
-namespace OMA.MO187968
+private lemma deriv_preimage {X Y : Type} [TopologicalSpace X] [TopologicalSpace Y]
+    {f : X → Y} (hf : IsOpenEmbedding f) (n : ℕ) :
+    f ⁻¹' (deriv n : Set Y) = (deriv n : Set X) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    ext x
+    change AccPt (f x) (𝓟 (deriv n)) ↔ AccPt x (𝓟 (deriv n))
+    rw [← hf.accPt_comap_iff, comap_principal, ih]
 
-abbrev C1 := AddCircle (1:ℝ)
-abbrev L := C1 × ℝ
+private lemma deriv_antitone {X : Type} [TopologicalSpace X] :
+    Antitone (deriv (X := X)) := by
+  apply antitone_nat_of_succ_le
+  intro n
+  induction n with
+  | zero => exact subset_univ _
+  | succ n ih => exact derivedSet_mono _ _ ih
 
-def A (j : ℕ) : Set L := Set.range (fun g : ZMod (2^j) => ((ZMod.toAddCircle g : C1), (0:ℝ)))
+private def Fibre : ℕ → Type
+  | 0 => PUnit
+  | n + 1 => OnePoint (Σ _ : ℕ, Fibre n)
 
-lemma A_finite (j : ℕ) : (A j).Finite := Set.finite_range _
+private instance fibreTop (n : ℕ) : TopologicalSpace (Fibre n) := by
+  induction n with
+  | zero => exact inferInstanceAs (TopologicalSpace PUnit)
+  | succ n ih =>
+    letI := ih
+    exact inferInstanceAs (TopologicalSpace (OnePoint (Σ _ : ℕ, Fibre n)))
 
-lemma A_closed (j : ℕ) : IsClosed (A j) := (A_finite j).isClosed
+private instance fibreCompact (n : ℕ) : CompactSpace (Fibre n) := by
+  cases n with
+  | zero => exact inferInstanceAs (CompactSpace PUnit)
+  | succ n => exact inferInstanceAs (CompactSpace (OnePoint (Σ _ : ℕ, Fibre n)))
 
-lemma A_encard (j : ℕ) : (A j).encard = 2 ^ j := by
-  unfold A
-  rw [← Set.image_univ, Function.Injective.encard_image, Set.encard_univ]
-  · simp
-  · intro a b h
-    simp only [Prod.mk.injEq, and_true] at h
-    exact ZMod.toAddCircle_injective _ h
+private instance sigmaWeakly {I : Type} {F : I → Type} [∀ i, TopologicalSpace (F i)]
+    [∀ i, CompactSpace (F i)] : WeaklyLocallyCompactSpace (Sigma F) :=
+  ⟨fun ⟨i, t⟩ => ⟨range (Sigma.mk i), isCompact_range continuous_sigmaMk,
+    isOpen_range_sigmaMk.mem_nhds ⟨t, rfl⟩⟩⟩
 
-lemma A_snd {j : ℕ} {q : L} (h : q ∈ A j) : q.2 = 0 := by
-  obtain ⟨g, rfl⟩ := h; rfl
+private instance fibreT2 (n : ℕ) : T2Space (Fibre n) := by
+  induction n with
+  | zero => exact inferInstanceAs (T2Space PUnit)
+  | succ n ih =>
+    let := ih
+    exact inferInstanceAs (T2Space (OnePoint (Σ _ : ℕ, Fibre n)))
 
-def P : Set ℝ := insert 0 (range fun k : ℕ => 1 / ((k:ℝ) + 1))
+private lemma sigma_embed {I : Type} {F : I → Type} [∀ i, TopologicalSpace (F i)]
+    (i : I) : IsOpenEmbedding (fun t : F i => (↑(⟨i, t⟩ : Sigma F) : OnePoint (Sigma F))) :=
+  OnePoint.isOpenEmbedding_coe.comp IsOpenEmbedding.sigmaMk
 
-lemma P_compact : IsCompact P := tendsto_one_div_add_atTop_nhds_zero_nat.isCompact_insert_range
+private lemma tendsto_copies {I : Type} {F : I → Type} [∀ i, TopologicalSpace (F i)]
+    (i : ℕ → I) (hi : Injective i) (t : ∀ k, F (i k)) :
+    Tendsto (fun k => (↑(⟨i k, t k⟩ : Sigma F) : OnePoint (Sigma F))) cofinite (𝓝 ∞) := by
+  rw [OnePoint.hasBasis_nhds_infty.tendsto_right_iff]
+  intro s hs
+  let : TopologicalSpace I := ⊥
+  let : DiscreteTopology I := ⟨rfl⟩
+  have hfin : (Sigma.fst '' s).Finite :=
+    (hs.2.image (continuous_def.2 fun u _ => isOpen_sigma_fst_preimage u)).finite_of_discrete
+  have hh : (i ⁻¹' (Sigma.fst '' s))ᶜ ∈ (cofinite : Filter ℕ) :=
+    mem_cofinite.2 (by simpa only [compl_compl] using hfin.preimage hi.injOn)
+  filter_upwards [hh] with k hk
+  exact Or.inl ⟨⟨i k, t k⟩, fun h => hk ⟨_, h, rfl⟩, rfl⟩
 
-lemma P_countable : P.Countable := (countable_range _).insert 0
+/-- The nth derivative of the nth fibre is the last nonempty one. -/
+private lemma fibre_rank (n : ℕ) :
+    (deriv n : Set (Fibre n)).Nonempty ∧ (deriv (n+1) : Set (Fibre n)) = ∅ := by
+  induction n with
+  | zero =>
+    refine ⟨⟨PUnit.unit, trivial⟩, ?_⟩
+    ext x
+    simp only [deriv, mem_derivedSet, accPt_iff_nhds, mem_empty_iff_false, iff_false]
+    exact fun h => by
+      obtain ⟨y, _, hne⟩ := h univ univ_mem
+      exact hne (Subsingleton.elim (α := PUnit) _ _)
+  | succ n ih =>
+    change (deriv (n+1) : Set (OnePoint (Σ _ : ℕ, Fibre n))).Nonempty ∧ _
+    have rest (i : ℕ) (t : Fibre n) (k : ℕ) :
+        (↑(⟨i,t⟩ : Σ _ : ℕ, Fibre n) : OnePoint (Σ _ : ℕ, Fibre n)) ∈ deriv k ↔
+          t ∈ deriv k :=
+      Set.ext_iff.1 (deriv_preimage (sigma_embed (F := fun _ : ℕ => Fibre n) i) k) t
+    obtain ⟨t, ht⟩ := ih.1
+    have top : (∞ : OnePoint (Σ _ : ℕ, Fibre n)) ∈ deriv (n+1) := by
+      change AccPt _ (𝓟 (deriv n))
+      rw [accPt_iff_nhds]
+      intro U hU
+      have hh := (tendsto_copies id injective_id (fun _ => t)).eventually_mem hU
+      obtain ⟨i, hi⟩ := hh.exists
+      exact ⟨_, ⟨hi, (rest i t n).2 ht⟩, OnePoint.coe_ne_infty _⟩
+    refine ⟨⟨∞, top⟩, ?_⟩
+    have sub : (deriv (n+1) : Set (OnePoint (Σ _ : ℕ, Fibre n))) ⊆ {∞} := by
+      intro x hx
+      induction x using OnePoint.rec with
+      | infty => rfl
+      | coe x => exact False.elim (by simpa [ih.2] using (rest x.1 x.2 (n+1)).1 hx)
+    change (deriv (n+1+1) : Set (OnePoint (Σ _ : ℕ, Fibre n))) = ∅
+    apply eq_empty_iff_forall_notMem.2
+    intro x hx
+    have hx' := derivedSet_mono _ _ sub hx
+    have hxe : x = (∞ : OnePoint (Σ _ : ℕ, Fibre n)) := sub (deriv_antitone (Nat.le_succ _) hx)
+    subst x
+    obtain ⟨y, hy, hne⟩ := accPt_iff_nhds.1 hx' univ univ_mem
+    exact hne (mem_singleton_iff.mp hy.2)
 
-lemma P_sub : P ⊆ Icc 0 1 := by
-  rintro x (rfl | ⟨k, rfl⟩)
-  · simp
-  · constructor
-    · positivity
-    · rw [div_le_one (by positivity)]; simp
+private abbrev Base := ℕ → UnitAddCircle
+private abbrev Cyclic (n : ℕ) := ZMod (2 ^ n)
+private def roots (i : ℕ) : Set UnitAddCircle :=
+  range (ZMod.toAddCircle : Cyclic i → UnitAddCircle)
+private def layer (n : ℕ) : Set Base := {x | ∀ i < n, x i ∈ roots i}
 
-def S : Set ((ℕ → L) × ℝ) := {z | (∀ j, (z.1 j).2 ∈ Icc (0:ℝ) 1) ∧ z.2 ∈ P ∧
-   (∀ j k, j ≠ k → z.1 j ∈ A j ∨ z.1 k ∈ A k) ∧ (z.2 = 0 ∨ ∀ j, z.1 j ∈ A j)}
+private lemma layer_closed (n : ℕ) : IsClosed (layer n) := by
+  have h : layer n = ⋂ i, ⋂ _ : i < n, (fun x : Base => x i) ⁻¹' roots i := by
+    ext x
+    simp [layer]
+  rw [h]
+  exact isClosed_iInter fun i => isClosed_iInter fun _ =>
+    (finite_range _).isClosed.preimage (continuous_apply i)
 
-lemma S_closed : IsClosed S := by
-  have h1 : IsClosed {z : (ℕ → L) × ℝ | ∀ j, (z.1 j).2 ∈ Icc (0:ℝ) 1} := by
-    simp only [ofPred_forall]
-    exact isClosed_iInter fun j => isClosed_Icc.preimage (by fun_prop)
-  have h2 : IsClosed {z : (ℕ → L) × ℝ | z.2 ∈ P} := P_compact.isClosed.preimage continuous_snd
-  have hAj : ∀ j, IsClosed {z : (ℕ → L) × ℝ | z.1 j ∈ A j} := fun j =>
-    (A_closed j).preimage (by fun_prop)
-  have h3 : IsClosed {z : (ℕ → L) × ℝ | ∀ j k, j ≠ k → z.1 j ∈ A j ∨ z.1 k ∈ A k} := by
-    simp only [ofPred_forall]
-    refine isClosed_iInter fun j => isClosed_iInter fun k => ?_
-    by_cases h : j = k
-    · simp [h]
-    · simp only [ne_eq, h, not_false_eq_true, ofPred_or]
-      exact isClosed_iInter fun _ => (hAj j).union (hAj k)
-  have h4 : IsClosed {z : (ℕ → L) × ℝ | z.2 = 0 ∨ ∀ j, z.1 j ∈ A j} := by
-    rw [ofPred_or]
-    refine (isClosed_eq continuous_snd continuous_const).union ?_
-    simp only [ofPred_forall]
-    exact isClosed_iInter hAj
-  exact h1.inter (h2.inter (h3.inter h4))
+private abbrev Tag := Σ n : ℕ, (layer n) × ℕ
+private abbrev Pieces := Σ t : Tag, Fibre t.1
+private abbrev Ambient := Base × OnePoint Pieces
+private def spaceSet : Set Ambient :=
+  {p | p.2.elim True (fun s : Pieces => p.1 = s.1.2.1.val)}
+private abbrev Space := spaceSet
 
-lemma S_compact : IsCompact S := by
-  have hK : IsCompact ((univ.pi fun _ : ℕ => (univ : Set C1) ×ˢ Icc (0:ℝ) 1) ×ˢ Icc (0:ℝ) 1) :=
-    (isCompact_univ_pi fun _ => isCompact_univ.prod isCompact_Icc).prod isCompact_Icc
-  refine hK.of_isClosed_subset S_closed ?_
-  rintro z ⟨h1, h2, -, -⟩
-  exact ⟨fun j _ => ⟨trivial, h1 j⟩, P_sub h2⟩
-
-abbrev X := ↥S
-
-instance : CompactSpace X := isCompact_iff_compactSpace.mp S_compact
-
-
-def rotN (n : ℕ) (c : C1) (y : ℕ → L) : ℕ → L :=
-  fun j => if j = n then ((y j).1 + c, (y j).2) else y j
-
-lemma mem_A_shift {n : ℕ} (g : ZMod (2^n)) (q : L) :
-    ((q.1 + ZMod.toAddCircle g, q.2) ∈ A n ↔ q ∈ A n) := by
-  constructor
-  · rintro ⟨g', hg'⟩
-    simp only [Prod.mk.injEq] at hg'
-    refine ⟨g' - g, ?_⟩
-    obtain ⟨q1, q2⟩ := q
-    simp only [map_sub, Prod.mk.injEq] at hg' ⊢
-    exact ⟨by rw [hg'.1]; abel, hg'.2⟩
-  · rintro ⟨g', rfl⟩
-    exact ⟨g' + g, by simp⟩
-
-lemma rotN_mem_A {n : ℕ} (g : ZMod (2^n)) (y : ℕ → L) (j : ℕ) :
-    rotN n (ZMod.toAddCircle g) y j ∈ A j ↔ y j ∈ A j := by
-  unfold rotN
-  split_ifs with h
-  · subst h; exact mem_A_shift g (y j)
-  · exact Iff.rfl
-
-lemma rotN_snd {n : ℕ} (c : C1) (y : ℕ → L) (j : ℕ) : (rotN n c y j).2 = (y j).2 := by
-  unfold rotN; split_ifs <;> rfl
-
-lemma rotN_mem_S {n : ℕ} (g : ZMod (2^n)) (z : (ℕ → L) × ℝ) (hz : z ∈ S) :
-    (rotN n (ZMod.toAddCircle g) z.1, z.2) ∈ S := by
-  obtain ⟨h1, h2, h3, h4⟩ := hz
-  refine ⟨fun j => ?_, h2, fun j k hjk => ?_, ?_⟩
-  · simp only [rotN_snd]; exact h1 j
-  · simp only [rotN_mem_A]; exact h3 j k hjk
-  · simp only [rotN_mem_A]; exact h4
-
-lemma rotN_continuous (n : ℕ) (c : C1) : Continuous (rotN n c) := by
-  refine continuous_pi fun j => ?_
-  unfold rotN
-  by_cases h : j = n
-  · simp only [h, if_true]; fun_prop
-  · simp only [h, if_false]; fun_prop
-
-noncomputable def actN (n : ℕ) : AddAction (ZMod (2^n)) X where
-  vadd g x := ⟨(rotN n (ZMod.toAddCircle g) x.1.1, x.1.2), rotN_mem_S g x.1 x.2⟩
-  zero_vadd x := by
-    apply Subtype.ext
-    refine Prod.ext (funext fun j => ?_) rfl
-    show rotN n _ _ j = _
-    unfold rotN; split_ifs <;> simp
-  add_vadd g h x := by
-    apply Subtype.ext
-    refine Prod.ext (funext fun j => ?_) rfl
-    show rotN n _ _ j = rotN n _ (rotN n _ _) j
-    unfold rotN; split_ifs <;> simp only [map_add] <;> first | rfl | (congr 1; abel)
-
-lemma actN_free (n : ℕ) : OMA.S_mo_187968.IsFreeAction (ZMod (2^n)) X (actN n) := by
-  let _ := actN n
-  refine ⟨fun g => ?_, fun g hg x hx => ?_⟩
-  · show Continuous fun x : X => (⟨(rotN n (ZMod.toAddCircle g) x.1.1, x.1.2), _⟩ : X)
-    exact Continuous.subtype_mk (((rotN_continuous n _).comp
-      (continuous_fst.comp continuous_subtype_val)).prodMk
-      (continuous_snd.comp continuous_subtype_val)) _
-  · have h1 := congrArg (fun x : X => (x.1.1 n).1) hx
-    change ((rotN n (ZMod.toAddCircle g) x.1.1) n).1 = (x.1.1 n).1 at h1
-    simp only [rotN, if_true, add_eq_left] at h1
-    exact hg ((ZMod.toAddCircle_eq_zero).mp h1)
-
-def marked (x : X) : Prop := ∀ j, x.1.1 j ∈ A j
-
-def isV (x : X) : Prop := x.1.2 = 0 ∧ marked x
-
-def D : Set X := {x | ∀ C : Set X, IsPreconnected C → x ∈ C → C.Subsingleton}
-
-lemma half_ne_zero : (((1:ℝ) / 2 : ℝ) : C1) ≠ 0 := by
-  intro h
-  have := AddCircle.addOrderOf_period_div (p := (1:ℝ)) (n := 2) (by norm_num)
-  rw [show ((1:ℝ) / ((2:ℕ):ℝ)) = 1/2 by norm_num, h, addOrderOf_zero] at this
-  norm_num at this
-
-lemma subsingleton_of_finite {α : Type*} [TopologicalSpace α] [T1Space α] {s t : Set α}
-    (hs : IsPreconnected s) (hst : s ⊆ t) (ht : t.Finite) : s.Subsingleton :=
-  hs.isDiscrete_iff_subsingleton.mp (ht.subset hst).isDiscrete
-
-lemma subsingleton_of_countable {s t : Set ℝ}
-    (hs : IsPreconnected s) (hst : s ⊆ t) (ht : t.Countable) : s.Subsingleton := by
-  intro a ha b hb
-  by_contra hab
-  rcases lt_or_gt_of_ne hab with h | h
-  · have := (ht.mono ((hs.Icc_subset ha hb).trans hst))
-    rw [Cardinal.Real.Icc_countable_iff] at this; linarith
-  · have := (ht.mono ((hs.Icc_subset hb ha).trans hst))
-    rw [Cardinal.Real.Icc_countable_iff] at this; linarith
-
-noncomputable def clamp (t : ℝ) : ℝ := max 0 (min t 1)
-
-lemma clamp_mem (t : ℝ) : clamp t ∈ Icc (0:ℝ) 1 :=
-  ⟨le_max_left _ _, max_le zero_le_one (min_le_right _ _)⟩
-
-lemma clamp_of_mem {t : ℝ} (h : t ∈ Icc (0:ℝ) 1) : clamp t = t := by
-  unfold clamp; rw [min_eq_left h.2, max_eq_right h.1]
-
-lemma clamp_continuous : Continuous clamp := by unfold clamp; fun_prop
-
-lemma zero_mem_P : (0:ℝ) ∈ P := Set.mem_insert _ _
-
-lemma line_mem (x : X) (j : ℕ) (hx : ∀ k, k ≠ j → x.1.1 k ∈ A k) (q : L) :
-    (Function.update x.1.1 j (q.1, clamp q.2), (0:ℝ)) ∈ S := by
-  refine ⟨fun k => ?_, zero_mem_P, fun k l hkl => ?_, Or.inl rfl⟩
-  · by_cases hk : k = j
-    · subst hk; simp only [Function.update_self]; exact clamp_mem _
-    · simp only [Function.update_of_ne hk]; exact x.2.1 k
-  · by_cases hk : k = j
-    · subst hk
-      right; show Function.update x.1.1 k (q.1, clamp q.2) l ∈ A l; rw [Function.update_of_ne (Ne.symm hkl)]; exact hx l (Ne.symm hkl)
-    · left; show Function.update x.1.1 j (q.1, clamp q.2) k ∈ A k; rw [Function.update_of_ne hk]; exact hx k hk
-
-noncomputable def line (x : X) (j : ℕ) (hx : ∀ k, k ≠ j → x.1.1 k ∈ A k) (q : L) : X :=
-  ⟨_, line_mem x j hx q⟩
-
-lemma line_continuous (x : X) (j : ℕ) (hx : ∀ k, k ≠ j → x.1.1 k ∈ A k) :
-    Continuous (line x j hx) := by
-  unfold line
-  refine Continuous.subtype_mk (Continuous.prodMk ?_ continuous_const) _
-  exact continuous_const.update j (continuous_fst.prodMk (clamp_continuous.comp continuous_snd))
-
-lemma line_coord_self (x : X) (j : ℕ) (hx : ∀ k, k ≠ j → x.1.1 k ∈ A k) (q : L) :
-    (line x j hx q).1.1 j = (q.1, clamp q.2) := by
-  simp [line]
-
-lemma line_coord_ne (x : X) (j : ℕ) (hx : ∀ k, k ≠ j → x.1.1 k ∈ A k) (q : L) {k : ℕ}
-    (hk : k ≠ j) : (line x j hx q).1.1 k = x.1.1 k := by
-  simp [line, Function.update_of_ne hk]
-
-lemma line_snd (x : X) (j : ℕ) (hx : ∀ k, k ≠ j → x.1.1 k ∈ A k) (q : L) :
-    (line x j hx q).1.2 = 0 := rfl
-
-lemma X_ext {x y : X} (h1 : ∀ k, x.1.1 k = y.1.1 k) (h2 : x.1.2 = y.1.2) : x = y :=
-  Subtype.ext (Prod.ext (funext h1) h2)
-
-lemma line_eq (x : X) (j : ℕ) (hx : ∀ k, k ≠ j → x.1.1 k ∈ A k) (y : X)
-    (hy1 : ∀ k, k ≠ j → y.1.1 k = x.1.1 k) (hy2 : y.1.2 = 0) :
-    line x j hx (y.1.1 j) = y := by
-  refine X_ext (fun k => ?_) (by rw [line_snd, hy2])
-  by_cases hk : k = j
-  · subst hk; rw [line_coord_self, clamp_of_mem (y.2.1 k)]
-  · rw [line_coord_ne _ _ _ _ hk, hy1 k hk]
-
-lemma exists_dir (x : X) : ∃ j, ∀ k, k ≠ j → x.1.1 k ∈ A k := by
-  by_cases h : ∃ j, x.1.1 j ∉ A j
-  · obtain ⟨j, hj⟩ := h
-    refine ⟨j, fun k hk => ?_⟩
-    rcases x.2.2.2.1 j k (Ne.symm hk) with h' | h'
-    · exact absurd h' hj
-    · exact h'
-  · push Not at h
-    exact ⟨0, fun k _ => h k⟩
-
-lemma mem_D_iff (x : X) : x ∈ D ↔ x.1.2 ≠ 0 := by
-  constructor
-  · intro hx h0
-    obtain ⟨j, hj⟩ := exists_dir x
-    let φ : ℝ → X := fun t => line x j hj ((x.1.1 j).1 + (t : C1), (x.1.1 j).2)
-    have hφ : Continuous φ := (line_continuous x j hj).comp (by fun_prop)
-    have hpc := isPreconnected_range hφ
-    have h0' : φ 0 = x := by
-      have := line_eq x j hj x (fun _ _ => rfl) h0
-      simp only [φ, AddCircle.coe_zero, add_zero]
-      exact this
-    have hs := hx _ hpc ⟨0, h0'⟩ ⟨0, rfl⟩ ⟨1/2, rfl⟩
-    have := congrArg (fun y : X => (y.1.1 j).1) hs
-    simp only [φ, line_coord_self, AddCircle.coe_zero, add_zero, left_eq_add] at this
-    exact half_ne_zero this
-  · intro hp C hC hxC
-    have hsnd : ∀ y ∈ C, y.1.2 = x.1.2 := by
-      have hs := subsingleton_of_countable (hC.image _ (continuous_snd.comp
-        continuous_subtype_val).continuousOn) (t := P) (by
-          rintro _ ⟨y, -, rfl⟩; exact y.2.2.1) P_countable
-      intro y hy
-      exact hs ⟨y, hy, rfl⟩ ⟨x, hxC, rfl⟩
-    have hmk : ∀ y ∈ C, marked y := by
-      intro y hy
-      rcases y.2.2.2.2 with h | h
-      · exact absurd ((hsnd y hy).symm.trans h) hp
-      · exact h
-    intro y hy z hz
-    refine X_ext (fun k => ?_) ((hsnd y hy).trans (hsnd z hz).symm)
-    have hs := subsingleton_of_finite (hC.image (fun y : X => y.1.1 k)
-      ((continuous_apply k).comp (continuous_fst.comp continuous_subtype_val)).continuousOn)
-      (t := A k) (by rintro _ ⟨w, hw, rfl⟩; exact hmk w hw k) (A_finite k)
-    exact hs ⟨y, hy, rfl⟩ ⟨z, hz, rfl⟩
-
-lemma marked_closed : IsClosed {x : X | marked x} := by
-  simp only [marked, ofPred_forall]
-  exact isClosed_iInter fun j => (A_closed j).preimage
-    ((continuous_apply j).comp (continuous_fst.comp continuous_subtype_val))
-
-lemma closure_D_sub {x : X} (hx : x ∈ closure D) : marked x := by
-  refine closure_minimal (fun y hy => ?_) marked_closed hx
-  rcases y.2.2.2.2 with h | h
-  · exact absurd h ((mem_D_iff y).mp hy)
-  · exact h
-
-lemma vmem_S (x : X) (hx : marked x) (k : ℕ) :
-    (x.1.1, 1 / ((k:ℝ) + 1)) ∈ S :=
-  ⟨x.2.1, Set.mem_insert_of_mem _ ⟨k, rfl⟩, x.2.2.2.1, Or.inr hx⟩
-
-lemma marked_mem_closure {x : X} (hx : marked x) : x ∈ closure D := by
-  by_cases hp : x.1.2 = 0
-  · let s : ℕ → X := fun k => ⟨_, vmem_S x hx k⟩
-    have hs : Tendsto s atTop (𝓝 x) := by
-      refine tendsto_subtype_rng.2 ?_
-      have : x.1 = (x.1.1, 0) := Prod.ext rfl hp
-      rw [this]
-      exact tendsto_const_nhds.prodMk_nhds tendsto_one_div_add_atTop_nhds_zero_nat
-    refine mem_closure_of_tendsto hs (Eventually.of_forall fun k => ?_)
-    rw [mem_D_iff]
-    show 1 / ((k:ℝ) + 1) ≠ 0
-    positivity
-  · exact subset_closure ((mem_D_iff x).mpr hp)
-
-lemma mem_closure_D_iff (x : X) : x ∈ closure D ↔ marked x :=
-  ⟨closure_D_sub, marked_mem_closure⟩
-
-lemma isV_iff (x : X) : isV x ↔ x ∈ closure D \ D := by
-  rw [Set.mem_sdiff, mem_closure_D_iff, mem_D_iff]
-  unfold isV; tauto
-
-lemma D_map (f : X ≃ₜ X) {x : X} (hx : x ∈ D) : f x ∈ D := by
-  intro C hC hxC
-  have h1 := hx (f.symm '' C) (hC.image _ f.symm.continuous.continuousOn) ⟨f x, hxC, by simp⟩
-  have h2 := h1.image f
-  rwa [← Set.image_comp, show (f ∘ f.symm) = id from funext fun y => by simp,
-    Set.image_id] at h2
-
-lemma D_map_iff (f : X ≃ₜ X) (x : X) : f x ∈ D ↔ x ∈ D :=
-  ⟨fun h => by simpa using D_map f.symm h, D_map f⟩
-
-lemma image_D (f : X ≃ₜ X) : f '' D = D := by
-  ext y
-  constructor
-  · rintro ⟨x, hx, rfl⟩; exact D_map f hx
-  · intro hy; exact ⟨f.symm y, (D_map_iff f _).mp (by simpa using hy), by simp⟩
-
-lemma clD_map_iff (f : X ≃ₜ X) (x : X) : f x ∈ closure D ↔ x ∈ closure D := by
-  calc f x ∈ closure D ↔ f x ∈ f '' closure D := by rw [f.image_closure, image_D]
-    _ ↔ x ∈ closure D := f.injective.mem_set_image
-
-lemma isV_map_iff (f : X ≃ₜ X) (x : X) : isV (f x) ↔ isV x := by
-  rw [isV_iff, isV_iff, Set.mem_sdiff, Set.mem_sdiff, clD_map_iff, D_map_iff]
-
-lemma marked_iff_isV_of_not_D {x : X} : ¬ marked x → x.1.2 = 0 := by
-  intro h
-  rcases x.2.2.2.2 with h' | h'
-  · exact h'
-  · exact absurd h' h
-
-def Q (i : ℕ) (v w : X) : Prop := ∃ C : Set X, IsPreconnected C ∧ C ⊆ (closure D)ᶜ ∧
-  v ∈ closure C ∧ w ∈ closure C ∧ (2:ℕ∞)^i ≤ (closure C ∩ {x | isV x}).encard
-
-lemma Q_map (f : X ≃ₜ X) {i : ℕ} {v w : X} (h : Q i v w) : Q i (f v) (f w) := by
-  obtain ⟨C, hC, hCD, hv, hw, hcard⟩ := h
-  refine ⟨f '' C, hC.image _ f.continuous.continuousOn, ?_, ?_, ?_, ?_⟩
-  · rintro _ ⟨x, hx, rfl⟩ hfx; exact hCD hx ((clD_map_iff f x).mp hfx)
-  · rw [← f.image_closure]; exact mem_image_of_mem f hv
-  · rw [← f.image_closure]; exact mem_image_of_mem f hw
-  · have hV : f '' {x | isV x} = {x | isV x} := by
-      ext y
+private lemma space_closed : IsClosed spaceSet := by
+  rw [← isOpen_compl_iff]
+  have h : spaceSetᶜ = ⋃ t : Tag, ({t.2.1.val}ᶜ : Set Base) ×ˢ
+      range (fun z : Fibre t.1 => (↑(⟨t,z⟩ : Pieces) : OnePoint Pieces)) := by
+    ext ⟨x, p⟩
+    induction p using OnePoint.rec with
+    | infty => simp [spaceSet]
+    | coe s =>
       constructor
-      · rintro ⟨x, hx, rfl⟩; exact (isV_map_iff f x).mpr hx
-      · intro hy
-        refine ⟨f.symm y, ?_, by simp⟩
-        show isV (f.symm y)
-        rw [← isV_map_iff f]; simpa using hy
-    have : closure (f '' C) ∩ {x | isV x} = f '' (closure C ∩ {x | isV x}) := by
-      rw [← f.image_closure, Set.image_inter f.injective, hV]
-    rw [this, f.injective.encard_image]; exact hcard
+      · intro hx
+        exact mem_iUnion.2 ⟨s.1, hx, ⟨s.2, rfl⟩⟩
+      · intro hx
+        obtain ⟨t, ht, z, hz⟩ := mem_iUnion.1 hx
+        have hts : t = s.1 := congrArg Sigma.fst (OnePoint.coe_injective hz)
+        subst t
+        exact ht
+  rw [h]
+  exact isOpen_iUnion fun t => isOpen_compl_singleton.prod (sigma_embed t).isOpen_range
 
-lemma hcoord (k : ℕ) : Continuous (fun y : X => y.1.1 k) :=
-  (continuous_apply k).comp (continuous_fst.comp continuous_subtype_val)
+private instance : CompactSpace Space := isCompact_iff_compactSpace.mp space_closed.isCompact
 
-lemma Q_agree {i : ℕ} {v w : X} (h : Q i v w) : ∀ k < i, v.1.1 k = w.1.1 k := by
-  obtain ⟨C, hC, hCD, hv, hw, hcard⟩ := h
-  obtain ⟨c, hc⟩ : C.Nonempty := by
-    by_contra hne
-    rw [not_nonempty_iff_eq_empty] at hne
-    rw [hne, closure_empty] at hv; exact hv
-  have hcm : ¬ marked c := fun hm => hCD hc (marked_mem_closure hm)
-  obtain ⟨j, hj⟩ : ∃ j, c.1.1 j ∉ A j := by
-    unfold marked at hcm; push Not at hcm; exact hcm
-  let U : Set X := {y | y.1.1 j ∉ A j}
-  let W : Set X := ⋃ k ∈ {k | k ≠ j}, {y | y.1.1 k ∉ A k}
-  have hU : IsOpen U := ((A_closed j).preimage (hcoord j)).isOpen_compl
-  have hW : IsOpen W := isOpen_biUnion fun k _ => ((A_closed k).preimage (hcoord k)).isOpen_compl
-  have hUW : Disjoint U W := by
-    rw [Set.disjoint_left]
-    intro y hyU hyW
-    simp only [W, mem_iUnion, mem_ofPred_eq] at hyW
-    obtain ⟨k, hk, hyk⟩ := hyW
-    rcases y.2.2.2.1 j k (Ne.symm hk) with h | h
-    · exact hyU h
-    · exact hyk h
-  have hCUW : C ⊆ U ∪ W := by
-    intro y hy
-    have : ¬ marked y := fun hm => hCD hy (marked_mem_closure hm)
-    unfold marked at this; push Not at this
-    obtain ⟨k, hk⟩ := this
-    by_cases hkj : k = j
-    · subst hkj; left; exact hk
-    · right; simp only [W, mem_iUnion]; exact ⟨k, hkj, hk⟩
-  have hCU : C ⊆ U := hC.subset_left_of_subset_union hU hW hUW hCUW ⟨c, hc, hj⟩
-  have hconst : ∀ y ∈ C, ∀ k, k ≠ j → y.1.1 k = c.1.1 k := by
-    intro y hy k hk
-    have hs := subsingleton_of_finite (hC.image _ (hcoord k).continuousOn) (t := A k) (by
-      rintro _ ⟨z, hz, rfl⟩
-      rcases z.2.2.2.1 j k (Ne.symm hk) with h | h
-      · exact absurd h (hCU hz)
-      · exact h) (A_finite k)
-    exact hs ⟨y, hy, rfl⟩ ⟨c, hc, rfl⟩
-  let T : Set X := {y | ∀ k, k ≠ j → y.1.1 k = c.1.1 k}
-  have hT : IsClosed T := by
-    simp only [T, ofPred_forall]
-    refine isClosed_iInter fun k => ?_
-    by_cases hk : k = j
-    · simp [hk]
-    · simp only [ne_eq, hk, not_false_eq_true]
-      exact isClosed_iInter fun _ => isClosed_eq (hcoord k) continuous_const
-  have hclT : closure C ⊆ T := closure_minimal hconst hT
-  have hle : (closure C ∩ {x | isV x}).encard ≤ (A j).encard := by
-    refine Set.encard_le_encard_of_injOn (f := fun y : X => y.1.1 j) ?_ ?_
-    · rintro y ⟨-, hy⟩; exact hy.2 j
-    · rintro y ⟨hyC, hy⟩ z ⟨hzC, hz⟩ hyz
-      refine X_ext (fun k => ?_) (hy.1.trans hz.1.symm)
-      by_cases hk : k = j
-      · subst hk; exact hyz
-      · rw [hclT hyC k hk, hclT hzC k hk]
-  rw [A_encard] at hle
-  have hij : i ≤ j := by
-    have h1 := hcard.trans hle
-    have h2 : ((2^i : ℕ) : ℕ∞) ≤ ((2^j : ℕ) : ℕ∞) := by push_cast; exact h1
-    exact (Nat.pow_le_pow_iff_right (by norm_num)).mp (Nat.cast_le.mp h2)
-  intro k hk
-  have hkj : k ≠ j := by omega
-  rw [hclT hv k hkj, hclT hw k hkj]
+private def base (x : Base) : Space := ⟨(x, ∞), trivial⟩
+private def piece (t : Tag) (z : Fibre t.1) : Space := ⟨(t.2.1.val, ↑(⟨t,z⟩ : Pieces)), rfl⟩
 
-lemma Q_of_step (i : ℕ) (v w : X) (hv : isV v) (hw : isV w)
-    (h : ∀ k, k ≠ i → v.1.1 k = w.1.1 k) : Q i v w := by
-  have hvi : ∀ k, k ≠ i → v.1.1 k ∈ A k := fun k _ => hv.2 k
-  have hφ := line_continuous v i hvi
-  let s : Set L := univ ×ˢ Ioc 0 1
-  have hsub : ∀ a ∈ A i, line v i hvi a ∈ closure (line v i hvi '' s) := by
-    intro a ha
-    apply image_closure_subset_closure_image hφ
-    refine ⟨a, ?_, rfl⟩
-    rw [closure_prod_eq, closure_univ, closure_Ioc zero_ne_one]
-    exact ⟨trivial, by rw [A_snd ha]; exact ⟨le_refl _, zero_le_one⟩⟩
-  have hφv : line v i hvi (v.1.1 i) = v := line_eq v i hvi v (fun _ _ => rfl) hv.1
-  have hφw : line v i hvi (w.1.1 i) = w := line_eq v i hvi w (fun k hk => (h k hk).symm) hw.1
-  refine ⟨line v i hvi '' s, (isPreconnected_univ.prod isPreconnected_Ioc).image _
-    hφ.continuousOn, ?_, ?_, ?_, ?_⟩
-  · rintro _ ⟨q, hq, rfl⟩ hcl
-    have hm := closure_D_sub hcl i
-    rw [line_coord_self] at hm
-    have := A_snd hm
-    simp only at this
-    rw [clamp_of_mem ⟨hq.2.1.le, hq.2.2⟩] at this
-    exact hq.2.1.ne' this
-  · have := hsub _ (hv.2 i); rwa [hφv] at this
-  · have := hsub _ (hw.2 i); rwa [hφw] at this
-  · rw [← A_encard i]
-    have hinj : InjOn (line v i hvi) (A i) := by
-      intro a ha b hb hab
-      have := congrArg (fun y : X => y.1.1 i) hab
-      simp only [line_coord_self, Prod.mk.injEq] at this
-      exact Prod.ext this.1 ((A_snd ha).trans (A_snd hb).symm)
-    rw [← hinj.encard_image]
-    refine Set.encard_le_encard ?_
-    rintro _ ⟨a, ha, rfl⟩
-    refine ⟨hsub a ha, line_snd _ _ _ _, fun k => ?_⟩
-    by_cases hk : k = i
-    · subst hk
-      rw [line_coord_self, A_snd ha, show clamp 0 = 0 by simp [clamp]]
-      have : a = (a.1, 0) := Prod.ext rfl (A_snd ha)
-      rw [← this]; exact ha
-    · rw [line_coord_ne _ _ _ _ hk]; exact hv.2 k
+private lemma base_cont : Continuous base :=
+  (continuous_id.prodMk continuous_const).subtype_mk _
 
-lemma vert_mem (y : ℕ → L) (hy : ∀ k, y k ∈ A k) : (y, (0:ℝ)) ∈ S :=
-  ⟨fun k => by rw [A_snd (hy k)]; exact ⟨le_refl _, zero_le_one⟩, zero_mem_P,
-    fun j _ _ => Or.inl (hy j), Or.inl rfl⟩
+private lemma base_inj : Injective base := fun _ _ h => congrArg (fun p : Space => p.val.1) h
 
-lemma pref (f : X ≃ₜ X) (v w : X) (hv : isV v) (hw : isV w) (j : ℕ)
-    (hvw : ∀ k < j, v.1.1 k = w.1.1 k) : ∀ k < j, (f v).1.1 k = (f w).1.1 k := by
-  have hmem : ∀ N : ℕ, ∀ k, (if k < N then w.1.1 k else v.1.1 k) ∈ A k := by
-    intro N k; split_ifs
-    · exact hw.2 k
-    · exact hv.2 k
-  let wN : ℕ → X := fun N => ⟨_, vert_mem _ (hmem N)⟩
-  have hwNV : ∀ N, isV (wN N) := fun N => ⟨rfl, hmem N⟩
-  have hwN_v : ∀ N, N ≤ j → wN N = v := by
-    intro N hN
-    refine X_ext (fun k => ?_) hv.1.symm
-    show (if k < N then w.1.1 k else v.1.1 k) = v.1.1 k
-    split_ifs with hk
-    · exact (hvw k (by omega)).symm
-    · rfl
-  have claim : ∀ N, ∀ k < j, (f (wN N)).1.1 k = (f v).1.1 k := by
-    intro N
-    induction N with
-    | zero => intro k _; rw [hwN_v 0 (Nat.zero_le _)]
-    | succ N ih =>
-      intro k hk
-      by_cases hN : N < j
-      · rw [hwN_v (N+1) hN]
-      · have hQ : Q N (wN N) (wN (N+1)) := by
-          refine Q_of_step N _ _ (hwNV N) (hwNV (N+1)) (fun l hl => ?_)
-          show (if l < N then w.1.1 l else v.1.1 l) = (if l < N + 1 then w.1.1 l else v.1.1 l)
-          have : l < N ↔ l < N + 1 := by omega
-          simp only [this]
-        rw [← ih k hk]
-        exact (Q_agree (Q_map f hQ) k (by omega)).symm
-  have hT : Tendsto wN atTop (𝓝 w) := by
-    refine tendsto_subtype_rng.2 ?_
-    have : w.1 = (w.1.1, 0) := Prod.ext rfl hw.1
-    rw [this]
-    refine Tendsto.prodMk_nhds (tendsto_pi_nhds.2 fun k => ?_) tendsto_const_nhds
-    refine tendsto_const_nhds.congr' ((eventually_gt_atTop k).mono fun N hN => ?_)
-    show w.1.1 k = (if k < N then w.1.1 k else v.1.1 k)
-    rw [if_pos hN]
-  intro k hk
-  have h1 : Tendsto (fun N => (f (wN N)).1.1 k) atTop (𝓝 ((f w).1.1 k)) :=
-    ((hcoord k).tendsto _).comp ((f.continuous.tendsto w).comp hT)
-  have h2 : Tendsto (fun N => (f (wN N)).1.1 k) atTop (𝓝 ((f v).1.1 k)) := by
-    simp only [claim _ k hk]; exact tendsto_const_nhds
-  exact tendsto_nhds_unique h2 h1
+private lemma piece_open (t : Tag) : IsOpenEmbedding (piece t) := by
+  have he := sigma_embed (F := fun t : Tag => Fibre t.1) t
+  apply IsOpenEmbedding.of_continuous_injective_isOpenMap
+  · exact (continuous_const.prodMk he.continuous).subtype_mk _
+  · intro x y h
+    exact he.injective (congrArg (fun p : Space => p.val.2) h)
+  · intro U hU
+    convert (he.isOpenMap U hU).preimage (continuous_snd.comp continuous_subtype_val) using 1
+    ext p
+    constructor
+    · rintro ⟨z, hz, rfl⟩
+      exact ⟨z, hz, rfl⟩
+    · rintro ⟨z, hz, heq⟩
+      refine ⟨z, hz, Subtype.ext (Prod.ext ?_ heq)⟩
+      have hp := p.property
+      change p.val.2.elim True _ at hp
+      change _ = p.val.2 at heq
+      rw [← heq] at hp
+      exact hp.symm
 
-noncomputable def e (m : ℕ) : OMA.S_mo_187968.Prufer2 :=
-  ⟨((1 / 2^(m+1) : ℝ) : AddCircle (1:ℝ)), by
-    rw [AddCommGroup.mem_primaryComponent]
-    refine ⟨m+1, ?_⟩
-    rw [← AddCircle.coe_nsmul (p := (1:ℝ)), nsmul_eq_mul]
-    push_cast
-    rw [mul_one_div_cancel (by positivity)]
-    exact AddCircle.coe_period (p := (1:ℝ))⟩
+private lemma space_cases (p : Space) : (∃ x, p = base x) ∨ ∃ t z, p = piece t z := by
+  obtain ⟨⟨x,y⟩,h⟩ := p
+  induction y using OnePoint.rec with
+  | infty => exact Or.inl ⟨x, rfl⟩
+  | coe s =>
+    change x = s.1.2.1.val at h
+    subst x
+    exact Or.inr ⟨s.1, s.2, rfl⟩
 
-lemma e_smul (m : ℕ) : (2^m : ℕ) • e m = e 0 := by
-  apply Subtype.ext
-  show ((2^m : ℕ) • ((1 / 2^(m+1) : ℝ) : AddCircle (1:ℝ))) = ((1 / 2^(0+1) : ℝ) : AddCircle (1:ℝ))
-  rw [← AddCircle.coe_nsmul (p := (1:ℝ)), nsmul_eq_mul]
-  congr 1
-  push_cast
-  field_simp
-  ring
+private lemma piece_deriv (t : Tag) (z : Fibre t.1) (n : ℕ) :
+    piece t z ∈ deriv n ↔ z ∈ deriv n :=
+  Set.ext_iff.1 (deriv_preimage (piece_open t) n) z
 
-lemma e_order (m : ℕ) : (2^(m+1) : ℕ) • e m = 0 := by
-  apply Subtype.ext
-  show ((2^(m+1) : ℕ) • ((1 / 2^(m+1) : ℝ) : AddCircle (1:ℝ))) = 0
-  rw [← AddCircle.coe_nsmul (p := (1:ℝ)), nsmul_eq_mul]
-  push_cast
-  rw [mul_one_div_cancel (by positivity)]
-  exact AddCircle.coe_period (p := (1:ℝ))
-
-lemma e_zero_ne : e 0 ≠ 0 := by
-  intro h
-  have h' : ((1 / 2^(0+1) : ℝ) : AddCircle (1:ℝ)) = 0 := congrArg Subtype.val h
-  rw [show (1:ℝ) / 2^(0+1) = 1/2 by norm_num] at h'
-  exact half_ne_zero h'
-
-def Sset (j : ℕ) : Set (Fin j → L) := {p | ∃ v : X, isV v ∧ (fun k : Fin j => v.1.1 k) = p}
-
-lemma Sset_finite (j : ℕ) : (Sset j).Finite := by
-  refine (Set.Finite.pi (t := fun k : Fin j => A k) fun k => A_finite k).subset ?_
-  rintro _ ⟨v, hv, rfl⟩ k -
-  exact hv.2 k
-
-theorem key (a : AddAction OMA.S_mo_187968.Prufer2 X)
-    (ha : OMA.S_mo_187968.IsFreeAction OMA.S_mo_187968.Prufer2 X a) : False := by
-  let _ := a
-  obtain ⟨hcont, hfree⟩ := ha
-  let F : OMA.S_mo_187968.Prufer2 → X ≃ₜ X := fun g =>
-    { toFun := fun x => g +ᵥ x
-      invFun := fun x => (-g) +ᵥ x
-      left_inv := fun x => neg_vadd_vadd g x
-      right_inv := fun x => vadd_neg_vadd g x
-      continuous_toFun := hcont g
-      continuous_invFun := hcont (-g) }
-  have hF : ∀ g x, F g x = g +ᵥ x := fun _ _ => rfl
-  have hfix : ∀ j : ℕ, ∀ v : X, isV v → ∀ k : Fin j, (F (e 0) v).1.1 k = v.1.1 k := by
-    intro j
-    have : Finite (Sset j) := (Sset_finite j).to_subtype
-    let pre : X → (Fin j → L) := fun v k => v.1.1 k
-    let τ : OMA.S_mo_187968.Prufer2 → Sset j → Sset j := fun g p =>
-      ⟨pre (F g (Classical.choose p.2)),
-        ⟨F g (Classical.choose p.2), (isV_map_iff _ _).mpr (Classical.choose_spec p.2).1, rfl⟩⟩
-    have τ_spec : ∀ g (v : X), isV v → ∀ p : Sset j, pre v = p.1 → (τ g p).1 = pre (F g v) := by
-      intro g v hv p hp
-      have hc := Classical.choose_spec p.2
-      funext k
-      refine pref (F g) _ _ hc.1 hv j (fun l hl => ?_) k k.2
-      have h1 := congrFun hc.2 ⟨l, hl⟩
-      have h2 := congrFun hp ⟨l, hl⟩
-      exact h1.trans h2.symm
-    have τ_add : ∀ g g' p, τ (g + g') p = τ g (τ g' p) := by
-      intro g g' p
-      have hc := Classical.choose_spec p.2
-      apply Subtype.ext
-      rw [τ_spec (g + g') _ hc.1 p hc.2,
-        τ_spec g (F g' (Classical.choose p.2)) ((isV_map_iff _ _).mpr hc.1) _
-          (τ_spec g' _ hc.1 p hc.2).symm]
-      simp only [hF, add_vadd]
-    have τ_zero : ∀ p, τ 0 p = p := by
-      intro p
-      have hc := Classical.choose_spec p.2
-      apply Subtype.ext
-      rw [τ_spec 0 _ hc.1 p hc.2, hF, zero_vadd]
-      exact hc.2
-    have τ_nsmul : ∀ g (n : ℕ) p, τ (n • g) p = (τ g)^[n] p := by
-      intro g n
+private lemma base_range : range base = ⋂ n, (deriv n : Set Space) := by
+  have hp : Preperfect (range base) := by
+    apply IsPreconnected.preperfect_of_nontrivial
+    · let y : Base := fun _ => ZMod.toAddCircle (1 : ZMod 2)
+      refine ⟨base y, mem_range_self _, base 0, mem_range_self _, fun e => ?_⟩
+      have hh := congrFun (base_inj e) 0
+      have h : (1 : ZMod 2) = 0 := ZMod.toAddCircle_eq_zero.mp hh
+      exact one_ne_zero h
+    · exact isPreconnected_range base_cont
+  apply Subset.antisymm
+  · have hh (n : ℕ) : range base ⊆ deriv n := by
       induction n with
-      | zero => intro p; rw [zero_smul]; exact τ_zero p
-      | succ n ih =>
-        intro p
-        rw [succ_nsmul, τ_add, ih, Function.iterate_succ_apply]
-    let c := Nat.card (Equiv.Perm (Sset j))
-    let h := e c
-    let σ : Equiv.Perm (Sset j) :=
-      { toFun := τ h
-        invFun := τ (-h)
-        left_inv := fun p => by rw [← τ_add, neg_add_cancel, τ_zero]
-        right_inv := fun p => by rw [← τ_add, add_neg_cancel, τ_zero] }
-    have hσpow : ∀ n : ℕ, ∀ p, (σ ^ n) p = τ (n • h) p := by
-      intro n p
-      rw [← Equiv.Perm.iterate_eq_pow, τ_nsmul]
+      | zero => exact subset_univ _
+      | succ n ih => exact (preperfect_iff_subset_derivedSet.1 hp).trans (derivedSet_mono _ _ ih)
+    exact subset_iInter hh
+  · intro p hp
+    rcases space_cases p with ⟨x, rfl⟩ | ⟨t, z, rfl⟩
+    · exact mem_range_self _
+    · have h := (piece_deriv t z (t.1+1)).1 (mem_iInter.1 hp _)
+      rw [(fibre_rank t.1).2] at h
+      exact h.elim
+
+private def marked (n : ℕ) : Set Space :=
+  range base ∩ closure ((deriv n : Set Space) \ range base)
+
+/-- Copies of sufficiently high rank accumulate on exactly the corresponding base layer. -/
+private lemma marked_eq (n : ℕ) : marked n = base '' layer n := by
+  apply Subset.antisymm
+  · rintro p ⟨⟨x, rfl⟩, hx⟩
+    refine ⟨x, ?_, rfl⟩
+    have hc : IsClosed ((fun q : Space => q.val.1) ⁻¹' layer n) :=
+      (layer_closed n).preimage (continuous_fst.comp continuous_subtype_val)
+    refine (hc.closure_subset_iff.2 ?_) hx
+    rintro q ⟨hqd, hqb⟩
+    rcases space_cases q with ⟨y, rfl⟩ | ⟨t,z,rfl⟩
+    · exact (hqb (mem_range_self _)).elim
+    have hn : n ≤ t.1 := by
+      by_contra! h
+      have hh := deriv_antitone h ((piece_deriv t z n).1 hqd)
+      rw [(fibre_rank t.1).2] at hh
+      exact hh.elim
+    exact fun i hi => t.2.1.property i (hi.trans_le hn)
+  · rintro p ⟨x, hx, rfl⟩
+    refine ⟨mem_range_self _, ?_⟩
+    obtain ⟨z, hz⟩ := (fibre_rank n).1
+    let t (j : ℕ) : Tag := ⟨n, ⟨⟨x,hx⟩, j⟩⟩
+    have ht : Injective t := fun j k h => congrArg (fun t : Tag => t.2.2) h
+    have hlim : Tendsto (fun j => piece (t j) z) cofinite (𝓝 (base x)) := by
+      apply IsInducing.subtypeVal.tendsto_nhds_iff.2
+      exact tendsto_const_nhds.prodMk_nhds (tendsto_copies (F := fun t : Tag => Fibre t.1) t ht (fun _ => z))
+    apply mem_closure_of_tendsto hlim
+    exact Eventually.of_forall fun j => ⟨(piece_deriv (t j) z n).2 hz, by
+      rintro ⟨y, hy⟩
+      exact OnePoint.infty_ne_coe _ (congrArg (fun p : Space => p.val.2) hy)⟩
+
+private lemma marked_invariant (e : Space ≃ₜ Space) (n : ℕ) :
+    e ⁻¹' marked n = marked n := by
+  have hd (k : ℕ) : e ⁻¹' (deriv k : Set Space) = deriv k :=
+    deriv_preimage e.isOpenEmbedding k
+  have hb : e ⁻¹' range base = range base := by
+    simp only [base_range, preimage_iInter, hd]
+  rw [marked, preimage_inter, e.preimage_closure, preimage_sdiff, hb, hd]
+
+private def shift (n : ℕ) (g : Cyclic n) (x : Base) : Base :=
+  fun i => (if i = n then ZMod.toAddCircle g else 0) + x i
+
+private lemma shift_zero (n) (x) : shift n 0 x = x := by
+  funext i
+  simp [shift]
+
+private lemma shift_add (n) (g h : Cyclic n) (x) :
+    shift n (g+h) x = shift n g (shift n h x) := by
+  funext i
+  by_cases hi : i = n <;> simp [shift, hi, add_assoc]
+
+private lemma shift_mem (n k : ℕ) (g : Cyclic n) {x : Base} (hx : x ∈ layer k) :
+    shift n g x ∈ layer k := by
+  intro i hi
+  by_cases h : i = n
+  · subst i
+    obtain ⟨a, ha⟩ := hx n hi
+    exact ⟨g+a, by simp [shift, ha]⟩
+  · simpa [shift, h] using hx i hi
+
+private def tagShift (n : ℕ) (g : Cyclic n) (t : Tag) : Tag :=
+  ⟨t.1, ⟨⟨shift n g t.2.1.val, shift_mem n _ g t.2.1.property⟩, t.2.2⟩⟩
+
+private def pieceShift (n : ℕ) (g : Cyclic n) (s : Pieces) : Pieces :=
+  ⟨tagShift n g s.1, s.2⟩
+
+private lemma pieceShift_zero (n) (s) : pieceShift n 0 s = s := by
+  obtain ⟨⟨k, ⟨⟨x,hx⟩,j⟩⟩,z⟩ := s
+  simp [pieceShift, tagShift, shift_zero]
+
+private lemma pieceShift_add (n) (g h : Cyclic n) (s) :
+    pieceShift n (g+h) s = pieceShift n g (pieceShift n h s) := by
+  obtain ⟨⟨k, ⟨⟨x,hx⟩,j⟩⟩,z⟩ := s
+  simp [pieceShift, tagShift, shift_add]
+
+private def pieceHomeo (n : ℕ) (g : Cyclic n) : Pieces ≃ₜ Pieces where
+  toFun := pieceShift n g
+  invFun := pieceShift n (-g)
+  left_inv s := by rw [← pieceShift_add, neg_add_cancel, pieceShift_zero]
+  right_inv s := by rw [← pieceShift_add, add_neg_cancel, pieceShift_zero]
+  continuous_toFun := continuous_sigma fun t =>
+    continuous_sigmaMk (σ := fun t : Tag => Fibre t.1) (i := tagShift n g t)
+  continuous_invFun := continuous_sigma fun t =>
+    continuous_sigmaMk (σ := fun t : Tag => Fibre t.1) (i := tagShift n (-g) t)
+
+private def spaceShift (n : ℕ) (g : Cyclic n) (p : Space) : Space :=
+  ⟨(shift n g p.val.1, OnePoint.map (pieceShift n g) p.val.2), by
+    obtain ⟨⟨x,y⟩,hy⟩ := p
+    induction y using OnePoint.rec with
+    | infty => trivial
+    | coe s =>
+      change x = s.1.2.1.val at hy
+      subst x
+      rfl⟩
+
+private abbrev finiteAction (n : ℕ) : AddAction (Cyclic n) Space where
+  vadd := spaceShift n
+  zero_vadd p := by
+    apply Subtype.ext
+    apply Prod.ext
+    · exact shift_zero n _
+    · change OnePoint.map (pieceShift n 0) p.val.2 = p.val.2
+      rw [show pieceShift n 0 = id from funext (pieceShift_zero n), OnePoint.map_id]
       rfl
-    have h1 : σ ^ (2^(c+1)) = 1 := by
-      refine Equiv.ext fun p => ?_
-      rw [hσpow, e_order, τ_zero]; rfl
-    obtain ⟨b, hb, hbo⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp (orderOf_dvd_of_pow_eq_one h1)
-    have h2 : 2^b ≤ c := hbo ▸ orderOf_le_card
-    have h3 : 2^b ∣ 2^c := pow_dvd_pow 2 ((Nat.lt_two_pow_self).trans_le h2).le
-    have h4 : σ ^ (2^c) = 1 := orderOf_dvd_iff_pow_eq_one.mp (hbo ▸ h3)
-    intro v hv k
-    let p : Sset j := ⟨pre v, v, hv, rfl⟩
-    have h5 : τ (e 0) p = p := by
-      rw [← e_smul c, ← hσpow, h4]; rfl
-    have h6 := τ_spec (e 0) v hv p rfl
-    rw [h5] at h6
-    exact (congrFun h6 k).symm
-  let v0 : X := ⟨_, vert_mem (fun _ => ((0:C1), (0:ℝ))) fun k => ⟨0, by simp⟩⟩
-  have hv0 : isV v0 := ⟨rfl, fun k => ⟨0, by
-    show ((ZMod.toAddCircle (0 : ZMod (2^k)) : C1), (0:ℝ)) = ((0:C1), (0:ℝ)); simp⟩⟩
-  refine hfree (e 0) e_zero_ne v0 ?_
-  rw [← hF]
-  refine X_ext (fun k => hfix (k+1) v0 hv0 ⟨k, Nat.lt_succ_self k⟩) ?_
-  rw [((isV_map_iff _ _).mpr hv0).1, hv0.1]
+  add_vadd g h p := by
+    apply Subtype.ext
+    apply Prod.ext
+    · exact shift_add n g h _
+    · change OnePoint.map (pieceShift n (g+h)) p.val.2 =
+        OnePoint.map (pieceShift n g) (OnePoint.map (pieceShift n h) p.val.2)
+      rw [show pieceShift n (g+h) = pieceShift n g ∘ pieceShift n h from
+        funext (pieceShift_add n g h), OnePoint.map_comp]
+      rfl
 
-end OMA.MO187968
+private lemma finite_free (n : ℕ) : IsFreeAction (Cyclic n) Space (finiteAction n) := by
+  refine ⟨fun g => ?_, fun g hg p hp => ?_⟩
+  · change Continuous (spaceShift n g)
+    have hc : Continuous (shift n g) := continuous_pi fun i =>
+      continuous_const.add (continuous_apply i)
+    have hp : Continuous (OnePoint.map (pieceShift n g)) := by
+      convert (pieceHomeo n g).onePointCongr.continuous using 1
+      funext x
+      induction x using OnePoint.rec <;> rfl
+    apply Continuous.subtype_mk
+    exact (hc.comp (continuous_fst.comp continuous_subtype_val)).prodMk
+      (hp.comp (continuous_snd.comp continuous_subtype_val))
+  · have hh := congrArg (fun p : Space => p.val.1 n) hp
+    change (if n = n then ZMod.toAddCircle g else 0) + p.val.1 n = p.val.1 n at hh
+    exact hg (by simpa using hh)
 
+private lemma marked_mem_iff (n : ℕ) (p : Space) :
+    p ∈ marked n ↔ p ∈ base '' layer n := by rw [marked_eq]
+
+private def baseMarked (n : ℕ) (x : layer n) : marked n :=
+  ⟨base x.val, marked_eq n ▸ ⟨x.val, x.property, rfl⟩⟩
+
+/-- Connected components are the cylinders obtained by fixing the finite prefix. -/
+private lemma marked_components (n : ℕ) (x y : marked n) :
+    ConnectedComponents.mk x = ConnectedComponents.mk y ↔
+      ∀ i < n, x.val.val.1 i = y.val.val.1 i := by
+  constructor
+  · intro h i hi
+    have hm : x ∈ connectedComponent y := ConnectedComponents.coe_eq_coe'.1 h
+    let f (z : marked n) := z.val.val.1 i
+    have hf : Continuous f :=
+      (continuous_apply i).comp (continuous_fst.comp
+        (continuous_subtype_val.comp continuous_subtype_val))
+    have hfin : (f '' connectedComponent y).Finite := by
+      apply (finite_range (ZMod.toAddCircle : Cyclic i → UnitAddCircle)).subset
+      rintro _ ⟨z, _, rfl⟩
+      have hz := (marked_mem_iff n z.val).1 z.property
+      obtain ⟨v, hv, he⟩ := hz
+      have hh := congrArg (fun p : Space => p.val.1 i) he
+      change v i = f z at hh
+      exact hh ▸ hv i hi
+    have hpre : IsPreconnected (f '' connectedComponent y) :=
+      isPreconnected_connectedComponent.image f hf.continuousOn
+    by_contra! hne
+    exact (hpre.infinite_of_nontrivial
+      ⟨f x, mem_image_of_mem f hm, f y, mem_image_of_mem f mem_connectedComponent, hne⟩) hfin
+  · intro h
+    apply ConnectedComponents.coe_eq_coe'.2
+    let S : Set Base := Set.pi univ (fun i => if i < n then {y.val.val.1 i} else univ)
+    have hS : IsPreconnected S :=
+      isPreconnected_univ_pi fun i => by split <;> simp [isPreconnected_singleton, isPreconnected_univ]
+    have hm (z : marked n) : z.val.val.1 ∈ layer n := by
+      have hz := (marked_mem_iff n z.val).1 z.property
+      obtain ⟨v, hv, hvz⟩ := hz
+      exact (congrArg (fun p : Space => p.val.1) hvz) ▸ hv
+    let f (v : S) : marked n := baseMarked n ⟨v.val, fun i hi => by
+      have hv := v.property i (mem_univ i)
+      change v.val i ∈ (if i < n then {y.val.val.1 i} else univ) at hv
+      rw [if_pos hi, mem_singleton_iff] at hv
+      exact hv.symm ▸ hm y i hi⟩
+    have hf : Continuous f := (base_cont.comp continuous_subtype_val).subtype_mk _
+    have hpoint (z : marked n) (hz : z.val.val.1 ∈ S) : z ∈ range f := by
+      refine ⟨⟨z.val.val.1, hz⟩, ?_⟩
+      have hz' := (marked_mem_iff n z.val).1 z.property
+      obtain ⟨v, _, hv⟩ := hz'
+      apply Subtype.ext
+      change base z.val.val.1 = z.val
+      rw [← hv]
+      rfl
+    have hxS : x.val.val.1 ∈ S := by
+      intro i _
+      by_cases hi : i < n <;> simp [hi, h i]
+    have hyS : y.val.val.1 ∈ S := by
+      intro i _
+      by_cases hi : i < n <;> simp [hi]
+    let : PreconnectedSpace S := isPreconnected_iff_preconnectedSpace.1 hS
+    exact (isPreconnected_range hf).subset_connectedComponent (hpoint y hyS) (hpoint x hxS)
+
+private instance (n : ℕ) : Finite (ConnectedComponents (marked n)) := by
+  let f (v : ∀ i : Fin n, Cyclic i.val) : Base :=
+    fun i => if h : i < n then ZMod.toAddCircle (v ⟨i,h⟩) else 0
+  let g (v : ∀ i : Fin n, Cyclic i.val) : marked n :=
+    baseMarked n ⟨f v, fun i hi => ⟨v ⟨i,hi⟩, by simp [f, hi]⟩⟩
+  apply Finite.of_surjective (ConnectedComponents.mk ∘ g)
+  intro c
+  obtain ⟨z, rfl⟩ := ConnectedComponents.surjective_coe c
+  have hz := (marked_mem_iff n z.val).1 z.property
+  obtain ⟨x, hx, he⟩ := hz
+  have hh (i : Fin n) : ∃ a : Cyclic i.val, ZMod.toAddCircle a = x i.val := hx i.val i.isLt
+  choose v hv using hh
+  refine ⟨v, (marked_components n _ _).2 fun i hi => ?_⟩
+  change f v i = z.val.val.1 i
+  rw [← he]
+  simpa [f, hi, base] using hv ⟨i, hi⟩
+
+private def halfRoot (n : ℕ) : Prufer2 :=
+  ⟨ZMod.toAddCircle (1 : Cyclic (n+1)), ⟨n+1, by
+    rw [← map_nsmul, nsmul_eq_mul]
+    simp⟩⟩
+
+private lemma halfRoot_ne : halfRoot 0 ≠ 0 := by
+  intro h
+  have hh : ZMod.toAddCircle (1 : ZMod 2) = 0 :=
+    congrArg (fun x : Prufer2 => x.val) h
+  exact one_ne_zero (ZMod.toAddCircle_eq_zero.1 hh)
+
+private lemma halfRoot_mul (n : ℕ) : (2^n : ℕ) • halfRoot n = halfRoot 0 := by
+  apply Subtype.ext
+  change (2^n : ℕ) • (ZMod.toAddCircle (1 : Cyclic (n+1))) =
+    ZMod.toAddCircle (1 : ZMod 2)
+  rw [show (1 : Cyclic (n+1)) = (1 : ℕ) by simp,
+    show (1 : ZMod 2) = (1 : ℕ) by simp, ZMod.toAddCircle_natCast,
+    ZMod.toAddCircle_natCast, ← AddCircle.coe_nsmul]
+  congr 1
+  simp only [nsmul_eq_mul]
+  push_cast
+  rw [pow_succ]
+  field_simp
+
+private lemma finite_prufer_trivial {Y : Type} [Finite Y] [AddAction Prufer2 Y] (y : Y) :
+    halfRoot 0 +ᵥ y = y := by
+  let M := Nat.card (Additive (Equiv.Perm Y))
+  let p := AddAction.toPermHom Prufer2 Y (halfRoot M)
+  obtain ⟨j, hj⟩ := (halfRoot M).property
+  have hp : (2^j : ℕ) • p = 0 := by
+    rw [← map_nsmul]
+    simp [show (2 ^ j : ℕ) • halfRoot M = 0 from Subtype.ext hj]
+  obtain ⟨k, _, hk⟩ := (Nat.dvd_prime_pow Nat.prime_two).1 (addOrderOf_dvd_iff_nsmul_eq_zero.2 hp)
+  have hle : k ≤ M := by
+    apply (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).1
+    exact (hk ▸ addOrderOf_le_card (x := p)).trans (Nat.le_of_lt M.lt_two_pow_self)
+  have hz : (2^M : ℕ) • p = 0 :=
+    addOrderOf_dvd_iff_nsmul_eq_zero.1 (hk ▸ Nat.pow_dvd_pow 2 hle)
+  rw [← map_nsmul, halfRoot_mul] at hz
+  exact congrArg (fun e : Additive (Equiv.Perm Y) => e.toMul y) hz
+
+private abbrev componentAction {G Y : Type} [AddGroup G]
+    [TopologicalSpace Y] [AddAction G Y] (hc : ∀ g : G, Continuous fun y : Y => g +ᵥ y) :
+    AddAction G (ConnectedComponents Y) where
+  vadd g := Quotient.map (fun y : Y => g +ᵥ y) (by
+    intro x y he
+    apply Quotient.exact
+    exact ConnectedComponents.coe_eq_coe'.2 ((hc g).mapsTo_connectedComponent y
+      (ConnectedComponents.coe_eq_coe'.1 (Quotient.sound he))))
+  zero_vadd c := by
+    obtain ⟨y, rfl⟩ := ConnectedComponents.surjective_coe c
+    change ConnectedComponents.mk ((0 : G) +ᵥ y) = _
+    rw [zero_vadd]
+  add_vadd g h c := by
+    obtain ⟨y, rfl⟩ := ConnectedComponents.surjective_coe c
+    change ConnectedComponents.mk ((g+h) +ᵥ y) = ConnectedComponents.mk (g +ᵥ (h +ᵥ y))
+    rw [add_vadd]
+
+private lemma no_prufer (a : AddAction Prufer2 Space) : ¬ IsFreeAction Prufer2 Space a := by
+  let := a
+  rintro ⟨hc, hf⟩
+  let : ContinuousConstVAdd Prufer2 Space := ⟨hc⟩
+  have preserve (n : ℕ) (g : Prufer2) (p : Space) (hp : p ∈ marked n) :
+      g +ᵥ p ∈ marked n := by
+    have hh := marked_invariant (Homeomorph.vadd (α := Space) g) n
+    exact (Set.ext_iff.1 hh p).2 hp
+  have hzero (n : ℕ) : (0 : Base) ∈ layer n :=
+    fun i _ => ⟨0, map_zero _⟩
+  have hcoord (i : ℕ) : ((halfRoot 0 +ᵥ base 0 : Space).val.1) i = 0 := by
+    let n := i+1
+    let : AddAction Prufer2 (marked n) :=
+      { vadd := fun g p => ⟨g +ᵥ p.val, preserve n g p.val p.property⟩
+        zero_vadd := fun p => Subtype.ext (zero_vadd _ _)
+        add_vadd := fun g h p => Subtype.ext (add_vadd _ _ _) }
+    let := componentAction (G := Prufer2) (Y := marked n)
+      (fun g => ((hc g).comp continuous_subtype_val).subtype_mk _)
+    let p : marked n := baseMarked n ⟨0, hzero n⟩
+    have h : ConnectedComponents.mk (halfRoot 0 +ᵥ p) = ConnectedComponents.mk p :=
+      finite_prufer_trivial (ConnectedComponents.mk p)
+    exact (marked_components n _ _).1 h i (Nat.lt_succ_self i)
+  apply hf (halfRoot 0) halfRoot_ne (base 0)
+  have he := preserve 0 (halfRoot 0) (base 0) (baseMarked 0 ⟨0, hzero 0⟩).property
+  rw [marked_eq] at he
+  obtain ⟨x, _, hx⟩ := he
+  have hx0 : x = 0 := funext fun i =>
+    (congrArg (fun p : Space => p.val.1 i) hx).trans (hcoord i)
+  exact hx.symm.trans (congrArg base hx0)
+
+end
+end OMA.Mo187968
+
+open OMA.Mo187968 in
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_187968.main) := by
-  intro hmain
-  obtain ⟨a, ha⟩ := hmain OMA.MO187968.X fun n => ⟨OMA.MO187968.actN n, OMA.MO187968.actN_free n⟩
-  exact OMA.MO187968.key a ha
+  intro h
+  obtain ⟨a, ha⟩ := h Space (fun n => ⟨finiteAction n, finite_free n⟩)
+  exact no_prufer a ha

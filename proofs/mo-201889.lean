@@ -3,16 +3,7 @@ import Mathlib
 
 open MeasureTheory Set
 
-namespace Mo201889Proof
-
-theorem main :
-    ∃ G : ℝ → ℝ, (∀ t, 0 < G t) ∧
-      ∀ f : ℝ → ℝ,
-        (∀ u ∈ Ioi (0 : ℝ), 0 < f u) →
-        ConvexOn ℝ (Ioi 0) (fun u => Real.log (f u)) →
-        (∀ x ∈ Ioi (-1 : ℝ), IntegrableOn (fun u => u ^ x * f u) (Ioi 0)) →
-        ConvexOn ℝ (Ioi (-1 : ℝ))
-          (fun x => (∫ u in Ioi (0 : ℝ), u ^ x * f u) / G (x + 1)) := by
+theorem OMA.solution : type_of% @OMA.S_mo_201889.main := by
   refine ⟨fun _ => 1, fun _ => zero_lt_one, ?_⟩
   intro f hf _ hInt
   have hInterval : Convex ℝ (Ioi (-1 : ℝ)) := convex_Ioi _
@@ -37,6 +28,3 @@ theorem main :
         _ = _ := by simp only [Pi.add_apply]; ring
     _ = _ := by rw [integral_add hxInt hyInt, integral_const_mul, integral_const_mul]
 
-end Mo201889Proof
-
-theorem OMA.solution : type_of% @OMA.S_mo_201889.main := Mo201889Proof.main

@@ -164,6 +164,7 @@ merge_alone() {
       flock -u 8; sleep 10; continue
     fi
     if printf '%s' "$OUT" | grep -qiE "$RACE"; then
+      ! declare -F push_refused_clean >/dev/null || ! push_refused_clean "$OUT" || writer_clock_restore || :
       flock -u 8; sleep 1; continue
     fi
     echo "two-parent push refused: ${OUT:0:200}" >&2
@@ -636,6 +637,13 @@ log_group_requeue() {
     "$(date -u +%H:%M:%S)" "$1" "${#REQS[@]}" "$slot" "$BUILDER" "$2" >> "$log" || :
 }
 
+log_race_retry() {
+  local log="${GITHUB_WORKSPACE:-}/merger_out.txt" slot="${PWD##*/work_}"
+  [[ -n ${GITHUB_WORKSPACE:-} && -f $log ]] || return 0
+  printf '%s writer race: main moved under the push, rebuilding at once (try %s), slot=%s, requests=%d\n' \
+    "$(date -u +%H:%M:%S)" "$1" "$slot" "${#REQS[@]}" >> "$log" || :
+}
+
 # Keep the original file turn when a fresh publication attempt fits inside
 # this worker's deadline. One expired or previously retried row must not
 # discard its peers. Rebuild every retained result on fresh main and heads.
@@ -897,7 +905,7 @@ lead() {
   local TRY REQS R P H F M PID B64 SRC MAIN TIP C TREE CHANGES RES OUT HEADS INDEX_TIP BUILDER N=0 IDX="$PWD/gm_index_lead"
   local stage="$PWD/gm-filtered.git" transfer_note="" complete_objects=0 individual kept reason push_refused
   local handoff_request gap last wait_s refs_retries=0 push_started=0 push_clean=0
-  local refreshed=0 recheck=0 observed last_observed_main shared_rc reused=0 ordinary_turn=0 prior_wait
+  local refreshed=0 recheck=0 race_retries=0 observed last_observed_main shared_rc reused=0 ordinary_turn=0 prior_wait
   local paced=${shared_paced:-0} verified_main mode minimum prefix_tried=0
   local -a group_refs alt_prs
   local leader_slot="${PWD##*/work_}" publish_status
@@ -1020,6 +1028,14 @@ lead() {
           shared_rc=$?
           case "$shared_rc:$OUT" in
             *"[rejected]"*"(non-fast-forward)"*|*"[rejected]"*"(fetch first)"*)
+              # Nothing was sent: give the window back and rebuild on the new
+              # main now, instead of a >= 280 s lockout that expires the
+              # older members (DEFER). Bounded; then the usual requeue.
+              if (( race_retries < ${MERGER_RACE_RETRIES:-3} && TRY < 10 )) && writer_clock_restore; then
+                race_retries=$((race_retries + 1)); refreshed=1; paced=1; recheck=1
+                log_race_retry "$race_retries"
+                continue
+              fi
               retry_shared_group main-moved
               return 0 ;;
             *"HTTP 4"[0-9][0-9]*|*"error: 4"[0-9][0-9]*|*"protected branch"*|*"repository rule"*|*"[remote rejected]"*"hook declined"*)

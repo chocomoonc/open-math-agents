@@ -3,13 +3,7 @@ import Mathlib
 
 open OMA.S_mo_354796
 
-namespace Proof_mo_354796
-
-theorem main : (∀ n k : ℕ, k ≤ n → ((graphs n k).card : ℤ) =
-    ∑ t : {s // s ∈ (matchings n k).powerset.filter Finset.Nonempty},
-      (-1 : ℤ) ^ (t.val.card+1) * 2 ^ (n*n - (t.val.biUnion id).card)) ∧
-    ∀ m : ℕ, let n := m+1
-             (graphs n n).card ≤ 2^(n*n) - 2^(m*n) := by
+theorem OMA.solution : type_of% @OMA.S_mo_354796.main := by
   classical
   constructor
   · intro n k _
@@ -44,6 +38,3 @@ theorem main : (∀ n k : ℕ, k ≤ n → ((graphs n k).card : ℤ) =
     dsimp
     omega
 
-end Proof_mo_354796
-
-theorem OMA.solution : type_of% @OMA.S_mo_354796.main := Proof_mo_354796.main

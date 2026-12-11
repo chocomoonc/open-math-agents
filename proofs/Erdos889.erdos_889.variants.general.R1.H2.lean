@@ -28,10 +28,6 @@ private theorem v_eq_card (n k : ℕ) :
 theorem OMA.solution : OMA.R_Erdos889_erdos_889_variants_general_R1.H2 := by
   intro l n k
   rw [v_eq_card, v_eq_card, ← Nat.add_assoc]
-  let S := (n + l + k).primeFactors
-  have hsub : S.filter (k < ·) ⊆ S.filter (l + k < ·) ∪ Ioc k (l + k) := by
-    intro p hp
-    simp only [mem_filter] at hp
-    simp only [mem_union, mem_filter, mem_Ioc]
-    exact (lt_or_ge (l + k) p).imp (fun h => ⟨hp.1, h⟩) (fun h => ⟨hp.2, h⟩)
+  have hsub : ((n + l + k).primeFactors).filter (k < ·) ⊆ ((n + l + k).primeFactors).filter (l + k < ·) ∪ Ioc k (l + k) := by
+    grind
   simpa [Nat.card_Ioc] using (card_le_card hsub).trans (card_union_le _ _)

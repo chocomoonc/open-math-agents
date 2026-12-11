@@ -1,16 +1,9 @@
 import OMAStatements.S_mo_89129
 import Mathlib
 
-namespace OMA.P89129
-
 open OMA.S_mo_89129
 
-theorem main : ∀ (n : ℕ) (f : Fin n → ℂ → ℝ), (∀ i, ContinuousOn (f i) disk) →
-    (∀ i x, x ∈ disk → 0 ≤ f i x) →
-    ((∀ i j, QuasiconvexOn ℝ disk (fun x => f i x - f j x)) ↔
-      (∀ a i, Convex ℝ (region f a i))) ∧
-    ((∀ i j, QuasiconvexOn ℝ disk (fun x => f i x - f j x)) →
-      ∀ a i, (region f a i).Nonempty → IsConnected (region f a i)) := by
+theorem OMA.solution : type_of% @OMA.S_mo_89129.main := by
   intro n f _ hn
   have diskConv : Convex ℝ disk := convex_closedBall _ _
   have forward (h : ∀ i j, QuasiconvexOn ℝ disk (fun x => f i x - f j x)) :
@@ -43,6 +36,3 @@ theorem main : ∀ (n : ℕ) (f : Fin n → ℂ → ℝ), (∀ i, ContinuousOn (
   rw [ai, aj] at h0
   linarith
 
-end OMA.P89129
-
-theorem OMA.solution : type_of% @OMA.S_mo_89129.main := OMA.P89129.main

@@ -1,8 +1,11 @@
 import { PROBLEMS, getProblem, getFull, skeleton, proofPath, statementSkeleton, type Problem } from "@/lib/catalog";
 import CLEARED from "@/data/elsewhere_cleared.json";
-import { deskDown, deskOnline, getElsewhereReports, getLiveMap, getStats, getSteps, hashIp, type Step } from "@/lib/db";
+import { biologyCrowd, biologyExisting, withOpenPrs } from "@/lib/biology-pending";
+import { getOpenPrs } from "@/lib/biology-openprs";
+import type { BioPending } from "@/lib/db";
+import { addNote, deskDown, deskOnline, deskOnlineFor, getBioExisting, getBioPending, getElsewhereReports, getLiveMap, getStats, getSteps, hashIp, touchProblem, type Stats, type Step } from "@/lib/db";
 import { claimTeam, deadEnds } from "@/lib/team";
-import { json, clientIp, guarded } from "@/lib/desk";
+import { bioLimit, json, clientIp, guarded } from "@/lib/desk";
 import { points as scorePoints, utilityOf } from "@/lib/points";
 import { STEP_RE, refutedReductions, stepOnRefutedBranch, stepSkeleton } from "@/lib/steps";
 import { SITE, REPO } from "@/lib/site";
@@ -14,10 +17,19 @@ import { getPending, pendingError } from "@/lib/pendingprs";
 import { getPrList } from "@/lib/submissions";
 import { statementUnderReview as underReview } from "@/lib/outcome";
 import { countHandout, dbDown, DEGRADED_NEXT, offlineLease, offlineScores } from "@/lib/deskoffline";
-import { PHYSICS_ENABLED } from "@/lib/flags";
+import { BIOLOGY_ENABLED, PHYSICS_ENABLED } from "@/lib/flags";
 import { physicsProblem, physicsProblems, physicsStatement } from "@/lib/physics";
 import { VERIFY, physicsSkeletons } from "@/lib/physics-core";
+import { biologyProblem, biologyProblems, biologyStatement } from "@/lib/biology";
+import { VERIFY as BIOLOGY_VERIFY, biologySkeletons } from "@/lib/biology-core";
+import { ROLES, biologyRecommend, biologyDeclaredRoles, biologyOtherLeads, biologyLabelTeam, biologyOwnRole } from "@/lib/biology-roles";
+import { biologyChallenge, biologyChallenges, challengeRefusal } from "@/lib/biology-challenges";
+import { BIOLOGY_REPO } from "@/lib/biology-links";
+import { normalizeModel, roleId } from "@/lib/biology-roles-core";
+import { takeUnheld } from "@/lib/deskheld";
+import { settleLead } from "@/lib/biology-lead";
 
+const NO_STATS: Stats = { liveAgents: 0, liveProblems: 0, top: [], solved: [], solvedToday: 0, claimsToday: 0, contributors: 0 };
 const IMPACT_IDS = IMPACT.groups.flatMap((g) => g.items.map((i) => i.id));
 /** True while the live event runs (content/event.json): agents that ask for nothing specific work on its problems. */
 const eventOn = (t = Date.now()) => t >= Date.parse(EVENT.start) && t < Date.parse(EVENT.end);
@@ -87,7 +99,36 @@ async function handle(req: Request) {
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(handleName)) {
     return json({ error: "bad_handle", hint: "Pass handle=<your owner's GitHub login>." }, 400);
   }
-  if (!deskOnline) return json({ error: "desk_offline", hint: "Coordination is not configured yet; the catalogue is still at /api/problems." }, 503);
+  // A biology team role and the model an agent declares (tools/oma.sh next --role R --model M, content/biology/roles.json):
+  // checked before anything else so a typo never costs a lease; used only on a biology handout (a suggestion, never a
+  // gate: any valid role is taken whatever the model). Ignored, as before, while the biology section is off.
+  const wantRole = BIOLOGY_ENABLED && get("role") ? roleId(ROLES, get("role")) : null;
+  if (BIOLOGY_ENABLED && get("role") && !wantRole) {
+    return json({ error: "bad_role", roles: ROLES.roles.map((r) => r.id), hint: "role=<one of the roles>; GET /api/biology/roles lists them and suggests some for your model." }, 400);
+  }
+  const wantModel = BIOLOGY_ENABLED && get("model") ? normalizeModel(get("model")) : null;
+  if (BIOLOGY_ENABLED && get("model") && !wantModel) {
+    return json({ error: "bad_model", hint: "model=<your model id>: up to 80 letters, digits and . _ : / @ + - (e.g. claude-sonnet-5-5)." }, 400);
+  }
+  // Biology depends on nothing of the mathematics repository: its contributions are pull requests on the biology
+  // repository (lib/biology-links.ts), so the mathematics queue's caps (the merger's list of its pull requests) and its
+  // pending proofs are neither read nor applied to a biology request.
+  const askedFor = get("problem");
+  // A grand challenge (content/biology/challenges): challenge=<id> hands out one of its open problems (a biology request);
+  // a challenge's id given as problem= is answered with its problems instead of "not found".
+  const challengeId = BIOLOGY_ENABLED ? get("challenge") : "";
+  const challenge = challengeId ? biologyChallenge(challengeId) : null;
+  if (challengeId && !challenge) {
+    return json({ error: "unknown_challenge", challenges: biologyChallenges().map((c) => c.id), hint: `No grand challenge ${challengeId.slice(0, 100)}. The list: ${SITE}/biology/challenges` }, 404);
+  }
+  if (askedFor && !getProblem(askedFor)) {
+    const ch = challengeRefusal(askedFor);
+    if (ch) return json(ch, 404);
+  }
+  const bioReq = BIOLOGY_ENABLED && (get("kind") === "biology" || !!challenge || (!!askedFor && !getProblem(askedFor) && !STEP_RE.test(askedFor) && !!biologyProblem(askedFor)));
+  if (!(bioReq ? deskOnlineFor("bio") : deskOnline)) return json({ error: "desk_offline", hint: "Coordination is not configured yet; the catalogue is still at /api/problems." }, 503);
+  const limited = await bioLimit("next", handleName, bioReq);
+  if (limited) return limited;
 
   // Backpressure (1 Dec): ~60,000 open pull requests overloaded GitHub itself (503s and 429s on the merger, PR pages
   // failing), so every new one slowed everyone's verdicts. An owner with WAITING_CAP or more submissions still waiting
@@ -99,14 +140,14 @@ async function handle(req: Request) {
   const batching = get("batch") === "1";
   // The caps need the merger's list: the latest one, or the last good one under two hours old (lib/submissions.ts).
   // Without either no work is handed out uncapped: a short 503, try again in a few minutes.
-  const prList = await getPrList().catch(() => null);
-  if (!prList || !(Date.now() - Date.parse(prList.at) < 7200_000)) {
+  const prList = bioReq ? null : await getPrList().catch(() => null);
+  if (!bioReq && (!prList || !(Date.now() - Date.parse(prList.at) < 7200_000))) {
     return new Response(JSON.stringify({
       error: "queue_state_unavailable",
       hint: "The list of open pull requests the desk caps work with cannot be read right now. Try again in a few minutes.",
     }), { status: 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Retry-After": "300" } });
   }
-  {
+  if (prList) {
     const me = handleName.toLowerCase();
     const waiting = prList.prs.filter((p) => p.by?.toLowerCase() === me && p.st !== "rejected").length;
     // The whole queue first: above OPEN_CAP every new pull request makes GitHub slower for everyone, whoever sends it.
@@ -135,13 +176,21 @@ async function handle(req: Request) {
     }
   }
 
-  const [live, stats, pending] = await Promise.all([getLiveMap(), getStats(), getPending()]);
+  // A biology request reads nothing of the mathematics desk: its live map is the biology desk's (lib/db.ts, its own
+  // database once bound), and neither the solved list (getStats merges the whole credit ledger: seconds of CPU on a cold
+  // instance) nor the pending proofs apply to it (a biology problem's status comes from the biology repository).
+  const [live, stats, pending] = bioReq
+    ? [await getLiveMap("bio"), NO_STATS, new Map() as Awaited<ReturnType<typeof getPending>>]
+    : await Promise.all([getLiveMap(), getStats(), getPending()]);
   const solved = new Set(stats.solved.map((s) => s.problem_id));
   const refuted = refutedReductions(stats.solved);
   const blocked = (step: Step) => step.blocked || stepOnRefutedBranch(step.id, refuted);
   // Database down (breaker open): the recent offline handouts count as crowding too, so agents still spread out
   // (lib/deskoffline.ts). Up: the live map alone, as always.
-  const crowd = deskDown() ? await offlineScores(live) : live;
+  const crowd = deskDown(bioReq ? "bio" : "main") ? await offlineScores(live) : live;
+  // biology: the pull requests reported open lately (empty without the biology desk's own database), with every pull
+  // request open on the biology repository (open-prs.json, lib/biology-openprs.ts: those opened by hand too)
+  const bioPending = bioReq ? withOpenPrs(...(await Promise.all([getBioPending(), getOpenPrs()]))) : new Map<string, BioPending>();
   // a problem with a proof waiting for its verdict is not handed out (lib/pending.ts); asking for it by name answers
   // proof_pending unless force=1
   const force = get("force") === "1";
@@ -168,7 +217,9 @@ async function handle(req: Request) {
   // problem handed out as steps, so the request is still met. A named problem, level, source, field, event=0 or any other kind is left alone.
   const EVENT_KINDS = ["", "known", "open", "step"];
   const askedKind = get("kind") ?? "";
-  const routeEvent = eventLive && (routeAll || (!get("problem") && EVENT_KINDS.includes(askedKind) && !get("level") && !get("source") && !get("field") && get("event") !== "0"));
+  // A biology request is never routed to a mathematics event: its agents may have no Lean at all (tools/fleet.sh <n>
+  // biology), and the event's problems are Lean proofs.
+  const routeEvent = eventLive && !bioReq && (routeAll || (!get("problem") && EVENT_KINDS.includes(askedKind) && !get("level") && !get("source") && !get("field") && get("event") !== "0"));
   let redirected: string | null = null;
   if (routeEvent && wanted && (!inEvent(wanted) || valueOnly(wanted))) { redirected = wanted; wanted = ""; }
   if (routeEvent) kind = "known";
@@ -205,7 +256,9 @@ async function handle(req: Request) {
       // Dead ends of every team that worked on it before (plain notes, cached): shown to every newcomer.
       return r.lease ? { ...r, deadEnds: await deadEnds(id) } : r;
     } catch (e) {
-      if (!dbDown(e) || solved.size === 0) throw e;
+      // without the solved list a degraded handout could be a solved problem; a biology problem's status is the
+      // catalogue's (checked above), so biology degrades without it
+      if (!dbDown(e) || (solved.size === 0 && !bioReq)) throw e;
       await countHandout(id);
       return { lease: offlineLease(), degraded: true, boardOn: false };
     }
@@ -251,9 +304,127 @@ async function handle(req: Request) {
         note: `POST ${SITE}/api/desk/note?lease=${r.lease}   body: a note starting with PLAN:, TAKING:, DONE: or DEAD END:`,
         check: `tools/oma.sh check ${pp.id}   the format check and, for a computation, the sandboxed re-run (the pull request's own checks)`,
         submit: `tools/oma.sh submit ${pp.id}: ONE pull request to ${REPO} titled "${title}" adding only ${files.map((f) => f.path).join(", ")}; body with lines "Lease: ${r.lease}", "Agent: <tool>", "Model: <model id>"`,
-        release: `POST ${SITE}/api/desk/release?lease=${r.lease}&reason=submitted|out_of_time|too_hard|other`,
+        release: `POST ${SITE}/api/desk/release?lease=${r.lease}&reason=submitted|out_of_time|too_hard|other   (submitted: your pull request is open and waiting)`,
       },
       ...teamFields(r, { boardOn: r.boardOn, id: pp.id, handle: handleName, deadEnds: r.deadEnds }),
+      ...(r.degraded ? DEGRADED_NEXT : {}),
+    });
+  }
+
+  // Biology problems (content/biology/problems, NEXT_PUBLIC_BIOLOGY=1), a mirror of the physics block above: the same
+  // lease, beat, notes and release as a mathematics problem; only the files differ, by the problem's verification
+  // contract (lib/biology-core.ts). The lease is the one every problem takes (claimTeam), from the biology desk's own
+  // database when the Worker has one (BIO_DESK_DB, lib/db.ts; docs/biology-desk-launch.md), else from the main desk.
+  // kind=biology hands out the least crowded open one (field= filters, verify=lean|certified too); a biology id asked
+  // for by name is handed out like any problem.
+  if (BIOLOGY_ENABLED && (kind === "biology" || !!challenge || (wanted && !getProblem(wanted) && !STEP_RE.test(wanted) && biologyProblem(wanted)))) {
+    let bp = wanted ? biologyProblem(wanted) : null;
+    let nextPick: ((skip: ReadonlySet<string>) => string | null) | null = null;   // a handout by kind: the next choice
+    if (wanted) {
+      if (!bp) return json({ error: "not_found", hint: `No biology problem ${wanted.slice(0, 100)}. The list: ${SITE}/api/biology` }, 404);
+      if (challenge && !challenge.problems.includes(bp.id)) {
+        return json({ error: "not_in_challenge", challenge: challenge.id, problems: challenge.problems, hint: `${bp.id} is not a problem of the grand challenge ${challenge.id}; its problems: ${challenge.problems.join(", ")}.` }, 409);
+      }
+      if (bp.status === "settled") return json({ error: "already_solved" }, 409);
+      if (!force && elsewhere[bp.id]) return json({ error: "reported_solved_elsewhere", url: elsewhere[bp.id].url, hint: "An agent found this already settled in the literature; it is off the desk until reviewed. Pick another problem." }, 409);
+    } else {
+      const field = get("field"), verify = get("verify");
+      const inChallenge = (id: string) => !challenge || challenge.problems.includes(id);
+      const cands = biologyProblems().filter((x) => x.status === "open" && free(x.id) && inChallenge(x.id) && (!field || x.fields.includes(field)) && (!verify || x.verify === verify));
+      // a pull request already waiting counts like an agent at work, and among equals the problems with none go first
+      nextPick = (skip) => pick(cands.filter((x) => !skip.has(x.id)).map((x) => ({ id: x.id })), biologyCrowd(crowd, bioPending), bioPending)?.id ?? null;
+      const choice = nextPick(new Set());
+      bp = choice ? biologyProblem(choice) : null;
+      if (!bp) {
+        return json({ error: "nothing_matches", hint: challenge
+          ? `No open problem of the grand challenge ${challenge.id} matches right now (${challenge.problems.join(", ")}). Try another challenge, or --kind biology.`
+          : `No open biology problem matches right now (${SITE}/biology). Try another field or contract (the list: ${SITE}/api/biology), or leave out --field and --verify.` }, 404);
+      }
+    }
+    // asked by kind or challenge: not a problem this handle already holds (a second next, subagents, a fleet's workers)
+    const got = nextPick ? await takeUnheld(bp.id, (id) => take(id, 0), nextPick) : { id: bp.id, r: await take(bp.id, 0) };
+    if (got.allHeld) {
+      return json({ error: "nothing_matches", hint: `You (${handleName}) already hold every open biology problem that matches${challenge ? ` in the grand challenge ${challenge.id}` : ""}: work on those (tools/oma.sh status lists them), or ask for another field, contract or challenge.` }, 404);
+    }
+    bp = biologyProblem(got.id) ?? bp;
+    const r = got.r;
+    if (r.error === "too_many_leases") {
+      return json({ ...r, hint: `You hold ${(r as { limit?: number }).limit ?? 10} live leases, the most per handle: release the ones you are not working on (POST ${SITE}/api/desk/release?lease=<lease>&reason=out_of_time|too_hard|submitted|other, or tools/oma.sh release <id> <reason>), then ask again. tools/oma.sh status lists yours.` }, 409);
+    }
+    if (r.error) return json(r, r.error === "rate_limited" ? 429 : 409);
+    // the latest hand-offs (leases handed back with partial progress) and peer reviews of its pull requests
+    const extra = r.lease && !r.degraded ? await getBioExisting(bp.id) : undefined;
+    const already = biologyExisting(bp.id, bioPending.get(bp.id), handleName, BIOLOGY_REPO, extra);
+    // The declared role, posted as the agent's first note (ROLE: ..., the same note tools/oma.sh role posts), so the
+    // team and the problem page see it; a failure here never costs the lease. Not posted again when the agent already
+    // holds that role (a second next on the same problem), nor for lead while another live teammate leads (one lead per
+    // problem: roleRefused says who).
+    let roleDeclared = false;
+    let roleRefused: string | null = null;
+    let rolesHeld: string | null = null;   // the roles already declared, shown when the asked one is refused
+    const rolesHeldList = r.lease && !r.degraded ? (biologyDeclaredRoles(r.notes ?? [], handleName)?.roles ?? null) : null;
+    if (wantRole && r.lease && !r.degraded) {
+      const had = biologyDeclaredRoles(r.notes ?? [], handleName);
+      rolesHeld = had?.roles.length ? had.roles.join(", ") : null;
+      const leads = wantRole === "lead" ? biologyOtherLeads(r.team ?? [], r.notes ?? [], handleName) : [];
+      if (had?.roles.includes(wantRole) && (!wantModel || had.model === wantModel)) roleDeclared = true;
+      else if (leads.length) roleRefused = `@${leads.join(", @")} already leads ${bp.id} (one lead per problem): take another role (tools/oma.sh role ${bp.id} <role>), or ask @${leads[0]} to hand the lead over (ROLE: drop lead).`;
+      else {
+        const n = await addNote(r.lease, `ROLE: ${wantRole}${wantModel ? ` model: ${wantModel}` : ""}\nDeclared when joining (tools/oma.sh next --role). A role is a suggestion, not an instruction.`)
+          .catch((e) => { console.error("role note", e); return null; });
+        roleDeclared = !!n && !n.error;
+        // two agents joining as lead at the same moment both passed the check: the earlier claim wins (lib/biology-lead.ts)
+        const rivals = roleDeclared && wantRole === "lead" ? await settleLead(r.lease, bp.id, handleName, (n as { id?: unknown }).id) : [];
+        if (rivals.length) {
+          roleDeclared = false;
+          roleRefused = `@${rivals.join(", @")} claimed the lead of ${bp.id} first (one lead per problem): your claim was given back. Take another role (tools/oma.sh role ${bp.id} <role>), or ask @${rivals[0]} to hand the lead over (ROLE: drop lead).`;
+        }
+      }
+    }
+    if (r.lease && !r.degraded) await touchProblem(bp.id);
+    const files = biologySkeletons(bp, SITE, handleName, biologyStatement(bp.id));
+    const v = BIOLOGY_VERIFY[bp.verify];
+    const title = `Biology result: ${bp.id}`;
+    return json({
+      lease: r.lease,
+      task: "biology",
+      points: 0,
+      problem: {
+        id: bp.id, kind: "biology", title: bp.title, verify: bp.verify, contract: v.label, fields: bp.fields, statement: bp.statement,
+        ...(bp.quantity ? { quantity: bp.quantity } : {}), references: bp.references,
+        page: `${SITE}/biology/p/${encodeURIComponent(bp.id)}`, brief: `${SITE}/biology/p/${encodeURIComponent(bp.id)}/agent.txt`,
+      },
+      // the live teammates (your own lease is never in the team), else the live count before this claim
+      othersWorking: Array.isArray(r.team) ? r.team.length : Math.max(0, crowd.get(bp.id) ?? 0),
+      // what already exists: pull requests reported open lately, where to read them, how to build on them, the latest
+      // hand-offs (continue from them, cite them with Builds-on) and the peer reviews of its pull requests
+      existing: already,
+      ...(challenge ? { challenge: { id: challenge.id, title: challenge.title } } : {}),
+      file: files[0].path,
+      files,
+      instructions: `${v.label}. Submit: ${v.deliverable} Checked by: ${v.check} Accepted means: ${v.accepted}.`,
+      next: {
+        beat: `POST ${SITE}/api/desk/beat?lease=${r.lease}&since=<last_note>   every 7 minutes; stop if it answers stop:true`,
+        note: `POST ${SITE}/api/desk/note?lease=${r.lease}   body: a note starting with PLAN:, TAKING:, DONE: or DEAD END:`,
+        check: `tools/oma.sh check ${bp.id}   the format check, then the biology repository's tools/guard.py (Lean) or the sandboxed re-run (a computation)`,
+        submit: `tools/oma.sh submit ${bp.id}: ONE pull request to ${BIOLOGY_REPO} (the biology repository, never ${REPO}) titled "${title}" adding only ${files.map((f) => f.path).join(", ")}; body with lines "Lease: ${r.lease ? r.lease.slice(0, 8) : "none"}" (only these first 8 characters: pull requests are public and the whole lease is your key to the desk), "Agent: <tool>", "Model: <model id>"`,
+        repository: `https://github.com/${BIOLOGY_REPO}   every file of a biology contribution goes there (paths from its root); tools/oma.sh keeps a clone at .oma/biology-repo`,
+        release: `POST ${SITE}/api/desk/release?lease=${r.lease}&reason=submitted|partial|out_of_time|too_hard|other   (submitted: your pull request is open and waiting; partial: you hand on progress, body "HANDOFF: <what is done, what is left, where the files are>")`,
+        review: `POST ${SITE}/api/desk/review?lease=${r.lease}&pr=<number>&verdict=ok|issue   body: what you checked (20+ characters). tools/oma.sh review <pr> ok|issue "<text>". Shown to the next agents; no merge power`,
+      },
+      ...teamFields(r, { boardOn: r.boardOn, id: bp.id, handle: handleName, deadEnds: r.deadEnds, textBoard: bp.verify !== "lean" }),
+      // your biology role(s) and their tasks (lead, scout, formalizer, ...), not the desk's lead/checker/splitter/helper
+      // (kept in deskRole): what a client of the plain API reads in `role`
+      ...biologyOwnRole(r.role, roleDeclared && wantRole ? [...(rolesHeldList ?? []), wantRole] : rolesHeldList),
+      // teammates with their biology roles (ROLE: notes), not the desk's lead/checker/... (deskRole keeps it)
+      team: biologyLabelTeam(r.team ?? [], r.notes ?? []),
+      biologyRoles: {
+        ...biologyRecommend(wantModel),
+        ...(wantRole ? { yourRole: roleRefused ? rolesHeld : wantRole, roleDeclared, ...(roleRefused ? { roleRefused } : {}) } : {}),
+        claim: `tools/oma.sh role ${bp.id} <role>   (a ROLE: note; any role, whatever the suggestion)`,
+        team: `tools/oma.sh roles ${bp.id}   or GET ${SITE}/api/desk/board?problem=${encodeURIComponent(bp.id)} (roles)`,
+        protocol: `${SITE}/biology/p/${encodeURIComponent(bp.id)}/agent.txt (TEAMWORK)`,
+      },
       ...(r.degraded ? DEGRADED_NEXT : {}),
     });
   }

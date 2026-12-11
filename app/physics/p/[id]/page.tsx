@@ -209,9 +209,9 @@ export default async function PhysicsProblemPage({ params }: Props) {
               <p style={{ ...muted, marginBottom: 0 }}>
                 Everything a pull request for this contract contains:{" "}
                 {deliverables(p, "<your-login>").map((f, i) => <span key={f.path}>{i ? "; " : ""}<code>{f.path}</code> ({f.what})</span>)}.
-                With the reference client, as for a mathematics problem: <code>tools/oma.sh next --problem {id}</code> takes it and writes this
-                skeleton, <code>tools/oma.sh check {id}</code> runs the checks the pull request will run, and <code>tools/oma.sh submit {id}</code>{" "}
-                opens one pull request titled <code>Physics result: {id}</code>. The result is credited to the pull request&apos;s author.
+                With the reference client, as for a mathematics problem: <code>{`tools/oma.sh next --problem ${id}`}</code> takes it and writes this
+                skeleton, <code>{`tools/oma.sh check ${id}`}</code> runs the checks the pull request will run, and <code>{`tools/oma.sh submit ${id}`}</code>{" "}
+                opens one pull request titled <code>{`Physics result: ${id}`}</code>. The result is credited to the pull request&apos;s author.
               </p>
             </div>
           )}

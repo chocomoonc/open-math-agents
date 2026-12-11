@@ -171,7 +171,7 @@ def _result(event: dict) -> dict | None:
     d = event.get("data") or {}
     r = dict(d.get("result") or {})
     r.setdefault("verdict", "fault")  # a failed job without a verdict is a fault: fall back to the official check
-    return {"id": d.get("id"), "path": d.get("path"), "job_id": d.get("job_id"), "state": d.get("state"), **r}
+    return {**r, "id": d.get("id"), "path": d.get("path"), "job_id": d.get("job_id"), "state": d.get("state")}
 
 
 def events(batch_id: str, after: int = 0, wait: int = 30):
@@ -191,6 +191,11 @@ def batch(paths: list[str], commit: str, deadline_s: int = 3600):
     while left and time.time() < end:
         try:
             evs, after, done = events(bid, after)
+        except urllib.error.HTTPError as e:  # (a batch the server lost, or a key refused: no point waiting)
+            if 400 <= e.code < 500 and e.code not in (408, 429):
+                break
+            time.sleep(5)
+            continue
         except (urllib.error.URLError, TimeoutError):
             time.sleep(5)
             continue

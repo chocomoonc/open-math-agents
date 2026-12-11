@@ -1,157 +1,105 @@
 import OMAStatements.S_mo_59886
-import Mathlib
 
-namespace OMA.P59886
-open OMA.S_mo_59886
+open Finset OMA.S_mo_59886
 
-/-- the punctured Hadamard code of length 15: pairwise independent uniform bits -/
-def code (a : Fin 4 → Bool) (i : Fin 15) : Bool :=
-  xor (xor (a 0 && (i.val+1).testBit 0) (a 1 && (i.val+1).testBit 1))
-      (xor (a 2 && (i.val+1).testBit 2) (a 3 && (i.val+1).testBit 3))
+namespace OMA.X_mo_59886
 
-theorem code_inj : Function.Injective code := by
-  intro a b h
-  have : ∀ a b : Fin 4 → Bool, code a = code b → a = b := by decide +kernel
-  exact this a b h
+private def code (a : Fin 8) (i : Fin 7) : Bool :=
+  Bool.xor (Bool.xor (a.val.testBit 0 && (i.val+1).testBit 0)
+    (a.val.testBit 1 && (i.val+1).testBit 1))
+    (a.val.testBit 2 && (i.val+1).testBit 2)
 
-theorem c1 : ∀ (i : Fin 15) (bi : Bool),
-    (Finset.univ.filter (fun a => code a i = bi)).card = 8 := by decide +kernel
+private theorem marginal (i : Fin 7) (b : Bool) :
+    ((univ : Finset (Fin 8)).filter (fun a => code a i = b)).card = 4 := by decide +revert
 
-theorem c2 : ∀ (i j : Fin 15), i ≠ j → ∀ bi bj : Bool,
-    (Finset.univ.filter (fun a => code a i = bi ∧ code a j = bj)).card = 4 := by decide +kernel
+private theorem pair_marginal (i j : Fin 7) (b c : Bool) (h : i ≠ j) :
+    ((univ : Finset (Fin 8)).filter (fun a => code a i = b ∧ code a j = c)).card = 2 := by
+  decide +revert
 
-theorem c3 : ∀ a : Fin 4 → Bool, (Finset.univ.filter (fun i => code a i = true)).card =
-    if a = (fun _ => false) then 0 else 8 := by decide +kernel
+private theorem code_card (a : Fin 8) :
+    (∑ i : Fin 7, if code a i then (1 : ℕ) else 0) = if a = 0 then 0 else 4 := by decide +revert
 
-noncomputable def w (x : Fin 15 → Bool) : ℝ :=
-  if x ∈ Finset.univ.image code then 1/16 else 0
-
-theorem sum_w (P : (Fin 15 → Bool) → Prop) {dec : DecidablePred P} :
-    ∑ x, (if P x then w x else 0) =
-      ((Finset.univ.filter (fun a => P (code a))).card : ℝ) / 16 := by
-  have h1 := Finset.sum_subset (Finset.subset_univ (Finset.univ.image code))
-    (f := fun x => if P x then w x else 0) (by intro x _ hx; simp [w, hx])
-  rw [← h1]
-  rw [Finset.sum_congr rfl (g := fun x => if P x then (1/16 : ℝ) else 0)
-    (by intro x hx; simp [w, hx])]
-  rw [Finset.sum_image (fun a _ b _ h => code_inj h), ← Finset.sum_filter,
-    Finset.sum_const, nsmul_eq_mul]
-  ring
-
-noncomputable def F (y : EuclideanSpace ℝ (Fin 15)) : ℝ := (8 - ∑ i, y i) / Real.sqrt 15
-
-theorem sum_pt (x : Fin 15 → Bool) :
-    ∑ i, (pt x) i = ((Finset.univ.filter (fun i => x i = true)).card : ℝ) := by
-  simp [pt, Finset.sum_boole]
-
-theorem F_code (a : Fin 4 → Bool) :
-    F (pt (code a)) = if a = (fun _ => false) then 8 / Real.sqrt 15 else 0 := by
-  rw [F, sum_pt, c3 a]
-  split_ifs <;> simp
-
-theorem F_conv : ConvexOn ℝ Set.univ F := by
-  refine ⟨convex_univ, fun x _ y _ a b _ _ hab => ?_⟩
-  have hs : ∑ i, (a • x + b • y) i = a * ∑ i, x i + b * ∑ i, y i := by
-    simp [Finset.sum_add_distrib, Finset.mul_sum]
-  simp only [F, smul_eq_mul]
-  rw [hs, show a * ((8 - ∑ i, x i) / Real.sqrt 15) + b * ((8 - ∑ i, y i) / Real.sqrt 15) =
-    (8 * (a + b) - (a * ∑ i, x i + b * ∑ i, y i)) / Real.sqrt 15 by ring, hab, mul_one]
-
-theorem F_lip : LipschitzWith 1 F := by
-  refine LipschitzWith.of_dist_le_mul (fun y y' => ?_)
-  have h15 : (0 : ℝ) < Real.sqrt 15 := by positivity
-  rw [Real.dist_eq, EuclideanSpace.dist_eq, NNReal.coe_one, one_mul, F, F,
-    show (8 - ∑ i, y i) / Real.sqrt 15 - (8 - ∑ i, y' i) / Real.sqrt 15 =
-      (∑ i, (y' i - y i)) / Real.sqrt 15 by rw [Finset.sum_sub_distrib]; ring,
-    abs_div, abs_of_pos h15, div_le_iff₀ h15]
-  have hcs := sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := fun i => y' i - y i)
-  simp only [Finset.card_univ, Fintype.card_fin] at hcs
-  have e : ∑ i, dist (y i) (y' i) ^ 2 = ∑ i, (y' i - y i) ^ 2 := by
-    apply Finset.sum_congr rfl
+private theorem code_norm (a : Fin 8) : ‖pt (code a)‖ = if a = 0 then 0 else 2 := by
+  have hn : ‖pt (code a)‖^2 = ∑ i : Fin 7, if code a i then (1 : ℝ) else 0 := by
+    rw [EuclideanSpace.real_norm_sq_eq]
+    apply sum_congr rfl
     intro i _
-    rw [Real.dist_eq, sq_abs]
-    ring
-  rw [e, ← Real.sqrt_sq_eq_abs, ← Real.sqrt_mul (Finset.sum_nonneg (fun i _ => sq_nonneg _))]
-  apply Real.sqrt_le_sqrt
-  push_cast at hcs
-  linarith
+    cases h : code a i <;> simp [pt,h]
+  have hc : (∑ i : Fin 7, if code a i then (1 : ℝ) else 0) = if a = 0 then 0 else 4 := by
+    exact_mod_cast code_card a
+  rw [hc] at hn
+  split_ifs at hn ⊢ <;> nlinarith [norm_nonneg (pt (code a))]
 
-end OMA.P59886
+end OMA.X_mo_59886
 
-open OMA.P59886 OMA.S_mo_59886 in
+open OMA.X_mo_59886
+
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_59886.main) := by
+  classical
   intro h
-  have h15 : (0 : ℝ) < Real.sqrt 15 := by positivity
-  have h4 : Real.sqrt 15 < 4 := by rw [Real.sqrt_lt' (by norm_num)]; norm_num
-  have hbig : 2 < 8 / Real.sqrt 15 := by rw [lt_div_iff₀ h15]; linarith
-  have z0 : (Finset.univ.filter (fun a : Fin 4 → Bool => a = (fun _ => false))).card = 1 := by
-    decide +kernel
-  have z1 : (Finset.univ.filter (fun a : Fin 4 → Bool => ¬ a = (fun _ => false))).card = 15 := by
-    decide +kernel
-  have hw0 : ∀ x, 0 ≤ w x := by intro x; unfold w; split_ifs <;> norm_num
-  have hw1 : ∑ x, w x = 1 := by
-    have := sum_w (fun _ => True) (dec := fun _ => instDecidableTrue)
-    simp only [if_true] at this
-    rw [this]
-    simp <;> norm_num
-  have hind : ∀ (S : Finset (Fin 15)) (b : Fin 15 → Bool), S.card ≤ 2 →
-      ∑ x, (if ∀ i ∈ S, x i = b i then w x else 0) =
-        ∏ i ∈ S, ∑ x, (if x i = b i then w x else 0) := by
-    intro S b hS
-    rcases Nat.lt_or_ge S.card 2 with hlt | hge
-    · rcases Nat.lt_or_ge S.card 1 with hlt' | hge'
-      · have : S = ∅ := Finset.card_eq_zero.1 (show S.card = 0 by omega)
-        subst this
-        simpa using hw1
-      · obtain ⟨i, rfl⟩ := Finset.card_eq_one.1 (show S.card = 1 by omega)
-        simp
-    · obtain ⟨i, j, hij, rfl⟩ := Finset.card_eq_two.1 (show S.card = 2 by omega)
-      rw [Finset.prod_pair hij]
+  let w (x : Fin 7 → Bool) : ℝ := ∑ a : Fin 8, if code a = x then 1/8 else 0
+  have hmass (P : (Fin 7 → Bool) → Prop) [DecidablePred P] :
+      (∑ x, if P x then w x else 0) =
+        ((univ : Finset (Fin 8)).filter (fun a => P (code a))).card / (8 : ℝ) := by
+    calc
+      _ = ∑ x, ∑ a : Fin 8, if code a = x then (if P x then (1:ℝ)/8 else 0) else 0 := by
+        apply sum_congr rfl
+        intro x _
+        by_cases hp : P x
+        · simp [w,hp]
+        · simp [w,hp]
+      _ = ∑ a : Fin 8, ∑ x, if code a = x then (if P x then (1:ℝ)/8 else 0) else 0 := sum_comm
+      _ = ∑ a : Fin 8, if P (code a) then (1:ℝ)/8 else 0 := by simp
+      _ = _ := by rw [← sum_filter]; simp [div_eq_mul_inv, nsmul_eq_mul]
+  have hnon (x : Fin 7 → Bool) : 0 ≤ w x := sum_nonneg fun a _ => by split <;> norm_num
+  have htot : ∑ x, w x = 1 := by
+    simpa using hmass (fun _ => True)
+  have hmarg (i : Fin 7) (b : Bool) : (∑ x, if x i = b then w x else 0) = 1/2 := by
+    rw [hmass (fun x => x i = b), marginal]
+    norm_num
+  have htwo (s : Finset (Fin 7)) (b : Fin 7 → Bool) (hs : s.card ≤ 2) :
+      (∑ x, if ∀ i ∈ s, x i = b i then w x else 0) =
+        ∏ i ∈ s, ∑ x, if x i = b i then w x else 0 := by
+    have hcases : s.card = 0 ∨ s.card = 1 ∨ s.card = 2 := by omega
+    rcases hcases with hz | ho | ht
+    · obtain rfl := card_eq_zero.mp hz
+      simp [htot]
+    · obtain ⟨i,rfl⟩ := card_eq_one.mp ho
+      simp
+    · obtain ⟨i,j,hij,rfl⟩ := card_eq_two.mp ht
       simp only [Finset.mem_insert, Finset.mem_singleton, forall_eq_or_imp, forall_eq]
-      rw [sum_w, sum_w, sum_w]
-      have e1 := c1 i (b i)
-      have e2 := c1 j (b j)
-      have e3 := c2 i j hij (b i) (b j)
-      simp only [e1, e2, e3]
+      rw [hmass (fun x => x i = b i ∧ x j = b j), pair_marginal i j (b i) (b j) hij, prod_insert (by simpa using hij)]
+      simp [hmarg]
       norm_num
-  have hM1 : (1 / 2 : ℝ) ≤ ∑ x, (if F (pt x) ≤ 0 then w x else 0) := by
-    rw [sum_w]
-    rw [Finset.filter_congr (q := fun a => ¬ a = (fun _ => false)) (by
-      intro a _
-      rw [F_code]
-      split_ifs with ha
-      · simp only [ha, not_true_eq_false, iff_false, not_le]; positivity
-      · simp [ha])]
-    rw [z1]; norm_num
-  have hM2 : (1 / 2 : ℝ) ≤ ∑ x, (if 0 ≤ F (pt x) then w x else 0) := by
-    rw [sum_w]
-    rw [Finset.filter_congr (q := fun _ => True) (by
-      intro a _
-      rw [F_code]
-      split_ifs <;> simp [h15.le, div_nonneg])]
-    simp <;> norm_num
-  have hc := h 15 2 le_rfl w hw0 hw1 hind F F_conv F_lip 0 hM1 hM2 2 (by norm_num)
-  rw [sum_w] at hc
-  rw [Finset.filter_congr (q := fun a => a = (fun _ => false)) (by
-    intro a _
-    rw [F_code]
-    split_ifs with ha
-    · simp only [ha, sub_zero, iff_true]; rw [abs_of_pos (by positivity)]; exact hbig
-    · simp [ha])] at hc
-  rw [z0] at hc
-  have he1 := Real.exp_one_gt_d9
-  have he4 : Real.exp 4 = Real.exp 1 ^ 4 := by rw [← Real.exp_nat_mul]; norm_num
-  have hpos := Real.exp_pos 4
-  have hexp : Real.exp (-(2 : ℝ) ^ 2) = (Real.exp 4)⁻¹ := by
-    rw [← Real.exp_neg]; norm_num
-  rw [hexp] at hc
-  have h54 : 32 < Real.exp 4 := by
-    rw [he4]
-    have h3 : (2.7 : ℝ) < Real.exp 1 := by linarith
-    have := pow_lt_pow_left₀ h3 (by norm_num) (show (4 : ℕ) ≠ 0 by norm_num)
-    norm_num at this
-    linarith
-  have : 2 * (Real.exp 4)⁻¹ < 1 / 16 := by
-    rw [← div_eq_mul_inv, div_lt_iff₀ hpos]; linarith
-  norm_num at hc
+  have hmed₁ : (1/2 : ℝ) ≤ ∑ x, if ‖pt x‖ ≤ 2 then w x else 0 := by
+    rw [hmass]
+    have hA : ((univ : Finset (Fin 8)).filter fun a => ‖pt (code a)‖ ≤ 2) = univ := by
+      ext a
+      simp only [mem_filter,mem_univ,true_and,code_norm]
+      split <;> norm_num
+    rw [hA]
+    norm_num
+  have hmed₂ : (1/2 : ℝ) ≤ ∑ x, if 2 ≤ ‖pt x‖ then w x else 0 := by
+    rw [hmass]
+    have hA : ((univ : Finset (Fin 8)).filter fun a => 2 ≤ ‖pt (code a)‖) = univ.erase 0 := by
+      ext a
+      simp only [mem_filter,mem_erase,mem_univ,and_true,true_and,code_norm]
+      split <;> simp_all
+    rw [hA,card_erase_of_mem (mem_univ _)]
+    norm_num
+  have htail := h 7 2 (by decide) w hnon htot htwo norm
+    (convexOn_norm convex_univ) lipschitzWith_one_norm 2 hmed₁ hmed₂ (7/4) (by norm_num)
+  have hpos : 1 ≤ ((univ : Finset (Fin 8)).filter fun a => (7/4 : ℝ) < |‖pt (code a)‖-2|).card := by
+    apply card_pos.mpr
+    refine ⟨0,mem_filter.mpr ⟨mem_univ _,?_⟩⟩
+    norm_num [code_norm]
+  rw [hmass] at htail
+  have hlo : (1:ℝ)/8 ≤ 2 * Real.exp (-((7/4 : ℝ)^2)) :=
+    (div_le_div_of_nonneg_right (by exact_mod_cast hpos) (by norm_num)).trans htail
+  have he : 16 < Real.exp ((7/4 : ℝ)^2) := by
+    have hl := Real.sum_le_exp_of_nonneg (show (0:ℝ) ≤ 3 by norm_num) 5
+    have h16 : (16 : ℝ) < ∑ i ∈ range 5, (3 : ℝ)^i / (i.factorial : ℝ) := by norm_num [sum_range_succ]
+    exact (h16.trans_le hl).trans (Real.exp_lt_exp.mpr (by norm_num))
+  rw [Real.exp_neg, ← div_eq_mul_inv] at hlo
+  have hh := (le_div_iff₀ (Real.exp_pos _)).mp hlo
   linarith

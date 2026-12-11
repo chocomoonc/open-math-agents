@@ -14,16 +14,10 @@ theorem OMA.solution : type_of% @OMA.S_mo_229756.main := by
     apply Subset.antisymm
     · exact div_subset_iff.mpr fun x hx y hy ↦ H.div_mem (hKH hx) (hKH hy)
     · intro g hg
-      have htranslate : g • K ⊆ (H : Set G) := by
-        rintro _ ⟨x, hx, rfl⟩
-        exact H.mul_mem hg (hKH hx)
-      have hmeet : ¬ Disjoint (g • K) K := by
-        intro hd
-        have hbound := measure_mono (μ := μ) (union_subset htranslate hKH)
-        rw [measure_union hd hK.measurableSet, measure_smul] at hbound
-        have htooLarge := ENNReal.add_lt_add hlarge hlarge
-        rw [ENNReal.add_halves] at htooLarge
-        exact htooLarge.not_ge hbound
+      have hmeet : ¬ Disjoint (g • K) K := fun hd => by
+        have h := measure_mono (μ := μ) (union_subset (s := g • K) (by rintro _ ⟨x, hx, rfl⟩; exact H.mul_mem hg (hKH hx)) hKH)
+        rw [measure_union hd hK.measurableSet, measure_smul] at h
+        exact (ENNReal.add_lt_add hlarge hlarge).not_ge (h.trans_eq (ENNReal.add_halves _).symm)
       obtain ⟨y, hy, hyK⟩ := not_disjoint_iff.mp hmeet
       obtain ⟨x, hxK, rfl⟩ := mem_smul_set.mp hy
       exact mem_div.mpr ⟨g * x, hyK, x, hxK, mul_div_cancel_right _ _⟩

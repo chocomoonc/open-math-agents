@@ -1,38 +1,34 @@
 import OMAStatements.S_mo_348654
 
-open OMA.S_mo_348654 (axisRotation)
-open scoped Matrix
-
-private theorem continuousRotation (a : ℝ) : Continuous (fun t : ℝ => axisRotation (t*a)) := by
-  apply continuous_pi
-  intro i
-  apply continuous_pi
-  intro j
-  fin_cases i <;> fin_cases j <;> simp [axisRotation, Matrix.cons_val_two, Matrix.vecHead, Matrix.vecTail,
-      Function.comp_apply, Fin.succ_zero_eq_one] <;> fun_prop
-
-private theorem ortho (θ : ℝ) : (axisRotation θ)ᵀ * axisRotation θ = 1 := by
+theorem OMA.X_mo_348654.mul (a b : ℝ) :
+    OMA.S_mo_348654.axisRotation a * OMA.S_mo_348654.axisRotation b =
+      OMA.S_mo_348654.axisRotation (a + b) := by
   ext i j
   fin_cases i <;> fin_cases j <;>
-    norm_num [axisRotation, Matrix.cons_val_two, Matrix.vecHead, Matrix.vecTail,
-      Function.comp_apply, Fin.succ_zero_eq_one, Matrix.mul_apply, Fin.sum_univ_three, Matrix.one_apply] <;>
-    nlinarith only [Real.sin_sq_add_cos_sq θ]
+    simp [OMA.S_mo_348654.axisRotation, Matrix.mul_apply, Fin.sum_univ_three, Real.cos_add,
+      Real.sin_add] <;> ring
 
-private theorem detRotation (θ : ℝ) : (axisRotation θ).det = 1 := by
-  rw [Matrix.det_fin_three]
-  norm_num [axisRotation, Matrix.cons_val_two, Matrix.vecHead, Matrix.vecTail,
-      Function.comp_apply, Fin.succ_zero_eq_one]
-  nlinarith only [Real.sin_sq_add_cos_sq θ]
+open Matrix in
+theorem OMA.X_mo_348654.orth (a : ℝ) :
+    (OMA.S_mo_348654.axisRotation a)ᵀ * OMA.S_mo_348654.axisRotation a = 1 := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [OMA.S_mo_348654.axisRotation, Matrix.mul_apply, Fin.sum_univ_three, Matrix.one_apply] <;>
+    nlinarith [Real.sin_sq_add_cos_sq a]
 
+theorem OMA.X_mo_348654.det (a : ℝ) : (OMA.S_mo_348654.axisRotation a).det = 1 := by
+  simp [OMA.S_mo_348654.axisRotation, Matrix.det_fin_three]
+  nlinarith [Real.sin_sq_add_cos_sq a]
+
+theorem OMA.X_mo_348654.cont (α : ℝ) : Continuous (fun t : ℝ => OMA.S_mo_348654.axisRotation (t * α)) := by
+  unfold OMA.S_mo_348654.axisRotation
+  refine continuous_pi fun i => continuous_pi fun j => ?_
+  fin_cases i <;> fin_cases j <;> simp <;> fun_prop
+
+open Matrix in
 theorem OMA.solution : type_of% @OMA.S_mo_348654.main := by
   intro α β
-  refine ⟨continuousRotation α, continuousRotation β, ?_, ?_⟩
-  · ext i j
-    fin_cases i <;> fin_cases j <;> norm_num [axisRotation, Matrix.cons_val_two, Matrix.vecHead, Matrix.vecTail,
-      Function.comp_apply, Fin.succ_zero_eq_one, Matrix.one_apply]
-  · intro t
-    refine ⟨ortho _, detRotation _, ortho _, detRotation _, ?_⟩
-    ext i j
-    fin_cases i <;> fin_cases j <;>
-      norm_num [axisRotation, Matrix.cons_val_two, Matrix.vecHead, Matrix.vecTail,
-      Function.comp_apply, Fin.succ_zero_eq_one, Matrix.mul_apply, Fin.sum_univ_three] <;> ring
+  refine ⟨OMA.X_mo_348654.cont α, OMA.X_mo_348654.cont β, ?_, fun t => ⟨OMA.X_mo_348654.orth _,
+    OMA.X_mo_348654.det _, OMA.X_mo_348654.orth _, OMA.X_mo_348654.det _, ?_⟩⟩
+  · ext i j; fin_cases i <;> fin_cases j <;> simp [OMA.S_mo_348654.axisRotation]
+  · rw [OMA.X_mo_348654.mul, OMA.X_mo_348654.mul, add_comm]

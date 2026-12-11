@@ -1,376 +1,378 @@
 import OMAStatements.S_mo_349926
-import Mathlib
 
-namespace OMA.Aux349926
+-- Agent: codex
+-- Model: gpt-6.2
 
-open Finset
+open scoped BigOperators commutatorElement
 
-open scoped commutatorElement
+namespace MO349926
+
+-- A nontrivial coordinate of a central coset forces the whole factor into the kernel.
+theorem center_quotient_pi {I S : Type} [Fintype I] [Group S] [IsSimpleGroup S]
+    (hc : Subgroup.center S = ⊥) (N : Subgroup (I → S)) [hN : N.Normal] :
+    Subgroup.center ((I → S) ⧸ N) = ⊥ := by
+  classical
+  refine le_antisymm ?_ bot_le
+  intro x
+  induction x using QuotientGroup.induction_on with
+  | H g =>
+    intro hg
+    let φ := QuotientGroup.mk' N
+    have hcomm (s : I → S) : s * g * s⁻¹ * g⁻¹ ∈ N := by
+      apply (QuotientGroup.eq_one_iff (N := N) _).mp
+      change φ (s * g * s⁻¹ * g⁻¹) = 1
+      simp only [map_mul, map_inv]
+      have h : φ s * φ g = φ g * φ s := Subgroup.mem_center_iff.mp hg (φ s)
+      rw [h]
+      simp [mul_assoc]
+    have hcoord (j : I) : Pi.mulSingle j (g j) ∈ N := by
+      by_cases hj : g j = 1
+      · simp [hj]
+      let f : S →* (I → S) := MonoidHom.mulSingle (fun _ : I => S) j
+      obtain ⟨t, ht⟩ : ∃ t : S, t * g j ≠ g j * t := by
+        by_contra! h
+        have hm : g j ∈ Subgroup.center S := Subgroup.mem_center_iff.mpr h
+        exact hj (by simpa [hc] using hm)
+      let u := t * g j * t⁻¹ * (g j)⁻¹
+      have hu : u ≠ 1 := by
+        intro hh
+        apply ht
+        have h := congrArg (fun z : S => z * g j * t) hh
+        simpa [u, mul_assoc] using h
+      have hF : f u = f t * g * (f t)⁻¹ * g⁻¹ := by
+        ext i
+        by_cases hi : i = j
+        · subst i
+          simp [u, f]
+        · simp [f, hi]
+      have hmem : u ∈ N.comap f := by
+        change f u ∈ N
+        rw [hF]
+        exact hcomm (f t)
+      have htop : N.comap f = ⊤ := by
+        rcases (hN.comap f).eq_bot_or_eq_top with h | h
+        · exact (hu (by simpa [h] using hmem)).elim
+        · exact h
+      change g j ∈ N.comap f
+      simp [htop]
+    have hmem : g ∈ N := by
+      rw [← Finset.noncommProd_mulSingle g]
+      exact Subgroup.noncommProd_mem _ _ fun j _ => hcoord j
+    exact Subgroup.mem_bot.mpr ((QuotientGroup.eq_one_iff (N := N) g).mpr hmem)
 
 abbrev A5 := alternatingGroup (Fin 5)
 
-abbrev S (m : ℕ) := Fin m → A5
+abbrev Index (n : ℕ) := Option ((Fin n → A5) × (Fin n → A5))
 
-instance instFact7 : Fact (Nat.Prime 7) := ⟨by norm_num⟩
+theorem matching_coords (n : ℕ) (a b : Fin n → Index n → A5) :
+    ∃ j k : Index n, j ≠ k ∧
+      (∀ i, a i j = a i k) ∧ ∀ i, b i j = b i k := by
+  classical
+  let profile : Index n → ((Fin n → A5) × (Fin n → A5)) :=
+    fun j => (fun i => a i j, fun i => b i j)
+  have hn : ¬ Function.Injective profile := by
+    intro h
+    have hc := Fintype.card_le_of_injective profile h
+    change Fintype.card (Option ((Fin n → A5) × (Fin n → A5))) ≤ _ at hc
+    rw [Fintype.card_option] at hc
+    omega
+  obtain ⟨j, k, heq, hne⟩ := Function.not_injective_iff.mp hn
+  exact ⟨j, k, hne, fun i => congrArg (fun u => u.1 i) heq,
+    fun i => congrArg (fun u => u.2 i) heq⟩
 
-structure G (m : ℕ) where
-  v : S m → ZMod 7
-  s : S m
-  hv : ∑ x, v x = 0
 
-variable {m : ℕ}
+section Regular
 
-lemma G.ext' {a b : G m} (h1 : a.v = b.v) (h2 : a.s = b.s) : a = b := by
-  cases a
-  cases b
-  simp only at h1 h2
-  subst h1
-  subst h2
-  rfl
+variable (Q : Type) [Fintype Q]
 
-lemma sum_shift (w : S m → ZMod 7) (t : S m) : ∑ x, w (t * x) = ∑ x, w x :=
-  Fintype.sum_equiv (Equiv.mulLeft t) _ _ (fun _ => rfl)
+-- This modulus makes multiplication by the group order equal to negation.
+abbrev Coeff := ZMod (Fintype.card Q + 1)
 
-instance instMulG : Mul (G m) := ⟨fun a b => ⟨fun x => a.v x + b.v (a.s⁻¹ * x), a.s * b.s, by
-  rw [Finset.sum_add_distrib, a.hv, sum_shift b.v, b.hv, add_zero]⟩⟩
-
-instance instOneG : One (G m) := ⟨⟨fun _ => 0, 1, by simp⟩⟩
-
-instance instInvG : Inv (G m) := ⟨fun a => ⟨fun x => - a.v (a.s * x), a.s⁻¹, by
-  rw [Finset.sum_neg_distrib, sum_shift a.v, a.hv, neg_zero]⟩⟩
-
-instance instGroupG : Group (G m) := Group.ofLeftAxioms
-  (fun a b c => G.ext' (funext fun x => by
-    show a.v x + b.v (a.s⁻¹ * x) + c.v ((a.s * b.s)⁻¹ * x) =
-      a.v x + (b.v (a.s⁻¹ * x) + c.v (b.s⁻¹ * (a.s⁻¹ * x)))
-    rw [mul_inv_rev, mul_assoc, add_assoc]) (mul_assoc _ _ _))
-  (fun a => G.ext' (funext fun x => by
-    show (0 : ZMod 7) + a.v ((1 : S m)⁻¹ * x) = a.v x
-    rw [inv_one, one_mul, zero_add]) (one_mul _))
-  (fun a => G.ext' (funext fun x => by
-    show - a.v (a.s * x) + a.v ((a.s⁻¹)⁻¹ * x) = 0
-    rw [inv_inv, neg_add_cancel]) (inv_mul_cancel _))
-
-lemma mul_v (a b : G m) (x : S m) : (a * b).v x = a.v x + b.v (a.s⁻¹ * x) := rfl
-lemma mul_s (a b : G m) : (a * b).s = a.s * b.s := rfl
-lemma one_v (x : S m) : (1 : G m).v x = 0 := rfl
-lemma one_s : (1 : G m).s = 1 := rfl
-lemma inv_v (a : G m) (x : S m) : a⁻¹.v x = - a.v (a.s * x) := rfl
-lemma inv_s (a : G m) : a⁻¹.s = a.s⁻¹ := rfl
-
-instance instFiniteG : Finite (G m) :=
-  Finite.of_injective (fun a : G m => (a.v, a.s))
-    (fun _ _ h => G.ext' (congrArg Prod.fst h) (congrArg Prod.snd h))
-
-lemma card_ne : (Fintype.card (S m) : ZMod 7) ≠ 0 := by
-  rw [Ne, ZMod.natCast_eq_zero_iff]
-  intro h
-  have h60 : Fintype.card A5 = 60 := by
-    rw [card_alternatingGroup, Fintype.card_fin]
-    rfl
-  have h1 : Fintype.card (S m) = 60 ^ m := by
-    rw [Fintype.card_fun, h60, Fintype.card_fin]
-  rw [h1] at h
-  have h2 : 7 ∣ 60 := Nat.Prime.dvd_of_dvd_pow (by norm_num) h
-  omega
-
-def ofS (t : S m) : G m := ⟨fun _ => 0, t, by simp⟩
-
-def TH (H : Subgroup (G m)) : AddSubgroup (S m → ZMod 7) where
-  carrier := {w | ∃ h : ∑ x, w x = 0, (⟨w, 1, h⟩ : G m) ∈ H}
-  zero_mem' := ⟨by simp, H.one_mem⟩
+def aug : AddSubgroup (Q → Coeff Q) where
+  carrier := {v | ∑ x, v x = 0}
+  zero_mem' := by simp
   add_mem' := by
-    rintro a b ⟨ha, ha'⟩ ⟨hb, hb'⟩
-    refine ⟨by simp [Finset.sum_add_distrib, ha, hb], ?_⟩
-    have h := H.mul_mem ha' hb'
-    have e : (⟨a + b, 1, by simp [Finset.sum_add_distrib, ha, hb]⟩ : G m) =
-        (⟨a, 1, ha⟩ : G m) * ⟨b, 1, hb⟩ :=
-      G.ext' (funext fun x => by
-        show a x + b x = a x + b ((1 : S m)⁻¹ * x)
-        rw [inv_one, one_mul]) (by
-        show (1 : S m) = 1 * 1
-        rw [one_mul])
-    rw [e]
-    exact h
+    intro a b ha hb
+    change (∑ x : Q, (a x + b x)) = 0
+    rw [Finset.sum_add_distrib, show (∑ x, a x) = 0 from ha,
+      show (∑ x, b x) = 0 from hb, add_zero]
   neg_mem' := by
-    rintro a ⟨ha, ha'⟩
-    refine ⟨by simp [Finset.sum_neg_distrib, ha], ?_⟩
-    have h := H.inv_mem ha'
-    have e : (⟨-a, 1, by simp [Finset.sum_neg_distrib, ha]⟩ : G m) = (⟨a, 1, ha⟩ : G m)⁻¹ :=
-      G.ext' (funext fun x => by
-        show - a x = - a ((1 : S m) * x)
-        rw [one_mul]) (by
-        show (1 : S m) = 1⁻¹
-        rw [inv_one])
-    rw [e]
-    exact h
+    intro a ha
+    change (∑ x, -a x) = 0
+    rw [Finset.sum_neg_distrib, show (∑ x, a x) = 0 from ha, neg_zero]
 
-lemma avg (T : AddSubgroup (S m → ZMod 7)) (u : S m → ZMod 7) (hu : ∑ x, u x = 0)
-    (h : ∀ t : S m, (fun x => u x - u (t⁻¹ * x)) ∈ T) : u ∈ T := by
-  have hsum : (∑ t : S m, fun x => u x - u (t⁻¹ * x)) =
-      fun x => (Fintype.card (S m) : ZMod 7) * u x := by
+abbrev V := aug Q
+
+theorem sum_zero (v : V Q) : ∑ x, (v : Q → Coeff Q) x = 0 := v.property
+
+theorem card_smul (v : V Q) : Fintype.card Q • v = -v := by
+  apply Subtype.ext
+  funext x
+  change Fintype.card Q • v.val x = -v.val x
+  have hc : (Fintype.card Q : Coeff Q) = -1 := by
+    have h := ZMod.natCast_self' (Fintype.card Q)
+    exact eq_neg_of_add_eq_zero_left h
+  rw [nsmul_eq_mul, hc, neg_one_mul]
+
+variable [Group Q]
+
+def translate (g : Q) (v : V Q) : V Q :=
+  ⟨fun x => v.val (g⁻¹ * x), by
+    change (∑ x, v.val (g⁻¹ * x)) = 0
+    exact (Equiv.sum_comp (Equiv.mulLeft g⁻¹) v.val).trans (sum_zero Q v)⟩
+
+def translation (g : Q) : V Q ≃+ V Q where
+  toFun := translate Q g
+  invFun := translate Q g⁻¹
+  left_inv v := by
+    apply Subtype.ext
     funext x
-    rw [Finset.sum_apply, Finset.sum_sub_distrib]
-    have h2 : ∑ t : S m, u (t⁻¹ * x) = 0 := by
-      rw [← hu]
-      exact Fintype.sum_equiv ((Equiv.inv (S m)).trans (Equiv.mulRight x)) _ _ (fun _ => rfl)
-    rw [h2, sub_zero, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-  have hc : (Fintype.card (S m) : ZMod 7) ≠ 0 := card_ne
-  have hmem : (fun x => (Fintype.card (S m) : ZMod 7) * u x) ∈ T := by
-    rw [← hsum]
-    exact T.sum_mem (fun t _ => h t)
-  have e : u = ((Fintype.card (S m) : ZMod 7)⁻¹).val •
-      (fun x => (Fintype.card (S m) : ZMod 7) * u x) := by
+    change v.val (g⁻¹ * ((g⁻¹)⁻¹ * x)) = v.val x
+    simp [← mul_assoc]
+  right_inv v := by
+    apply Subtype.ext
     funext x
-    rw [Pi.smul_apply, nsmul_eq_mul, ZMod.natCast_zmod_val, ← mul_assoc, inv_mul_cancel₀ hc,
-      one_mul]
-  rw [e]
-  exact T.nsmul_mem hmem _
+    change v.val ((g⁻¹)⁻¹ * (g⁻¹ * x)) = v.val x
+    simp [← mul_assoc]
+  map_add' _ _ := rfl
 
-lemma ofS_v (t x : S m) : (ofS t : G m).v x = 0 := rfl
-lemma ofS_s (t : S m) : (ofS t : G m).s = t := rfl
+def action : Q →* MulAut (Multiplicative (V Q)) where
+  toFun g := (translation Q g).toMultiplicative
+  map_one' := by
+    ext v x
+    change (Multiplicative.toAdd v).val ((1 : Q)⁻¹ * x) = (Multiplicative.toAdd v).val x
+    simp
+  map_mul' g h := by
+    ext v x
+    change (Multiplicative.toAdd v).val ((g * h)⁻¹ * x) =
+      (Multiplicative.toAdd v).val (h⁻¹ * (g⁻¹ * x))
+    simp [mul_assoc]
 
-lemma comm_v (a : G m) (ha : a.s = 1) (t : S m) (x : S m) :
-    (a * ofS t * a⁻¹ * (ofS t)⁻¹).v x = a.v x - a.v (t⁻¹ * x) := by
-  simp only [mul_v, mul_s, inv_v, inv_s, ha, ofS_v, ofS_s, one_mul, inv_one, add_zero, neg_zero]
-  ring
+abbrev Product := SemidirectProduct (Multiplicative (V Q)) Q (action Q)
 
-lemma comm_s (a : G m) (ha : a.s = 1) (t : S m) :
-    (a * ofS t * a⁻¹ * (ofS t)⁻¹).s = 1 := by
-  simp only [mul_s, inv_s, ha, ofS_s, one_mul, inv_one, mul_one, mul_inv_cancel]
+theorem sum_translate (v : V Q) : (∑ g : Q, translate Q g v) = 0 := by
+  classical
+  apply Subtype.ext
+  funext x
+  have hs : (∑ g : Q, v.val (g⁻¹ * x)) = 0 :=
+    (((Equiv.inv Q).trans (Equiv.mulRight x)).sum_comp v.val).trans (sum_zero Q v)
+  change ((aug Q).subtype (∑ g : Q, translate Q g v)) x = 0
+  rw [map_sum, Finset.sum_apply]
+  exact hs
 
-def v0 (m : ℕ) : S m → ZMod 7 :=
-  fun x => if x = 1 then (Fintype.card (S m) : ZMod 7) - 1 else -1
+-- Sum the differences over the whole group to recover the negative of the vector.
+theorem mem_of_differences (K : AddSubgroup (V Q)) (v : V Q)
+    (hv : ∀ h : Q, v - translate Q h v ∈ K) : v ∈ K := by
+  classical
+  have hs := K.sum_mem (t := Finset.univ) (fun h _ => hv h)
+  rw [Finset.sum_sub_distrib, sum_translate Q, sub_zero, Finset.sum_const,
+    Finset.card_univ, card_smul Q] at hs
+  exact K.neg_mem_iff.mp hs
 
-lemma v0_sum : ∑ x, v0 m x = 0 := by
-  have h : ∀ x, v0 m x = (if x = 1 then (Fintype.card (S m) : ZMod 7) else 0) - 1 := by
-    intro x
-    unfold v0
-    split_ifs <;> ring
-  simp only [h, Finset.sum_sub_distrib, Finset.sum_ite_eq', Finset.mem_univ, if_true,
-    Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one, sub_self]
+end Regular
 
-def g0 (m : ℕ) : G m := ⟨v0 m, 1, v0_sum⟩
 
-lemma g0_mem : g0 m ∈ commutator (G m) := by
-  have h := avg (TH (commutator (G m))) (v0 m) v0_sum (fun t => by
-    have hsum : ∑ x, (v0 m x - v0 m (t⁻¹ * x)) = 0 := by
-      rw [Finset.sum_sub_distrib, sum_shift (v0 m), sub_self]
-    refine ⟨hsum, ?_⟩
-    have e : (⟨fun x => v0 m x - v0 m (t⁻¹ * x), 1, hsum⟩ : G m) = ⁅g0 m, ofS t⁆ := by
-      rw [commutatorElement_def]
-      exact G.ext' (funext fun x => (comm_v (g0 m) rfl t x).symm) (comm_s (g0 m) rfl t).symm
-    rw [e]
-    exact Subgroup.commutator_mem_commutator (Subgroup.mem_top _) (Subgroup.mem_top _))
-  obtain ⟨_, hmem⟩ := h
-  exact hmem
+section Quotient
 
-def Lam (j k : Fin m) (y : S m) (w : S m → ZMod 7) : ZMod 7 :=
-  ∑ d ∈ Finset.univ.filter (fun d : S m => d j = d k), (w d - w (d * y))
+variable (Q : Type) [Group Q] [Fintype Q]
 
-lemma Lam_mul (j k : Fin m) (y : S m) (a b : G m) (ha : a.s j = a.s k) :
-    Lam j k y (a * b).v = Lam j k y a.v + Lam j k y b.v := by
-  unfold Lam
-  have h1 : ∑ d ∈ Finset.univ.filter (fun d : S m => d j = d k),
-      (b.v (a.s⁻¹ * d) - b.v (a.s⁻¹ * (d * y))) =
-      ∑ d ∈ Finset.univ.filter (fun d : S m => d j = d k), (b.v d - b.v (d * y)) := by
-    refine Finset.sum_equiv (Equiv.mulLeft a.s⁻¹) ?_ ?_
-    · intro d
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.coe_mulLeft, Pi.mul_apply,
-        Pi.inv_apply]
-      rw [ha]
-      exact (mul_right_inj _).symm
-    · intro d _
-      simp only [Equiv.coe_mulLeft, mul_assoc]
-  rw [← h1, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun d _ => ?_
-  rw [mul_v, mul_v]
-  ring
+abbrev left (v : V Q) : Product Q := SemidirectProduct.inl (Multiplicative.ofAdd v)
 
-lemma Lam_one (j k : Fin m) (y : S m) : Lam j k y (1 : G m).v = 0 := by
-  unfold Lam
-  exact Finset.sum_eq_zero (fun d _ => by rw [one_v, one_v, sub_zero])
+abbrev right (h : Q) : Product Q := SemidirectProduct.inr h
 
-def PD (j k : Fin m) (y : S m) : Submonoid (G m) where
-  carrier := {g | g.s j = g.s k ∧ Lam j k y g.v = 0}
-  mul_mem' := by
-    rintro a b ⟨ha, ha'⟩ ⟨hb, hb'⟩
-    exact ⟨by rw [mul_s, Pi.mul_apply, Pi.mul_apply, ha, hb],
-      by rw [Lam_mul j k y a b ha, ha', hb', add_zero]⟩
-  one_mem' := ⟨rfl, Lam_one j k y⟩
-
-lemma comm_PD (j k : Fin m) (y : S m) (a b : G m) (ha : a.s j = a.s k) (hb : b.s j = b.s k) :
-    a * b * a⁻¹ * b⁻¹ ∈ PD j k y := by
-  have hinv : ∀ c : G m, c.s j = c.s k → Lam j k y c⁻¹.v = - Lam j k y c.v := by
-    intro c hc
-    have h1 := Lam_mul j k y c c⁻¹ hc
-    rw [mul_inv_cancel, Lam_one] at h1
-    exact eq_neg_of_add_eq_zero_right h1.symm
-  have hab : (a * b).s j = (a * b).s k := by rw [mul_s, Pi.mul_apply, Pi.mul_apply, ha, hb]
-  have haba : (a * b * a⁻¹).s j = (a * b * a⁻¹).s k := by
-    rw [mul_s, Pi.mul_apply, Pi.mul_apply, hab, inv_s, Pi.inv_apply, Pi.inv_apply, ha]
-  refine ⟨by rw [mul_s, Pi.mul_apply, Pi.mul_apply, haba, inv_s, Pi.inv_apply, Pi.inv_apply, hb],
-    ?_⟩
-  rw [Lam_mul j k y _ _ haba, Lam_mul j k y _ _ hab, Lam_mul j k y _ _ ha, hinv a ha, hinv b hb]
-  ring
-
-lemma Lam_g0 (j k : Fin m) (y : S m) (hy : y j ≠ y k) :
-    Lam j k y (g0 m).v = (Fintype.card (S m) : ZMod 7) := by
-  unfold Lam
-  have h1 : ∀ d ∈ Finset.univ.filter (fun d : S m => d j = d k),
-      (g0 m).v d - (g0 m).v (d * y) = if d = 1 then (Fintype.card (S m) : ZMod 7) else 0 := by
-    intro d hd
-    have hdjk : d j = d k := (Finset.mem_filter.1 hd).2
-    have hne : d * y ≠ 1 := by
-      intro h
-      have hj := congrFun h j
-      have hk := congrFun h k
-      rw [Pi.mul_apply, Pi.one_apply] at hj hk
-      apply hy
-      rw [hdjk] at hj
-      exact mul_left_cancel (hj.trans hk.symm)
-    show v0 m d - v0 m (d * y) = _
-    unfold v0
-    rw [if_neg hne]
-    split_ifs <;> ring
-  rw [Finset.sum_congr rfl h1, Finset.sum_ite_eq', if_pos]
-  exact Finset.mem_filter.2 ⟨Finset.mem_univ _, rfl⟩
-
-lemma not_prod (n : ℕ) (hm : Fintype.card ((Fin n → A5) × (Fin n → A5)) < m)
-    (a b : Fin n → G m) :
-    g0 m ≠ (List.ofFn fun i => a i * b i * (a i)⁻¹ * (b i)⁻¹).prod := by
-  intro h
-  obtain ⟨j, k, hjk, hkey⟩ := Fintype.exists_ne_map_eq_of_card_lt
-    (fun j : Fin m => ((fun i => (a i).s j), (fun i => (b i).s j)))
-    (by rw [Fintype.card_fin]; exact hm)
-  have ha : ∀ i, (a i).s j = (a i).s k := fun i => congrFun (congrArg Prod.fst hkey) i
-  have hb : ∀ i, (b i).s j = (b i).s k := fun i => congrFun (congrArg Prod.snd hkey) i
-  obtain ⟨t, ht⟩ := exists_ne (1 : A5)
-  have hy : (Pi.mulSingle j t : S m) j ≠ (Pi.mulSingle j t : S m) k := by
-    rw [Pi.mulSingle_eq_same, Pi.mulSingle_eq_of_ne hjk.symm]
-    exact ht
-  have hP : (List.ofFn fun i => a i * b i * (a i)⁻¹ * (b i)⁻¹).prod ∈
-      PD j k (Pi.mulSingle j t) := by
-    apply Submonoid.list_prod_mem
-    intro x hx
-    obtain ⟨i, rfl⟩ := (List.mem_ofFn' _ _).1 hx
-    exact comm_PD j k _ (a i) (b i) (ha i) (hb i)
-  rw [← h] at hP
-  have h2 := hP.2
-  rw [Lam_g0 j k _ hy] at h2
-  exact card_ne h2
-
-lemma comm_mem_of_center (N : Subgroup (G m)) [N.Normal] (z : G m)
-    (hq : (z : G m ⧸ N) ∈ Subgroup.center (G m ⧸ N)) (g : G m) : z * g * z⁻¹ * g⁻¹ ∈ N := by
-  rw [← QuotientGroup.eq_one_iff]
-  have h := Subgroup.mem_center_iff.1 hq (g : G m ⧸ N)
-  rw [QuotientGroup.mk_mul, QuotientGroup.mk_mul, QuotientGroup.mk_mul, QuotientGroup.mk_inv,
-    QuotientGroup.mk_inv, ← h]
+theorem left_sub_translate (v : V Q) (h : Q) :
+    left Q (v - translate Q h v) = ⁅left Q v, right Q h⁆ := by
+  rw [sub_eq_add_neg]
+  let l : Multiplicative (V Q) →* Product Q := SemidirectProduct.inl
+  change l (Multiplicative.ofAdd v * ((action Q h) (Multiplicative.ofAdd v))⁻¹) = _
+  rw [map_mul, map_inv, SemidirectProduct.inl_aut, commutatorElement_def]
+  change left Q v * (right Q h * left Q v * right Q h⁻¹)⁻¹ = _
+  have hr : right Q h⁻¹ = (right Q h)⁻¹ := map_inv (SemidirectProduct.inr : Q →* Product Q) h
+  rw [hr]
   group
 
-def Ni (N : Subgroup (G m)) (i : Fin m) : Subgroup A5 where
-  carrier := {c | ∃ g ∈ N, g.s = Pi.mulSingle i c}
-  one_mem' := ⟨1, N.one_mem, by rw [Pi.mulSingle_one]; rfl⟩
-  mul_mem' := by
-    rintro c c' ⟨g, hg, hgs⟩ ⟨g', hg', hgs'⟩
-    exact ⟨g * g', N.mul_mem hg hg', by rw [mul_s, hgs, hgs', ← Pi.mulSingle_mul]⟩
-  inv_mem' := by
-    rintro c ⟨g, hg, hgs⟩
-    exact ⟨g⁻¹, N.inv_mem hg, by rw [inv_s, hgs, ← Pi.mulSingle_inv]⟩
+theorem left_mem (N : Subgroup (Product Q)) (v : V Q)
+    (h : ∀ g : Q, ⁅left Q v, right Q g⁆ ∈ N) : left Q v ∈ N := by
+  let K := (N.comap (SemidirectProduct.inl : Multiplicative (V Q) →* Product Q)).toAddSubgroup'
+  apply mem_of_differences Q K v
+  intro g
+  change left Q (v - translate Q g v) ∈ N
+  rw [left_sub_translate]
+  exact h g
 
-instance Ni_normal (N : Subgroup (G m)) [hN : N.Normal] (i : Fin m) : (Ni N i).Normal := ⟨by
-  rintro c ⟨g, hg, hgs⟩ b
-  refine ⟨ofS (Pi.mulSingle i b) * g * (ofS (Pi.mulSingle i b))⁻¹, hN.conj_mem g hg _, ?_⟩
-  rw [mul_s, mul_s, inv_s, hgs, ofS_s, Pi.mulSingle_mul, Pi.mulSingle_mul, Pi.mulSingle_inv]⟩
+theorem left_mem_commutator (v : V Q) : left Q v ∈ commutator (Product Q) := by
+  unfold commutator
+  exact left_mem Q _ v fun _ =>
+    Subgroup.commutator_mem_commutator (Subgroup.mem_top _) (Subgroup.mem_top _)
 
-lemma center_quot (N : Subgroup (G m)) [hN : N.Normal] : Subgroup.center (G m ⧸ N) = ⊥ := by
-  rw [eq_bot_iff]
-  intro q hq
-  rw [Subgroup.mem_bot]
-  obtain ⟨z, rfl⟩ := QuotientGroup.mk_surjective q
-  rw [QuotientGroup.eq_one_iff]
-  have hcoord : ∀ i : Fin m, z.s i ∈ Ni N i := by
-    intro i
-    by_cases h1 : z.s i = 1
-    · rw [h1]
-      exact (Ni N i).one_mem
-    · have hnc : z.s i ∉ Subgroup.center A5 := by
-        rw [alternatingGroup.center_eq_bot (by simp), Subgroup.mem_bot]
-        exact h1
-      have hex : ∃ b : A5, b * z.s i ≠ z.s i * b := by
-        by_contra hcon
-        exact hnc (Subgroup.mem_center_iff.2 fun g => by_contra fun h => hcon ⟨g, h⟩)
-      obtain ⟨b, hb⟩ := hex
-      have hmem := comm_mem_of_center N z hq (ofS (Pi.mulSingle i b))
-      have hc0 : z.s i * b * (z.s i)⁻¹ * b⁻¹ ∈ Ni N i := by
-        refine ⟨_, hmem, ?_⟩
-        rw [mul_s, mul_s, mul_s, inv_s, inv_s, ofS_s]
-        funext i'
-        by_cases hi : i' = i
-        · subst hi
-          simp [Pi.mulSingle_eq_same]
-        · simp [Pi.mulSingle_eq_of_ne hi]
-      have hne : z.s i * b * (z.s i)⁻¹ * b⁻¹ ≠ 1 := by
-        intro h
-        apply hb
-        have h3 := congrArg (fun w => w * b * z.s i) h
-        simp only [one_mul, inv_mul_cancel_right] at h3
-        exact h3.symm
-      rcases (Ni_normal N i).eq_bot_or_eq_top with hbot | htop
-      · exfalso
-        rw [hbot, Subgroup.mem_bot] at hc0
-        exact hne hc0
-      · rw [htop]
-        exact Subgroup.mem_top _
-  have hfin : ∀ T : Finset (Fin m), ∃ g ∈ N, g.s = fun i => if i ∈ T then z.s i else 1 := by
-    intro T
-    induction T using Finset.induction_on with
-    | empty => exact ⟨1, N.one_mem, by funext i; simp [one_s]⟩
-    | insert i T hi ih =>
-      obtain ⟨g, hg, hgs⟩ := ih
-      obtain ⟨gi, hgi, hgis⟩ := hcoord i
-      refine ⟨gi * g, N.mul_mem hgi hg, ?_⟩
-      rw [mul_s, hgis, hgs]
-      funext i'
-      by_cases h : i' = i
-      · subst h
-        simp [Pi.mulSingle_eq_same, hi]
-      · simp [h]
-  obtain ⟨n0, hn0, hn0s⟩ := hfin Finset.univ
-  have hn0s' : n0.s = z.s := by
-    rw [hn0s]
-    funext i
+theorem center_quotient_product
+    (hQ : ∀ (K : Subgroup Q) [K.Normal], Subgroup.center (Q ⧸ K) = ⊥)
+    (N : Subgroup (Product Q)) [hN : N.Normal] :
+    Subgroup.center (Product Q ⧸ N) = ⊥ := by
+  classical
+  refine le_antisymm ?_ bot_le
+  intro z hz
+  let p : Product Q →* Q := SemidirectProduct.rightHom
+  have hp : Function.Surjective p := SemidirectProduct.rightHom_surjective
+  let M := N.map p
+  let : M.Normal := hN.map p hp
+  let ψ : Product Q ⧸ N →* Q ⧸ M :=
+    QuotientGroup.map N M p (Subgroup.le_comap_map p N)
+  have hψ : Function.Surjective ψ :=
+    QuotientGroup.map_surjective_of_surjective N M p
+      ((QuotientGroup.mk'_surjective M).comp hp) (Subgroup.le_comap_map p N)
+  have hproj : ψ z = 1 := by
+    have hcen : ψ z ∈ Subgroup.center (Q ⧸ M) := by
+      apply Subgroup.mem_center_iff.mpr
+      intro x
+      obtain ⟨y, rfl⟩ := hψ x
+      rw [← map_mul, ← map_mul, Subgroup.mem_center_iff.mp hz y]
+    simpa [hQ M] using hcen
+  obtain ⟨g, rfl⟩ := QuotientGroup.mk'_surjective N z
+  have hpg : p g ∈ M := (QuotientGroup.eq_one_iff (N := M) _).mp hproj
+  obtain ⟨k, hk, hkg⟩ := hpg
+  let x := g * k⁻¹
+  have hx : x.right = 1 := by
+    change p (g * k⁻¹) = 1
+    simp [← hkg]
+  let v : V Q := Multiplicative.toAdd x.left
+  have hv : left Q v = x := by
+    ext
+    · rfl
+    · exact hx.symm
+  let π := QuotientGroup.mk' N
+  have heq : π (left Q v) = π g := by
+    rw [hv]
+    have hk' : π k = 1 := (QuotientGroup.eq_one_iff (N := N) k).mpr hk
+    simp [π] at hk' ⊢
+    simp [x, hk']
+  have hvN : left Q v ∈ N := by
+    apply left_mem Q N v
+    intro h
+    apply (QuotientGroup.eq_one_iff (N := N) _).mp
+    change π ⁅left Q v, right Q h⁆ = 1
+    rw [map_commutatorElement, heq, commutatorElement_eq_one_iff_mul_comm]
+    exact (Subgroup.mem_center_iff.mp hz (π (right Q h))).symm
+  exact Subgroup.mem_bot.mpr (heq.symm.trans ((QuotientGroup.eq_one_iff (N := N) _).mpr hvN))
+
+end Quotient
+
+
+section Width
+
+variable (Q : Type) [Group Q] [Fintype Q]
+
+noncomputable def spike : V Q := by
+  classical
+  refine ⟨fun x => (if x = 1 then (Fintype.card Q : Coeff Q) else 0) - 1, ?_⟩
+  change (∑ x : Q, ((if x = 1 then (Fintype.card Q : Coeff Q) else 0) - 1)) = 0
+  simp [Finset.sum_sub_distrib]
+
+variable (H : Subgroup Q) [Fintype H]
+
+-- Summing over a subgroup is invariant under its action by translation.
+def orbit (v : V Q) : Coeff Q := ∑ x : H, v.val x
+
+theorem orbit_translate (h : H) (v : V Q) :
+    orbit Q H (translate Q h v) = orbit Q H v := by
+  exact Equiv.sum_comp (Equiv.mulLeft h⁻¹) (fun x : H => v.val x)
+
+theorem orbit_spike :
+    orbit Q H (spike Q) = (Fintype.card Q : Coeff Q) - (Fintype.card H : Coeff Q) := by
+  classical
+  have heq (x : H) : (x : Q) = 1 ↔ x = 1 := by simp
+  change (∑ x : H, ((if (x : Q) = 1 then (Fintype.card Q : Coeff Q) else 0) - 1)) = _
+  simp [heq, Finset.sum_sub_distrib]
+
+theorem orbit_spike_ne_zero (hcard : Fintype.card H < Fintype.card Q) :
+    orbit Q H (spike Q) ≠ 0 := by
+  rw [orbit_spike, sub_ne_zero]
+  intro h
+  have hval := congrArg ZMod.val h
+  rw [ZMod.val_natCast_of_lt (Nat.lt_succ_self _),
+    ZMod.val_natCast_of_lt (hcard.trans (Nat.lt_succ_self _))] at hval
+  exact (Nat.ne_of_lt hcard) hval.symm
+
+abbrev preimage : Subgroup (Product Q) := H.comap SemidirectProduct.rightHom
+
+def orbitHom : preimage Q H →* Multiplicative (Coeff Q) where
+  toFun g := Multiplicative.ofAdd (orbit Q H (Multiplicative.toAdd g.val.left))
+  map_one' := by
+    change Multiplicative.ofAdd (∑ x : H, (0 : Coeff Q)) = Multiplicative.ofAdd 0
     simp
-  have hz' : ((n0⁻¹ * z : G m) : G m ⧸ N) = (z : G m ⧸ N) := by
-    rw [QuotientGroup.mk_mul, QuotientGroup.mk_inv, (QuotientGroup.eq_one_iff n0).2 hn0, inv_one,
-      one_mul]
-  have hs' : (n0⁻¹ * z).s = 1 := by rw [mul_s, inv_s, hn0s', inv_mul_cancel]
-  have hq' : ((n0⁻¹ * z : G m) : G m ⧸ N) ∈ Subgroup.center (G m ⧸ N) := by
-    rw [hz']
-    exact hq
-  have hT : (n0⁻¹ * z).v ∈ TH N := avg (TH N) _ (n0⁻¹ * z).hv (fun t => by
-    have hsum : ∑ x, ((n0⁻¹ * z).v x - (n0⁻¹ * z).v (t⁻¹ * x)) = 0 := by
-      rw [Finset.sum_sub_distrib, sum_shift, sub_self]
-    refine ⟨hsum, ?_⟩
-    have e : (⟨fun x => (n0⁻¹ * z).v x - (n0⁻¹ * z).v (t⁻¹ * x), 1, hsum⟩ : G m) =
-        (n0⁻¹ * z) * ofS t * (n0⁻¹ * z)⁻¹ * (ofS t)⁻¹ :=
-      G.ext' (funext fun x => (comm_v _ hs' t x).symm) (comm_s _ hs' t).symm
-    rw [e]
-    exact comm_mem_of_center N _ hq' (ofS t))
-  obtain ⟨h0, hmem⟩ := hT
-  have e2 : (⟨(n0⁻¹ * z).v, 1, h0⟩ : G m) = n0⁻¹ * z := G.ext' rfl hs'.symm
-  rw [e2] at hmem
-  have h5 := N.mul_mem hn0 hmem
-  rwa [mul_inv_cancel_left] at h5
+  map_mul' g k := by
+    let h : H := ⟨g.val.right, g.property⟩
+    let u := Multiplicative.toAdd g.val.left
+    let v := Multiplicative.toAdd k.val.left
+    change Multiplicative.ofAdd (orbit Q H (u + translate Q h v)) =
+      Multiplicative.ofAdd (orbit Q H u + orbit Q H v)
+    congr 1
+    have hs : orbit Q H (u + translate Q h v) =
+        orbit Q H u + orbit Q H (translate Q h v) := by
+      exact Finset.sum_add_distrib
+    rw [hs, orbit_translate]
 
-end OMA.Aux349926
+theorem spike_ne_product (hcard : Fintype.card H < Fintype.card Q) (n : ℕ)
+    (a b : Fin n → Product Q)
+    (ha : ∀ i, a i ∈ preimage Q H) (hb : ∀ i, b i ∈ preimage Q H) :
+    left Q (spike Q) ≠ (List.ofFn fun i => ⁅a i, b i⁆).prod := by
+  intro heq
+  let a' (i : Fin n) : preimage Q H := ⟨a i, ha i⟩
+  let b' (i : Fin n) : preimage Q H := ⟨b i, hb i⟩
+  let g : preimage Q H := ⟨left Q (spike Q), by
+    change (1 : Q) ∈ H
+    exact H.one_mem⟩
+  let f := orbitHom Q H
+  have hg : g = (List.ofFn fun i => ⁅a' i, b' i⁆).prod := by
+    apply Subtype.ext
+    change left Q (spike Q) = (preimage Q H).subtype (List.ofFn fun i => ⁅a' i, b' i⁆).prod
+    rw [map_list_prod, List.map_ofFn]
+    exact heq
+  have h1 : f g = 1 := by
+    rw [hg, map_list_prod, List.map_ofFn]
+    have hmap : (⇑f ∘ fun i => ⁅a' i, b' i⁆) = fun _ => 1 := by
+      funext i
+      simp only [Function.comp_apply, map_commutatorElement]
+      exact commutatorElement_eq_one_iff_mul_comm.mpr (mul_comm _ _)
+    rw [hmap]
+    simp
+  exact orbit_spike_ne_zero Q H hcard (congrArg Multiplicative.toAdd h1)
 
-open OMA.Aux349926 in
-theorem OMA.solution : type_of% @OMA.S_mo_349926.main := by
-  intro n
-  refine ⟨G (Fintype.card ((Fin n → A5) × (Fin n → A5)) + 1), inferInstance, inferInstance,
-    ?_, g0 _, g0_mem, ?_⟩
-  · intro N hN
-    exact center_quot N
-  · rintro ⟨a, b, h⟩
-    exact not_prod n (Nat.lt_succ_self _) a b h
+end Width
+
+theorem construction (n : ℕ) : ∃ (G : Type) (_ : Group G) (_ : Finite G),
+    (∀ (N : Subgroup G) [N.Normal], Subgroup.center (G ⧸ N) = ⊥) ∧
+    ∃ g ∈ commutator G, ¬ ∃ (a b : Fin n → G),
+      g = (List.ofFn fun i => a i * b i * (a i)⁻¹ * (b i)⁻¹).prod := by
+  classical
+  let I := Index n
+  let Q := I → A5
+  let G := Product Q
+  let : Finite G := Finite.of_equiv (Multiplicative (V Q) × Q)
+    (SemidirectProduct.equivProd (φ := action Q)).symm
+  refine ⟨G, inferInstance, inferInstance, ?_, left Q (spike Q), left_mem_commutator Q _, ?_⟩
+  · apply center_quotient_product
+    intro K hK
+    exact center_quotient_pi (alternatingGroup.center_eq_bot (α := Fin 5) (by simp)) K
+  · rintro ⟨a, b, hab⟩
+    -- The chosen commutator factors agree at two coordinates, so their projections
+    -- lie in a proper subgroup whose orbit sum detects the witness.
+    obtain ⟨j, k, hjk, ha, hb⟩ := matching_coords n (fun i => (a i).right) (fun i => (b i).right)
+    let ev (i : I) : Q →* A5 := Pi.evalMonoidHom (fun _ : I => A5) i
+    let H := (ev j).eqLocus (ev k)
+    let := Fintype.ofFinite H
+    obtain ⟨t, ht⟩ : ∃ t : A5, t ≠ 1 := exists_ne 1
+    have hm : Pi.mulSingle j t ∉ H := by
+      change (Pi.mulSingle j t : Q) j ≠ (Pi.mulSingle j t : Q) k
+      simpa [Ne.symm hjk] using ht
+    have hc : Fintype.card H < Fintype.card Q := by
+      apply Fintype.card_lt_of_injective_of_notMem (fun x : H => (x : Q))
+        Subtype.coe_injective (b := Pi.mulSingle j t)
+      rintro ⟨x, hx⟩
+      exact hm (hx ▸ x.property)
+    exact spike_ne_product Q H hc n a b ha hb hab
+
+end MO349926
+
+theorem OMA.solution : type_of% @OMA.S_mo_349926.main :=
+  MO349926.construction

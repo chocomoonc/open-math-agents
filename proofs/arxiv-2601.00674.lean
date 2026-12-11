@@ -1,104 +1,93 @@
 import OMAStatements.S_arxiv_2601_00674
-import Mathlib
-
-namespace OMA.P_arxiv_2601_00674
 
 open OMA.S_arxiv_2601_00674
 
-theorem step_of {a b c d : ℤ} {rest X Y : Multisegment} (h : LinkedBefore a b c d)
-    (hX : X = seg a b + seg c d + rest) (hY : Y = merged a b c d + rest) : Step X Y := by
-  subst hX
-  subst hY
-  exact Step.merge a b c d rest h
+private lemma below_merge_one (a b c d : ℤ) (rest : Multisegment) (h : LinkedBefore a b c d) :
+    Below (merged a b c d + rest) (seg a b + seg c d + rest) :=
+  Relation.ReflTransGen.single (Step.merge a b c d rest h)
 
-theorem inner1 (b c e f : ℤ) (hec : e ≤ c) (hcb : c ≤ b + 1) (hbf : b < f)
-    (r : Multisegment) :
-    Relation.ReflTransGen Step (seg c f + seg e b + r) (seg c b + seg e f + r) := by
-  rcases lt_or_eq_of_le hec with hlt | heq
-  · exact Relation.ReflTransGen.single
-      (step_of (a := e) (b := b) (c := c) (d := f) (rest := r) ⟨hlt, hcb, hbf⟩
-        (by abel) (by simp only [merged]; abel))
-  · rw [heq]
-    have e1 : seg c f + seg c b + r = seg c b + seg c f + r := by abel
-    rw [e1]
-
-theorem inner2 (b c e f : ℤ) (hec : e < c) (hcb : c ≤ b + 1) (hbf : b ≤ f)
-    (r : Multisegment) :
-    Relation.ReflTransGen Step (seg e b + seg c f + r) (seg c b + seg e f + r) := by
-  rcases lt_or_eq_of_le hbf with hlt | heq
-  · exact Relation.ReflTransGen.single
-      (step_of (a := e) (b := b) (c := c) (d := f) (rest := r) ⟨hec, hcb, hlt⟩
-        rfl (by simp only [merged]; abel))
-  · rw [heq]
-    have e1 : seg e f + seg c f + r = seg c f + seg e f + r := by abel
-    rw [e1]
-
-theorem part1a (a b c d e f : ℤ) (h : LinkedBefore a b c d) (hec : e ≤ c)
-    (hfd : f ≤ d) (h2 : LinkedBefore a b e f) :
-    Below (merged a b c d + seg e f) (merged a b e f + seg c d) := by
-  obtain ⟨h1, h2', h3⟩ := h
-  obtain ⟨k1, k2, k3⟩ := h2
-  unfold Below
-  rcases lt_or_eq_of_le hfd with hlt | heq
-  · refine Relation.ReflTransGen.head
-      (step_of (a := a) (b := f) (c := c) (d := d) (rest := seg e b) ⟨h1, by omega, hlt⟩
-        (by simp only [merged]; abel) rfl) ?_
-    have e1 : merged a f c d + seg e b = seg c f + seg e b + seg a d := by
-      simp only [merged]; abel
-    have e2 : merged a b c d + seg e f = seg c b + seg e f + seg a d := by
-      simp only [merged]; abel
-    rw [e1, e2]
-    exact inner1 b c e f hec h2' k3 _
-  · subst heq
-    have e1 : merged a b e f + seg c f = seg c f + seg e b + seg a f := by
-      simp only [merged]; abel
-    have e2 : merged a b c f + seg e f = seg c b + seg e f + seg a f := by
-      simp only [merged]; abel
-    rw [e1, e2]
-    exact inner1 b c e f hec h2' k3 _
-
-theorem part1b (a b c d e f : ℤ) (h2 : LinkedBefore a b e f) :
-    Below (merged a b e f + seg c d) (seg a b + seg c d + seg e f) := by
-  unfold Below
-  exact Relation.ReflTransGen.single
-    (step_of (a := a) (b := b) (c := e) (d := f) (rest := seg c d) h2 (by abel) rfl)
-
-theorem part2a (a b c d e f : ℤ) (h : LinkedBefore a b c d) (hae : a ≤ e) (hec : e ≤ c)
-    (hbf : b ≤ f) (h2 : LinkedBefore e f c d) :
-    Below (merged a b c d + seg e f) (merged e f c d + seg a b) := by
-  obtain ⟨h1, h2', h3⟩ := h
-  obtain ⟨k1, k2, k3⟩ := h2
-  unfold Below
-  rcases lt_or_eq_of_le hae with hlt | heq
-  · refine Relation.ReflTransGen.head
-      (step_of (a := a) (b := b) (c := e) (d := d) (rest := seg c f) ⟨hlt, by omega, h3⟩
-        (by simp only [merged]; abel) rfl) ?_
-    have e1 : merged a b e d + seg c f = seg e b + seg c f + seg a d := by
-      simp only [merged]; abel
-    have e2 : merged a b c d + seg e f = seg c b + seg e f + seg a d := by
-      simp only [merged]; abel
-    rw [e1, e2]
-    exact inner2 b c e f k1 h2' hbf _
-  · subst heq
-    have e1 : merged a f c d + seg a b = seg a b + seg c f + seg a d := by
-      simp only [merged]; abel
-    have e2 : merged a b c d + seg a f = seg c b + seg a f + seg a d := by
-      simp only [merged]; abel
-    rw [e1, e2]
-    exact inner2 b c a f k1 h2' hbf _
-
-theorem part2b (a b c d e f : ℤ) (h2 : LinkedBefore e f c d) :
-    Below (merged e f c d + seg a b) (seg a b + seg c d + seg e f) := by
-  unfold Below
-  exact Relation.ReflTransGen.single
-    (step_of (a := e) (b := f) (c := c) (d := d) (rest := seg a b) h2 (by abel) rfl)
-
-theorem solution_main : type_of% @OMA.S_arxiv_2601_00674.main := by
-  intro a b c d e f h hae hec hbf hfd
-  exact ⟨fun h2 => ⟨part1a a b c d e f h hec hfd h2, part1b a b c d e f h2⟩,
-    fun h2 => ⟨part2a a b c d e f h hae hec hbf h2, part2b a b c d e f h2⟩⟩
-
-end OMA.P_arxiv_2601_00674
-
-theorem OMA.solution : type_of% @OMA.S_arxiv_2601_00674.main :=
-  OMA.P_arxiv_2601_00674.solution_main
+theorem OMA.solution : type_of% @OMA.S_arxiv_2601_00674.main := by
+  intro a b c d e f hcd hae hec hbf hfd
+  rcases hcd with ⟨hac, hcb, hbd⟩
+  constructor
+  · intro habef
+    rcases habef with ⟨hae', heb, hbf'⟩
+    constructor
+    · by_cases hfd' : f < d
+      · have hafcd : LinkedBefore a f c d := ⟨hac, by omega, hfd'⟩
+        have hstep1 : Below (merged a f c d + seg e b) (merged a b e f + seg c d) := by
+          have heq : merged a b e f + seg c d = seg a f + seg c d + seg e b := by
+            unfold merged; abel
+          rw [heq]
+          exact below_merge_one a f c d (seg e b) hafcd
+        have hstep2 : Below (merged a b c d + seg e f) (merged a f c d + seg e b) := by
+          by_cases hec' : e = c
+          · subst hec'
+            have heq : merged a f e d + seg e b = merged a b e d + seg e f := by
+              unfold merged; abel
+            rw [heq]
+            exact Relation.ReflTransGen.refl
+          · have hebcf : LinkedBefore e b c f := ⟨by omega, hcb, hbf'⟩
+            have heq1 : merged a f c d + seg e b = seg e b + seg c f + seg a d := by
+              unfold merged; abel
+            have heq2 : merged a b c d + seg e f = merged e b c f + seg a d := by
+              unfold merged; abel
+            rw [heq1, heq2]
+            exact below_merge_one e b c f (seg a d) hebcf
+        exact Relation.ReflTransGen.trans hstep1 hstep2
+      · have hfeqd : f = d := by omega
+        subst hfeqd
+        by_cases hec' : e = c
+        · subst hec'
+          have heq : merged a b e f + seg e f = merged a b e f + seg e f := rfl
+          exact Relation.ReflTransGen.refl
+        · have hebcf : LinkedBefore e b c f := ⟨by omega, hcb, hbd⟩
+          have heq1 : merged a b e f + seg c f = seg e b + seg c f + seg a f := by
+            unfold merged; abel
+          have heq2 : merged a b c f + seg e f = merged e b c f + seg a f := by
+            unfold merged; abel
+          rw [heq1, heq2]
+          exact below_merge_one e b c f (seg a f) hebcf
+    · have heq : seg a b + seg c d + seg e f = seg a b + seg e f + seg c d := by abel
+      rw [heq]
+      exact below_merge_one a b e f (seg c d) ⟨hae', heb, hbf'⟩
+  · intro hef
+    rcases hef with ⟨hec', hcf, hfd'⟩
+    constructor
+    · by_cases hae' : a < e
+      · have habed : LinkedBefore a b e d := ⟨hae', by omega, by omega⟩
+        have hstep1 : Below (merged a b e d + seg c f) (merged e f c d + seg a b) := by
+          have heq : merged e f c d + seg a b = seg a b + seg e d + seg c f := by
+            unfold merged; abel
+          rw [heq]
+          exact below_merge_one a b e d (seg c f) habed
+        have hstep2 : Below (merged a b c d + seg e f) (merged a b e d + seg c f) := by
+          by_cases hbf' : b = f
+          · subst hbf'
+            have heq : merged a b e d + seg c b = merged a b c d + seg e b := by
+              unfold merged; abel
+            rw [heq]
+            exact Relation.ReflTransGen.refl
+          · have hebcf : LinkedBefore e b c f := ⟨hec', hcb, by omega⟩
+            have heq1 : merged a b e d + seg c f = seg e b + seg c f + seg a d := by
+              unfold merged; abel
+            have heq2 : merged a b c d + seg e f = merged e b c f + seg a d := by
+              unfold merged; abel
+            rw [heq1, heq2]
+            exact below_merge_one e b c f (seg a d) hebcf
+        exact Relation.ReflTransGen.trans hstep1 hstep2
+      · have haeqe : a = e := by omega
+        subst haeqe
+        by_cases hbf' : b = f
+        · subst hbf'
+          exact Relation.ReflTransGen.refl
+        · have habcf : LinkedBefore a b c f := ⟨hac, hcb, by omega⟩
+          have heq1 : merged a f c d + seg a b = seg a b + seg c f + seg a d := by
+            unfold merged; abel
+          have heq2 : merged a b c d + seg a f = merged a b c f + seg a d := by
+            unfold merged; abel
+          rw [heq1, heq2]
+          exact below_merge_one a b c f (seg a d) habcf
+    · have heq : seg a b + seg c d + seg e f = seg e f + seg c d + seg a b := by abel
+      rw [heq]
+      exact below_merge_one e f c d (seg a b) ⟨hec', hcf, hfd'⟩

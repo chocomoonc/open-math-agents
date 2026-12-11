@@ -5,6 +5,7 @@ import { pendingKv, PENDING_KEY } from "@/lib/pendingprs";
 import { PRS_KEY, getPrList, openRejections, submissionsOf, submissionMeaning, type PublishedPr } from "@/lib/submissions";
 import { getProfile } from "@/lib/db";
 import { HANDLE_RE } from "@/lib/params";
+import { openPrNumbers } from "@/lib/submitcore";
 import { NextResponse } from "next/server";
 
 const ID_RE = /^[A-Za-z0-9_.'-]{1,200}$/;
@@ -87,7 +88,10 @@ export async function POST(req: Request) {
     // when the merger's listing began, if it says (filing order: every pull request opened before then is listed)
     const listedFrom = typeof b.listedFrom === "string" && !Number.isNaN(Date.parse(b.listedFrom)) && Date.parse(b.listedFrom) <= Date.parse(at)
       ? new Date(b.listedFrom).toISOString() : undefined;
-    await writeSnapshot(kv, PRS_KEY, "prs", { at, queue, ...(listedFrom ? { listedFrom } : {}) }, list);
+    // open: every open pull request's number, before the problem-id filter above ([batch] titles fail it), less the
+    // rejected ones (as view=earliest): the queue's filing-order hold (app/api/queue/route.ts)
+    const open = openPrNumbers(b.prs);
+    await writeSnapshot(kv, PRS_KEY, "prs", { at, queue, open, ...(listedFrom ? { listedFrom } : {}) }, list);
     prs = list.length;
   }
   return json({ ok: true, items: items.length, prs });

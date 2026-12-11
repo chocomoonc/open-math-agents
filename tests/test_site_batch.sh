@@ -5,6 +5,9 @@
 # pull requests and batches; files received too recently wait; a landing whose report was lost is recognised; a refused
 # push sends the files back; the credit sweep. Run: bash tests/test_site_batch.sh
 set -uo pipefail
+# (each case changes the stubbed search: the list shared between jobs, tools/batch_lib.sh shared_open_batches, is
+# tested in tests/test_open_share.sh)
+export BATCH_LIST_SHARE=0
 unset CHECK_MEM_ALONE CHECK_MEM
 here=$(cd "$(dirname "$0")/.." && pwd)
 fx=$(mktemp -d)

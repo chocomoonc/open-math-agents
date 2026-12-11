@@ -1,444 +1,360 @@
 import OMAStatements.S_mo_220018
+import Mathlib
 
-/-!
-# Proof for MathOverflow 220018
-
-Let `M = productAB κ x G = G * D + (1 - G) * (1 - D)` where `D = blockD κ x`.
-1. Disproof of `SpectralDetermination`: take `d = 2, c = 1, κ = 1`, `x = ![2, 0]`, so `D = diag(1, 0)`.
-   Choosing `G = diag(1, 0)` and `H = diag(0, 1)` gives `G.charpoly = H.charpoly = X * (X - 1)`,
-   yet `productAB 1 x G = 1` (`charpoly = (X - 1)^2`) and `productAB 1 x H = 0` (`charpoly = X^2`).
-2. Spectral disk bound: observe `2 • M - 1 = (2 • G - 1) * (2 • D - 1)`.
-   For `z ∈ spectrum ℂ M`, pick an eigenvector `v ≠ 0` with `M *ᵥ v = z • v`, so
-   `(2 * z - 1) • v = (2 • G - 1) *ᵥ ((2 • D - 1) *ᵥ v)`.
-   Using the spectral decomposition of `G`, each real eigenvalue `l` of `G` lies in
-   `spectrum ℝ (G.map Complex.ofRealHom)`, giving `|2 * l - 1| ≤ R` and hence operator-norm
-   bound `‖2 • G - 1‖₂ ≤ R`. On each block `j`, `2 • D_j - 1` is either `-I` or
-   `(1 - 2κ/r) I + (2κ/r³) x_j x_jᵀ`, whose Euclidean norm squared is bounded by `1` via
-   Cauchy–Schwarz and `(1 - 2c)² + 4c(1 - c) = 1`. Multiplying gives `‖2 * z - 1‖ ≤ R`.
--/
-
-namespace OMA.S_mo_220018_Proof
+namespace OMA.W267
 
 open Matrix
-open scoped BigOperators
-open OMA.S_mo_220018 (blockNorm blockD productAB SpectralDetermination)
 
-private lemma blockD_ex :
-    blockD (1 : ℝ) (![fun _ : Fin 1 => (2 : ℝ), fun _ : Fin 1 => 0]) =
-      Matrix.diagonal (fun p : Fin 2 × Fin 1 => if p.1 = 0 then (1 : ℝ) else 0) := by
-  have hbn0 : blockNorm (![fun _ : Fin 1 => (2 : ℝ), fun _ : Fin 1 => 0]) 0 = 2 := by
-    simp [blockNorm]
-  have hbn1 : blockNorm (![fun _ : Fin 1 => (2 : ℝ), fun _ : Fin 1 => 0]) 1 = 0 := by
-    simp [blockNorm]
-  ext p q
-  rcases p with ⟨i, a⟩
-  rcases q with ⟨j, b⟩
-  fin_cases i <;> fin_cases j <;> fin_cases a <;> fin_cases b
-  · simp [blockD, hbn0]; norm_num
-  · simp [blockD]
-  · simp [blockD]
-  · simp [blockD, hbn1]
+noncomputable def xx : Fin 1 → Fin 2 → ℝ := fun _ a => if a = 0 then 2 else 0
 
-private lemma not_spectralDetermination : ¬ SpectralDetermination := by
-  intro hSD
-  let x : Fin 2 → Fin 1 → ℝ := ![fun _ => 2, fun _ => 0]
-  have hx : ∀ j : Fin 2, blockNorm x j ≠ 1 := by
-    intro j
-    fin_cases j
-    · simp [blockNorm, x]
-    · simp [blockNorm, x]
-  let G : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ :=
-    Matrix.diagonal (fun p => if p.1 = 0 then 1 else 0)
-  let H : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ :=
-    Matrix.diagonal (fun p => if p.1 = 1 then 1 else 0)
-  have hG : G.PosSemidef := Matrix.PosSemidef.diagonal fun p => by
-    rcases p with ⟨i, _⟩; fin_cases i <;> norm_num
-  have h1G : (1 - G).PosSemidef := by
-    have hdiag : (1 - G) = Matrix.diagonal (fun p : Fin 2 × Fin 1 => if p.1 = 0 then (0 : ℝ) else 1) := by
-      ext p q; rcases p with ⟨i, a⟩; rcases q with ⟨j, b⟩
-      fin_cases i <;> fin_cases j <;> fin_cases a <;> fin_cases b <;> simp [G]
-    rw [hdiag]
-    exact Matrix.PosSemidef.diagonal fun p => by rcases p with ⟨i, _⟩; fin_cases i <;> norm_num
-  have hH : H.PosSemidef := Matrix.PosSemidef.diagonal fun p => by
-    rcases p with ⟨i, _⟩; fin_cases i <;> norm_num
-  have h1H : (1 - H).PosSemidef := by
-    have hdiag : (1 - H) = Matrix.diagonal (fun p : Fin 2 × Fin 1 => if p.1 = 1 then (0 : ℝ) else 1) := by
-      ext p q; rcases p with ⟨i, a⟩; rcases q with ⟨j, b⟩
-      fin_cases i <;> fin_cases j <;> fin_cases a <;> fin_cases b <;> simp [H]
-    rw [hdiag]
-    exact Matrix.PosSemidef.diagonal fun p => by rcases p with ⟨i, _⟩; fin_cases i <;> norm_num
-  have hchar : G.charpoly = H.charpoly := by
-    rw [Matrix.charpoly_diagonal, Matrix.charpoly_diagonal]
-    rw [Fintype.prod_prod_type, Fintype.prod_prod_type]
-    simp [Fin.prod_univ_two, mul_comm]
-  have hEq := hSD 2 1 (by norm_num) (by norm_num) 1 zero_lt_one x hx G H hG h1G hH h1H hchar
-  have hpG : productAB 1 x G = 1 := by
-    unfold productAB
-    change G * blockD 1 (![fun _ : Fin 1 => (2 : ℝ), fun _ : Fin 1 => 0]) +
-      (1 - G) * (1 - blockD 1 (![fun _ : Fin 1 => (2 : ℝ), fun _ : Fin 1 => 0])) = 1
-    rw [blockD_ex]
-    ext p q; rcases p with ⟨i, a⟩; rcases q with ⟨j, b⟩
-    fin_cases i <;> fin_cases j <;> fin_cases a <;> fin_cases b <;>
-      simp [G, Matrix.mul_apply, Fintype.sum_prod_type]
-  have hpH : productAB 1 x H = 0 := by
-    unfold productAB
-    change H * blockD 1 (![fun _ : Fin 1 => (2 : ℝ), fun _ : Fin 1 => 0]) +
-      (1 - H) * (1 - blockD 1 (![fun _ : Fin 1 => (2 : ℝ), fun _ : Fin 1 => 0])) = 0
-    rw [blockD_ex]
-    ext p q; rcases p with ⟨i, a⟩; rcases q with ⟨j, b⟩
-    fin_cases i <;> fin_cases j <;> fin_cases a <;> fin_cases b <;>
-      simp [H, Matrix.mul_apply, Fintype.sum_prod_type]
-  rw [hpG, hpH] at hEq
-  have hEval := congrArg (fun P : Polynomial ℝ => P.eval 0) hEq
-  have h1c : (1 : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ).charpoly.eval 0 = 1 := by
-    rw [← Matrix.diagonal_one, Matrix.charpoly_diagonal]
-    simp
-  have h0c : (0 : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ).charpoly.eval 0 = 0 := by
-    have hz : (0 : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ) = Matrix.diagonal (fun _ => 0) := by
-      ext; simp
-    rw [hz, Matrix.charpoly_diagonal]
-    simp
-  rw [h1c, h0c] at hEval
-  norm_num at hEval
+theorem bn (j : Fin 1) : OMA.S_mo_220018.blockNorm xx j = 2 := by
+  unfold OMA.S_mo_220018.blockNorm
+  rw [Fin.sum_univ_two]
+  simp only [xx, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, if_false, if_true]
+  rw [show (2 : ℝ) ^ 2 + 0 ^ 2 = 2 ^ 2 by norm_num]
+  exact Real.sqrt_sq (by norm_num)
 
-private lemma two_productAB_sub_one {d c : ℕ} (κ : ℝ) (x : Fin d → Fin c → ℝ)
-    (G : Matrix (Fin d × Fin c) (Fin d × Fin c) ℝ) :
-    (2 : ℝ) • productAB κ x G - 1 = ((2 : ℝ) • G - 1) * ((2 : ℝ) • blockD κ x - 1) := by
-  unfold productAB
-  rw [two_smul, two_smul, two_smul]
-  noncomm_ring
+noncomputable def gG : Matrix (Fin 1 × Fin 2) (Fin 1 × Fin 2) ℝ :=
+  diagonal fun i => if i.2 = 0 then 1 else 0
+noncomputable def gH : Matrix (Fin 1 × Fin 2) (Fin 1 × Fin 2) ℝ :=
+  diagonal fun i => if i.2 = 1 then 1 else 0
 
-private noncomputable def N2 {n : Type*} [Fintype n] (w : n → ℂ) : ℝ :=
-  ∑ i, Complex.normSq (w i)
+theorem trace_prod (g : Fin 1 × Fin 2 → ℝ) :
+    trace (OMA.S_mo_220018.productAB 1 xx (diagonal g)) =
+      g (0, 0) * 1 + (1 - g (0, 0)) * 0 + (g (0, 1) * (1 / 2) + (1 - g (0, 1)) * (1 / 2)) := by
+  unfold OMA.S_mo_220018.productAB
+  have hD : ∀ i, OMA.S_mo_220018.blockD 1 xx i i =
+      if i.2 = 0 then 1 else 1 / 2 := by
+    rintro ⟨j, a⟩
+    unfold OMA.S_mo_220018.blockD
+    rw [bn]
+    fin_cases j; fin_cases a <;> simp [xx] <;> norm_num
+  have h1 : (1 - diagonal g) = diagonal (fun i => 1 - g i) := by
+    ext i j; by_cases h : i = j <;> simp [one_apply, h]
+  rw [h1, trace, Fintype.sum_prod_type, Fin.sum_univ_one, Fin.sum_univ_two]
+  simp only [diag, Matrix.add_apply, diagonal_mul, Matrix.sub_apply, one_apply_eq, hD]
+  norm_num
 
-private lemma N2_eq_dotProduct_re {n : Type*} [Fintype n] (w : n → ℂ) :
-    N2 w = (star w ⬝ᵥ w).re := by
-  simp only [N2, dotProduct, Complex.re_sum, Pi.star_apply, Complex.star_def,
-    Complex.normSq_apply, Complex.mul_re, Complex.conj_re, Complex.conj_im]
-  refine Finset.sum_congr rfl fun i _ => ?_
+theorem one_sub_diag (g : Fin 1 × Fin 2 → ℝ) :
+    (1 - diagonal g) = diagonal (fun i => 1 - g i) := by
+  ext i j; by_cases h : i = j <;> simp [one_apply, h]
+
+theorem part1 : ¬ OMA.S_mo_220018.SpectralDetermination := by
+  intro h
+  have hpsd : ∀ g : Fin 1 × Fin 2 → ℝ, (∀ i, 0 ≤ g i ∧ g i ≤ 1) →
+      (diagonal g).PosSemidef ∧ (1 - diagonal g).PosSemidef := by
+    intro g hg
+    rw [one_sub_diag]
+    exact ⟨PosSemidef.diagonal fun i => (hg i).1,
+      PosSemidef.diagonal fun i => sub_nonneg.mpr (hg i).2⟩
+  have hb : ∀ i : Fin 1 × Fin 2, (0 : ℝ) ≤ (if i.2 = 0 then 1 else 0) ∧
+      (if i.2 = 0 then (1 : ℝ) else 0) ≤ 1 := by
+    intro i; split_ifs <;> norm_num
+  have hb' : ∀ i : Fin 1 × Fin 2, (0 : ℝ) ≤ (if i.2 = 1 then 1 else 0) ∧
+      (if i.2 = 1 then (1 : ℝ) else 0) ≤ 1 := by
+    intro i; split_ifs <;> norm_num
+  have hc : gG.charpoly = gH.charpoly := by
+    unfold gG gH
+    rw [charpoly_diagonal, charpoly_diagonal, Fintype.prod_prod_type, Fintype.prod_prod_type]
+    simp [Fin.prod_univ_two]
+    ring
+  have := h 1 2 one_pos two_pos 1 one_pos xx (by intro j; rw [bn]; norm_num) gG gH
+    (hpsd _ hb).1 (hpsd _ hb).2 (hpsd _ hb').1 (hpsd _ hb').2 hc
+  have ht := congrArg (fun p => -Polynomial.coeff p (Fintype.card (Fin 1 × Fin 2) - 1)) this
+  simp only [← trace_eq_neg_charpoly_coeff] at ht
+  unfold gG gH at ht
+  rw [trace_prod, trace_prod] at ht
+  norm_num at ht
+
+end OMA.W267
+
+namespace OMA.W267b
+
+open Matrix
+open scoped ComplexOrder
+
+theorem aff {𝕜 A : Type*} [Field 𝕜] [Ring A] [Algebra 𝕜 A] (a : A) (μ α β : 𝕜) (hα : α ≠ 0) :
+    μ ∈ spectrum 𝕜 a ↔
+      α * μ + β ∈ spectrum 𝕜 (algebraMap 𝕜 A α * a + algebraMap 𝕜 A β) := by
+  simp only [spectrum.mem_iff]
+  have : algebraMap 𝕜 A (α * μ + β) - (algebraMap 𝕜 A α * a + algebraMap 𝕜 A β) =
+      algebraMap 𝕜 A α * (algebraMap 𝕜 A μ - a) := by
+    rw [map_add, map_mul]; noncomm_ring
+  rw [this]
+  have hu : IsUnit (algebraMap 𝕜 A α) := (isUnit_iff_ne_zero.mpr hα).map _
+  constructor
+  · intro h h'
+    obtain ⟨u, hu'⟩ := hu
+    apply h
+    have : algebraMap 𝕜 A μ - a = (↑u⁻¹ : A) * (algebraMap 𝕜 A α * (algebraMap 𝕜 A μ - a)) := by
+      rw [← hu', ← mul_assoc, Units.inv_mul, one_mul]
+    rw [this]; exact (Units.isUnit _).mul h'
+  · intro h h'
+    exact h (hu.mul h')
+
+theorem psd_transfer {ι : Type*} [Fintype ι] [DecidableEq ι] (M : Matrix ι ι ℝ)
+    (hM : M.PosSemidef) : (M.map Complex.ofRealHom).PosSemidef := by
+  have hs : ∀ i j, M i j = M j i := fun i j => by
+    have := hM.1.apply i j; simpa using this.symm
+  refine .of_dotProduct_mulVec_nonneg ?_ fun v => ?_
+  · ext i j; simp [conjTranspose_apply, hs i j]
+  have ha := hM.dotProduct_mulVec_nonneg (fun i => (v i).re)
+  have hb := hM.dotProduct_mulVec_nonneg (fun i => (v i).im)
+  simp only [star_trivial, dotProduct, mulVec, Finset.mul_sum] at ha hb
+  rw [Complex.nonneg_iff]
+  simp only [dotProduct, mulVec, Finset.mul_sum, Complex.re_sum, Complex.im_sum, map_apply,
+    Complex.mul_re, Complex.mul_im, Pi.star_apply, Complex.star_def, Complex.conj_re,
+    Complex.conj_im, Complex.ofRealHom_eq_coe, Complex.ofReal_re, Complex.ofReal_im]
+  constructor
+  · have : ∀ i j, ((v i).re * (M i j * (v j).re - 0 * (v j).im) -
+        -(v i).im * (M i j * (v j).im + 0 * (v j).re)) =
+        (v i).re * (M i j * (v j).re) + (v i).im * (M i j * (v j).im) := by
+      intro i j; ring
+    simp only [this, Finset.sum_add_distrib]
+    linarith
+  · have : ∀ i j, ((v i).re * (M i j * (v j).im + 0 * (v j).re) +
+        -(v i).im * (M i j * (v j).re - 0 * (v j).im)) =
+        M i j * ((v i).re * (v j).im) - M i j * ((v i).im * (v j).re) := by
+      intro i j; ring
+    simp only [this, Finset.sum_sub_distrib]
+    rw [Finset.sum_comm (f := fun i j => M i j * ((v i).im * (v j).re))]
+    simp only [hs]
+    have : ∀ x y : ι, M y x * ((v y).re * (v x).im) = M y x * ((v x).im * (v y).re) := by
+      intro x y; ring
+    simp only [this, sub_self]
+
+theorem blockform {c : ℕ} (w x : Fin c → ℝ) (t N : ℝ) :
+    (∑ a, w a * ∑ b, ((if a = b then (1 : ℝ) else 0) -
+      t * ((if a = b then (1 : ℝ) else 0) - x a * x b / N ^ 2)) * w b) =
+    (1 - t) * ∑ a, (w a) ^ 2 + t * (∑ a, x a * w a) ^ 2 / N ^ 2 := by
+  rw [sq (∑ a, x a * w a), Finset.sum_mul_sum]
+  simp only [sub_mul, mul_sub, Finset.sum_sub_distrib, mul_assoc, ite_mul, one_mul, zero_mul,
+    Finset.sum_ite_eq, Finset.mem_univ, if_true]
+  simp only [Finset.mul_sum, Finset.sum_div, Finset.sum_mul, Finset.sum_sub_distrib,
+    Finset.sum_add_distrib]
+  have e1 : ∀ a b : Fin c, w a * (t * (x a * x b / N ^ 2 * w b)) =
+      t * (x a * w a * (x b * w b)) / N ^ 2 := by intro a b; ring
+  simp only [e1]
+  simp only [mul_ite, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, if_true]
+  have e3 : ∀ a b : Fin c, t * (x a * (w a * (x b * w b))) / N ^ 2 =
+      t * (x a * w a * (x b * w b)) / N ^ 2 := by intro a b; ring
+  simp only [e3]
+  have e4 : ∑ a, w a * (t * w a) = ∑ a, t * w a ^ 2 := by
+    apply Finset.sum_congr rfl; intro a _; ring
+  have e5 : ∑ a, w a * w a = ∑ a, w a ^ 2 := by
+    apply Finset.sum_congr rfl; intro a _; ring
+  rw [e4, e5]
   ring
 
-private lemma N2_unitary_mulVec {n : Type*} [Fintype n] [DecidableEq n]
-    {Q : Matrix n n ℂ} (hQ : star Q * Q = 1) (w : n → ℂ) :
-    N2 (Q *ᵥ w) = N2 w := by
-  rw [N2_eq_dotProduct_re, N2_eq_dotProduct_re]
-  congr 1
-  calc star (Q *ᵥ w) ⬝ᵥ (Q *ᵥ w)
-      = (star w ᵥ* star Q) ⬝ᵥ (Q *ᵥ w) := by rw [Matrix.star_mulVec, Matrix.star_eq_conjTranspose]
-    _ = star w ⬝ᵥ (star Q *ᵥ (Q *ᵥ w)) := (Matrix.dotProduct_mulVec _ _ _).symm
-    _ = star w ⬝ᵥ ((star Q * Q) *ᵥ w) := by rw [Matrix.mulVec_mulVec]
-    _ = star w ⬝ᵥ w := by rw [hQ, Matrix.one_mulVec]
+theorem quadD {d c : ℕ} (κ : ℝ) (x : Fin d → Fin c → ℝ) (v : Fin d × Fin c → ℝ) :
+    star v ⬝ᵥ (OMA.S_mo_220018.blockD κ x *ᵥ v) =
+      ∑ j, (if κ < OMA.S_mo_220018.blockNorm x j then
+        (1 - κ / OMA.S_mo_220018.blockNorm x j) * ∑ a, (v (j, a)) ^ 2 +
+          κ / OMA.S_mo_220018.blockNorm x j * (∑ a, x j a * v (j, a)) ^ 2 /
+            OMA.S_mo_220018.blockNorm x j ^ 2 else 0) := by
+  simp only [star_trivial, dotProduct, mulVec, Fintype.sum_prod_type]
+  apply Finset.sum_congr rfl
+  intro j _
+  have inner : ∀ a, (∑ j', ∑ b, OMA.S_mo_220018.blockD κ x (j, a) (j', b) * v (j', b)) =
+      ∑ b, OMA.S_mo_220018.blockD κ x (j, a) (j, b) * v (j, b) := by
+    intro a
+    rw [Finset.sum_eq_single j]
+    · intro j' _ hj'
+      apply Finset.sum_eq_zero
+      intro b _
+      simp [OMA.S_mo_220018.blockD, Ne.symm hj']
+    · simp
+  simp only [inner]
+  by_cases hk : κ < OMA.S_mo_220018.blockNorm x j
+  · rw [if_pos hk, ← blockform]
+    simp [OMA.S_mo_220018.blockD, hk]
+  · rw [if_neg hk]
+    simp [OMA.S_mo_220018.blockD, hk]
 
-private lemma real_block_contract {c : ℕ} (w u : Fin c → ℝ) (κ r : ℝ)
-    (hκ : 0 < κ) (hkr : κ < r) (hr2 : r ^ 2 = ∑ a, w a ^ 2) :
-    ∑ a, ((1 - 2 * κ / r) * u a + (2 * κ / r ^ 3) * w a * (∑ b, w b * u b)) ^ 2 ≤
-      ∑ a, u a ^ 2 := by
-  set α : ℝ := 1 - 2 * κ / r
-  set β : ℝ := 2 * κ / r ^ 3
-  set t : ℝ := ∑ a, w a * u a
-  have hr0 : r ≠ 0 := (lt_trans hκ hkr).ne'
-  have hsum : ∑ a, (α * u a + β * w a * t) ^ 2 =
-      α ^ 2 * (∑ a, u a ^ 2) + (2 * α * β + β ^ 2 * r ^ 2) * t ^ 2 := by
-    have hexp : ∀ a : Fin c, (α * u a + β * w a * t) ^ 2 =
-        α ^ 2 * u a ^ 2 + (2 * α * β * t) * (w a * u a) + (β ^ 2 * t ^ 2) * w a ^ 2 := fun a => by
+theorem symmD {d c : ℕ} (κ : ℝ) (x : Fin d → Fin c → ℝ) :
+    (OMA.S_mo_220018.blockD κ x).IsHermitian := by
+  ext ⟨j, a⟩ ⟨j', b⟩
+  simp only [conjTranspose_apply, star_trivial, OMA.S_mo_220018.blockD]
+  by_cases h : j = j'
+  · subst h
+    by_cases hab : a = b
+    · subst hab; rfl
+    · simp only [true_and, Ne.symm hab, hab, if_false]
+      split_ifs <;> ring
+  · simp [h, Ne.symm h]
+
+theorem blk_bounds {c : ℕ} (κ : ℝ) (hκ : 0 ≤ κ) (w x : Fin c → ℝ) (N : ℝ)
+    (hN : N = Real.sqrt (∑ a, (x a) ^ 2)) (hk : κ < N) :
+    0 ≤ (1 - κ / N) * ∑ a, (w a) ^ 2 + κ / N * (∑ a, x a * w a) ^ 2 / N ^ 2 ∧
+    (1 - κ / N) * ∑ a, (w a) ^ 2 + κ / N * (∑ a, x a * w a) ^ 2 / N ^ 2 ≤ ∑ a, (w a) ^ 2 := by
+  have hN0 : 0 < N := lt_of_le_of_lt hκ hk
+  have ht1 : κ / N ≤ 1 := by rw [div_le_one hN0]; exact hk.le
+  have ht0 : 0 ≤ κ / N := div_nonneg hκ hN0.le
+  have hS : 0 ≤ ∑ a, (w a) ^ 2 := Finset.sum_nonneg fun a _ => sq_nonneg _
+  have hN2 : N ^ 2 = ∑ a, (x a) ^ 2 := by
+    rw [hN, Real.sq_sqrt (Finset.sum_nonneg fun a _ => sq_nonneg _)]
+  have cs := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ x w
+  have hP : (∑ a, x a * w a) ^ 2 / N ^ 2 ≤ ∑ a, (w a) ^ 2 := by
+    rw [div_le_iff₀ (by positivity), mul_comm, hN2]; exact cs
+  constructor
+  · have : 0 ≤ (∑ a, x a * w a) ^ 2 / N ^ 2 := by positivity
+    have h1 : 0 ≤ 1 - κ / N := by linarith
+    rw [mul_div_assoc]
+    positivity
+  · rw [mul_div_assoc]
+    nlinarith
+
+theorem psdD {d c : ℕ} (κ : ℝ) (hκ : 0 ≤ κ) (x : Fin d → Fin c → ℝ) :
+    (OMA.S_mo_220018.blockD κ x).PosSemidef ∧ (1 - OMA.S_mo_220018.blockD κ x).PosSemidef := by
+  constructor
+  · refine .of_dotProduct_mulVec_nonneg (symmD κ x) fun v => ?_
+    rw [quadD]
+    apply Finset.sum_nonneg
+    intro j _
+    split_ifs with hk
+    · exact (blk_bounds κ hκ (fun a => v (j, a)) (x j) _ rfl hk).1
+    · exact le_rfl
+  · refine .of_dotProduct_mulVec_nonneg ?_ fun v => ?_
+    · exact isHermitian_one.sub (symmD κ x)
+    rw [sub_mulVec, one_mulVec, dotProduct_sub, quadD]
+    have hvv : star v ⬝ᵥ v = ∑ j, ∑ a, (v (j, a)) ^ 2 := by
+      simp only [star_trivial, dotProduct, Fintype.sum_prod_type, sq]
+    rw [hvv, ← Finset.sum_sub_distrib]
+    apply Finset.sum_nonneg
+    intro j _
+    split_ifs with hk
+    · exact sub_nonneg.mpr (blk_bounds κ hκ (fun a => v (j, a)) (x j) _ rfl hk).2
+    · simp only [sub_zero]; exact Finset.sum_nonneg fun a _ => sq_nonneg _
+
+theorem herm_map {ι : Type*} [Fintype ι] [DecidableEq ι] (M : Matrix ι ι ℝ)
+    (hM : M.IsHermitian) : IsSelfAdjoint (M.map Complex.ofRealHom) := by
+  have hs : ∀ i j, M i j = M j i := fun i j => by
+    have := hM.apply i j; simpa using this.symm
+  show (M.map Complex.ofRealHom)ᴴ = M.map Complex.ofRealHom
+  ext i j; simp [conjTranspose_apply, hs i j]
+
+section
+open scoped Matrix.Norms.L2Operator
+
+theorem spec_psd {ι : Type*} [Fintype ι] [DecidableEq ι] (M : Matrix ι ι ℂ)
+    (hM : M.PosSemidef) (k : ℂ) (hk : k ∈ spectrum ℂ M) : k = (k.re : ℂ) ∧ 0 ≤ k.re := by
+  haveI : CompleteSpace (Matrix ι ι ℂ) := FiniteDimensional.complete ℂ _
+  have hsa : IsSelfAdjoint M := hM.1
+  have hre := hsa.mem_spectrum_eq_re hk
+  refine ⟨hre, ?_⟩
+  have : k.re ∈ spectrum ℝ M := by
+    rw [← spectrum.algebraMap_mem_iff ℂ]
+    rw [hre] at hk
+    simpa using hk
+  rw [hM.1.spectrum_real_eq_range_eigenvalues] at this
+  obtain ⟨i, hi⟩ := this
+  rw [← hi]; exact hM.eigenvalues_nonneg i
+
+theorem sa_norm_le {ι : Type*} [Fintype ι] [DecidableEq ι] (a : Matrix ι ι ℂ)
+    (ha : IsSelfAdjoint a) (r : ℝ) (hr : 0 ≤ r) (h : ∀ k ∈ spectrum ℂ a, ‖k‖ ≤ r) :
+    ‖a‖ ≤ r := by
+  haveI : CompleteSpace (Matrix ι ι ℂ) := FiniteDimensional.complete ℂ _
+  have e := ha.spectralRadius_eq_nnnorm
+  have : ‖a‖₊ ≤ r.toNNReal := by
+    rw [← ENNReal.coe_le_coe, ← e]
+    refine iSup₂_le fun k hk => ?_
+    rw [ENNReal.coe_le_coe, ← NNReal.coe_le_coe, coe_nnnorm, Real.coe_toNNReal _ hr]
+    exact h k hk
+  rw [← NNReal.coe_le_coe, coe_nnnorm, Real.coe_toNNReal _ hr] at this
+  exact this
+
+end
+
+end OMA.W267b
+
+namespace OMA.W267b
+open Matrix
+open scoped Matrix.Norms.L2Operator ComplexOrder
+
+theorem sa_aff {ι : Type*} [Fintype ι] [DecidableEq ι] (M : Matrix ι ι ℂ)
+    (hM : IsSelfAdjoint M) :
+    IsSelfAdjoint (algebraMap ℂ (Matrix ι ι ℂ) 2 * M + algebraMap ℂ (Matrix ι ι ℂ) (-1)) := by
+  unfold IsSelfAdjoint at *
+  rw [star_add, star_mul, hM, ← algebraMap_star_comm, ← algebraMap_star_comm,
+    ← Algebra.commutes]
+  congr 2 <;> simp
+
+theorem part2 : ∀ (d c : ℕ), 0 < d → 0 < c →
+      ∀ (κ : ℝ), 0 < κ → ∀ x : Fin d → Fin c → ℝ,
+      (∀ j, OMA.S_mo_220018.blockNorm x j ≠ κ) →
+      ∀ G : Matrix (Fin d × Fin c) (Fin d × Fin c) ℝ,
+      G.PosSemidef → (1-G).PosSemidef →
+      ∀ R : ℝ, 0 ≤ R →
+      (∀ l ∈ spectrum ℝ (G.map Complex.ofRealHom), |2*l-1| ≤ R) →
+      ∀ z ∈ spectrum ℂ ((OMA.S_mo_220018.productAB κ x G).map Complex.ofRealHom),
+        ‖2*z-1‖ ≤ R := by
+  intro d c hd hc κ hκ x _ G hG _ R hR hRspec z hz
+  haveI : Nonempty (Fin d × Fin c) := ⟨(⟨0, hd⟩, ⟨0, hc⟩)⟩
+  haveI : CompleteSpace (Matrix (Fin d × Fin c) (Fin d × Fin c) ℂ) :=
+    FiniteDimensional.complete ℂ _
+  set φ := (Complex.ofRealHom).mapMatrix (m := Fin d × Fin c) with hφdef
+  have hφ : ∀ M : Matrix (Fin d × Fin c) (Fin d × Fin c) ℝ,
+      M.map Complex.ofRealHom = φ M := fun _ => rfl
+  set D := OMA.S_mo_220018.blockD κ x with hDdef
+  set A := algebraMap ℂ (Matrix (Fin d × Fin c) (Fin d × Fin c) ℂ) with hA
+  rw [hφ] at hz hRspec
+  have hz2 := (aff _ z 2 (-1) two_ne_zero).mp hz
+  have hfac : A 2 * φ (OMA.S_mo_220018.productAB κ x G) + A (-1) =
+      (A 2 * φ G + A (-1)) * (A 2 * φ D + A (-1)) := by
+    simp only [OMA.S_mo_220018.productAB, map_add, map_mul, map_sub, map_one, map_neg,
+      map_ofNat, hDdef]
+    noncomm_ring
+  rw [hfac] at hz2
+  have hn := spectrum.norm_le_norm_of_mem hz2
+  have hGsa : IsSelfAdjoint (φ G) := herm_map G hG.1
+  have hpD := psdD κ hκ.le x
+  have hDc : (φ D).PosSemidef := psd_transfer D hpD.1
+  have h1Dc : (φ (1 - D)).PosSemidef := psd_transfer _ hpD.2
+  have hDsa : IsSelfAdjoint (φ D) := hDc.1
+  have hG' : ‖A 2 * φ G + A (-1)‖ ≤ R := by
+    refine sa_norm_le _ (sa_aff _ hGsa) R hR ?_
+    intro k hk
+    have hμ := (aff (φ G) ((k + 1) / 2) 2 (-1) two_ne_zero).mpr
+      (by rw [show 2 * ((k + 1) / 2) + -1 = k by ring]; exact hk)
+    have hre := hGsa.mem_spectrum_eq_re hμ
+    have hl : ((k + 1) / 2).re ∈ spectrum ℝ (φ G) := by
+      rw [← spectrum.algebraMap_mem_iff ℂ]
+      rw [hre] at hμ
+      simpa using hμ
+    have hb := hRspec _ hl
+    have hk' : k = ((2 * ((k + 1) / 2).re - 1 : ℝ) : ℂ) := by
+      push_cast
+      rw [← hre]; ring
+    rw [hk', Complex.norm_real, Real.norm_eq_abs]
+    exact hb
+  have hD' : ‖A 2 * φ D + A (-1)‖ ≤ 1 := by
+    refine sa_norm_le _ (sa_aff _ hDsa) 1 zero_le_one ?_
+    intro k hk
+    have hμ := (aff (φ D) ((k + 1) / 2) 2 (-1) two_ne_zero).mpr
+      (by rw [show 2 * ((k + 1) / 2) + -1 = k by ring]; exact hk)
+    obtain ⟨hre, hnn⟩ := spec_psd _ hDc _ hμ
+    have hμ1 := (aff (φ D) ((k + 1) / 2) (-1) 1 (by norm_num)).mp hμ
+    have he : A (-1) * φ D + A 1 = φ (1 - D) := by
+      simp only [map_sub, map_neg, map_one]; noncomm_ring
+    rw [he] at hμ1
+    obtain ⟨_, hnn1⟩ := spec_psd _ h1Dc _ hμ1
+    have hk' : k = ((2 * ((k + 1) / 2).re - 1 : ℝ) : ℂ) := by
+      push_cast
+      rw [← hre]; ring
+    have : (-1 * ((k + 1) / 2) + 1).re = 1 - ((k + 1) / 2).re := by
+      simp only [Complex.add_re, Complex.mul_re, Complex.one_re, Complex.neg_re,
+        Complex.neg_im, Complex.one_im]
       ring
-    simp_rw [hexp, Finset.sum_add_distrib, ← Finset.mul_sum, ← hr2]
-    change α ^ 2 * (∑ a, u a ^ 2) + 2 * α * β * t * t + β ^ 2 * t ^ 2 * r ^ 2 =
-      α ^ 2 * (∑ a, u a ^ 2) + (2 * α * β + β ^ 2 * r ^ 2) * t ^ 2
-    ring
-  have hcoeff_nn : 0 ≤ 2 * α * β + β ^ 2 * r ^ 2 := by
-    have hid : 2 * α * β + β ^ 2 * r ^ 2 = 4 * κ * (r - κ) / r ^ 4 := by
-      dsimp [α, β]
-      field_simp
-      ring
-    rw [hid]
-    exact div_nonneg (mul_nonneg (by linarith) (by linarith)) (pow_nonneg (lt_trans hκ hkr).le 4)
-  have hcs : t ^ 2 ≤ r ^ 2 * ∑ a, u a ^ 2 := by
-    rw [hr2]
-    exact Finset.sum_mul_sq_le_sq_mul_sq Finset.univ w u
-  have hbound : α ^ 2 * (∑ a, u a ^ 2) + (2 * α * β + β ^ 2 * r ^ 2) * t ^ 2 ≤
-      (α ^ 2 + (2 * α * β + β ^ 2 * r ^ 2) * r ^ 2) * (∑ a, u a ^ 2) := by
-    have hmul := mul_le_mul_of_nonneg_left hcs hcoeff_nn
-    linarith
-  have hone : α ^ 2 + (2 * α * β + β ^ 2 * r ^ 2) * r ^ 2 = 1 := by
-    dsimp [α, β]
-    field_simp
-    ring
-  rw [hsum]
-  calc α ^ 2 * (∑ a, u a ^ 2) + (2 * α * β + β ^ 2 * r ^ 2) * t ^ 2
-      ≤ (α ^ 2 + (2 * α * β + β ^ 2 * r ^ 2) * r ^ 2) * (∑ a, u a ^ 2) := hbound
-    _ = ∑ a, u a ^ 2 := by rw [hone, one_mul]
+    rw [this] at hnn1
+    rw [hk', Complex.norm_real, Real.norm_eq_abs, abs_le]
+    constructor <;> linarith
+  calc ‖2 * z - 1‖ = ‖2 * z + -1‖ := by rw [sub_eq_add_neg]
+    _ ≤ ‖(A 2 * φ G + A (-1)) * (A 2 * φ D + A (-1))‖ := hn
+    _ ≤ ‖A 2 * φ G + A (-1)‖ * ‖A 2 * φ D + A (-1)‖ := norm_mul_le _ _
+    _ ≤ R * 1 := mul_le_mul hG' hD' (norm_nonneg _) hR
+    _ = R := mul_one R
 
-private lemma N2_D_mulVec_le {d c : ℕ} (κ : ℝ) (hκ : 0 < κ) (x : Fin d → Fin c → ℝ)
-    (v : Fin d × Fin c → ℂ) :
-    N2 (((2 : ℝ) • blockD κ x - 1).map Complex.ofRealHom *ᵥ v) ≤ N2 v := by
-  let D := blockD κ x
-  let DC := ((2 : ℝ) • D - 1).map Complex.ofRealHom
-  change N2 (DC *ᵥ v) ≤ N2 v
-  unfold N2
-  rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
-  refine Finset.sum_le_sum fun j _ => ?_
-  by_cases hj : κ < blockNorm x j
-  · set r := blockNorm x j
-    have hr0 : 0 < r := lt_trans hκ hj
-    have hr2 : r ^ 2 = ∑ a : Fin c, (x j a) ^ 2 := by
-      dsimp [r, blockNorm]
-      exact Real.sq_sqrt (Finset.sum_nonneg fun a _ => sq_nonneg _)
-    have hentry : ∀ a : Fin c, (DC *ᵥ v) (j, a) =
-        ((1 - 2 * κ / r : ℝ) : ℂ) * v (j, a) +
-          ((2 * κ / r ^ 3 : ℝ) : ℂ) * ((x j a : ℝ) : ℂ) *
-            (∑ b : Fin c, ((x j b : ℝ) : ℂ) * v (j, b)) := by
-      intro a
-      change ∑ p : Fin d × Fin c, DC (j, a) p * v p = _
-      rw [Fintype.sum_prod_type]
-      have hother : ∀ j' : Fin d, j' ≠ j →
-          (∑ b : Fin c, DC (j, a) (j', b) * v (j', b)) = 0 := fun j' hj' => by
-        refine Finset.sum_eq_zero fun b _ => ?_
-        have hD0 : D (j, a) (j', b) = 0 := by simp [D, blockD, hj'.symm]
-        have h10 : (1 : Matrix (Fin d × Fin c) (Fin d × Fin c) ℝ) (j, a) (j', b) = 0 := by
-          simp [hj'.symm]
-        simp [DC, hD0, h10]
-      rw [Finset.sum_eq_single j (fun j' _ hj' => hother j' hj') (fun h => (h (Finset.mem_univ j)).elim)]
-      have hrc : (r : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hr0.ne'
-      have hdiag_entry : ∀ b : Fin c, DC (j, a) (j, b) =
-          ((1 - 2 * κ / r : ℝ) : ℂ) * (if a = b then 1 else 0) +
-            ((2 * κ / r ^ 3 : ℝ) : ℂ) * ((x j a : ℝ) : ℂ) * ((x j b : ℝ) : ℂ) := by
-        intro b
-        have hD_val : D (j, a) (j, b) =
-            (if a = b then 1 else 0) - κ / r * ((if a = b then 1 else 0) - x j a * x j b / r ^ 2) := by
-          simp [D, blockD, hj, r]
-        have h1_val : (1 : Matrix (Fin d × Fin c) (Fin d × Fin c) ℝ) (j, a) (j, b) =
-            if a = b then 1 else 0 := by
-          simp [Matrix.one_apply]
-        have hDC_c : DC (j, a) (j, b) = (((2 : ℝ) • D - 1) (j, a) (j, b) : ℂ) := rfl
-        rw [hDC_c]
-        simp only [Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul, hD_val, h1_val]
-        split_ifs
-        · push_cast; field_simp; ring
-        · push_cast; field_simp; ring
-      simp_rw [hdiag_entry, add_mul, Finset.sum_add_distrib, mul_assoc]
-      congr 1
-      · simp [← Finset.mul_sum, ite_mul, one_mul, zero_mul]
-      · simp [← Finset.mul_sum, mul_assoc]
-    have hre_sum : ∑ a : Fin c, ((DC *ᵥ v) (j, a)).re ^ 2 ≤ ∑ a : Fin c, (v (j, a)).re ^ 2 := by
-      have hcongr : ∀ a : Fin c, ((DC *ᵥ v) (j, a)).re =
-          (1 - 2 * κ / r) * (v (j, a)).re +
-            (2 * κ / r ^ 3) * x j a * (∑ b : Fin c, x j b * (v (j, b)).re) := by
-        intro a
-        rw [hentry a]
-        simp only [Complex.add_re, Complex.mul_re, Complex.mul_im, Complex.ofReal_re,
-          Complex.ofReal_im, zero_mul, mul_zero, sub_zero, add_zero, zero_add, Complex.re_sum]
-      simp_rw [hcongr]
-      exact real_block_contract (x j) (fun a => (v (j, a)).re) κ r hκ hj hr2
-    have him_sum : ∑ a : Fin c, ((DC *ᵥ v) (j, a)).im ^ 2 ≤ ∑ a : Fin c, (v (j, a)).im ^ 2 := by
-      have hcongr : ∀ a : Fin c, ((DC *ᵥ v) (j, a)).im =
-          (1 - 2 * κ / r) * (v (j, a)).im +
-            (2 * κ / r ^ 3) * x j a * (∑ b : Fin c, x j b * (v (j, b)).im) := by
-        intro a
-        rw [hentry a]
-        simp only [Complex.add_im, Complex.mul_re, Complex.mul_im, Complex.ofReal_re,
-          Complex.ofReal_im, zero_mul, mul_zero, sub_zero, add_zero, zero_add, Complex.im_sum]
-      simp_rw [hcongr]
-      exact real_block_contract (x j) (fun a => (v (j, a)).im) κ r hκ hj hr2
-    have hns : ∀ z : ℂ, Complex.normSq z = z.re ^ 2 + z.im ^ 2 := fun z => by
-      simp [Complex.normSq_apply, sq]
-    simp_rw [hns, Finset.sum_add_distrib]
-    linarith
-  · have hneg : ∀ a : Fin c, (DC *ᵥ v) (j, a) = -v (j, a) := by
-      intro a
-      change ∑ p : Fin d × Fin c, DC (j, a) p * v p = -v (j, a)
-      rw [Fintype.sum_prod_type]
-      have hD0 : ∀ p : Fin d × Fin c, D (j, a) p = 0 := fun p => by
-        simp [D, blockD, hj]
-      have hDC_eq : ∀ p : Fin d × Fin c, DC (j, a) p =
-          if (j, a) = p then (-1 : ℂ) else 0 := fun p => by
-        have h0 := hD0 p
-        change (Complex.ofRealHom (2 * D (j, a) p - (1 : Matrix _ _ ℝ) (j, a) p)) = _
-        rw [h0, Matrix.one_apply]
-        split_ifs <;> simp
-      simp_rw [hDC_eq]
-      rw [Finset.sum_eq_single j]
-      · simp
-      · intro j' _ hj'
-        refine Finset.sum_eq_zero fun b _ => ?_
-        have hne : (j, a) ≠ (j', b) := fun h => hj' (congrArg Prod.fst h).symm
-        simp [hne]
-      · intro h; exact (h (Finset.mem_univ j)).elim
-    refine le_of_eq (Finset.sum_congr rfl fun a _ => ?_)
-    rw [hneg a, Complex.normSq_neg]
-
-private lemma N2_G_mulVec_le {d c : ℕ} (G : Matrix (Fin d × Fin c) (Fin d × Fin c) ℝ)
-    (hG : G.PosSemidef) (R : ℝ) (hR : 0 ≤ R)
-    (hspec : ∀ l ∈ spectrum ℝ (G.map Complex.ofRealHom), |2 * l - 1| ≤ R)
-    (w : Fin d × Fin c → ℂ) :
-    N2 (((2 : ℝ) • G - 1).map Complex.ofRealHom *ᵥ w) ≤ R ^ 2 * N2 w := by
-  let n := Fin d × Fin c
-  have hGh : G.IsHermitian := hG.1
-  let U : Matrix n n ℝ := (hGh.eigenvectorUnitary : Matrix n n ℝ)
-  let ev : n → ℝ := hGh.eigenvalues
-  have hU_mul : U * star U = 1 := congrArg Subtype.val (mul_inv_cancel hGh.eigenvectorUnitary)
-  have hU_mul' : star U * U = 1 := congrArg Subtype.val (inv_mul_cancel hGh.eigenvectorUnitary)
-  have hspec_eq : G = U * Matrix.diagonal ev * star U := by
-    have hs := hGh.spectral_theorem
-    simpa [U, ev, Unitary.conjStarAlgAut_apply, RCLike.ofReal_real_eq_id, Function.id_comp] using hs
-  have hev_bound : ∀ i : n, |2 * ev i - 1| ≤ R := by
-    intro i
-    refine hspec (ev i) ?_
-    let u : n → ℝ := U *ᵥ Pi.single i 1
-    have hu0 : u ≠ 0 := by
-      intro hu
-      have h1 : (star U * U) *ᵥ Pi.single i (1 : ℝ) = Pi.single i 1 := by
-        rw [hU_mul', Matrix.one_mulVec]
-      rw [← Matrix.mulVec_mulVec] at h1
-      change star U *ᵥ u = Pi.single i 1 at h1
-      rw [hu, Matrix.mulVec_zero] at h1
-      have h01 := congrFun h1 i
-      simp at h01
-    have hGu : G *ᵥ u = ev i • u := by
-      calc G *ᵥ u = (U * Matrix.diagonal ev * star U) *ᵥ (U *ᵥ Pi.single i 1) := by rw [hspec_eq]
-        _ = U *ᵥ (Matrix.diagonal ev *ᵥ ((star U * U) *ᵥ Pi.single i 1)) := by
-              simp only [Matrix.mulVec_mulVec, Matrix.mul_assoc]
-        _ = U *ᵥ (Matrix.diagonal ev *ᵥ Pi.single i 1) := by rw [hU_mul', Matrix.one_mulVec]
-        _ = U *ᵥ (ev i • Pi.single i 1) := by
-              congr 1; ext j; simp [Matrix.mulVec_diagonal, Pi.single_apply, mul_comm]; split_ifs with h <;> simp [h]
-        _ = ev i • u := by rw [Matrix.mulVec_smul]
-    let uC : n → ℂ := fun j => (u j : ℂ)
-    have huC0 : uC ≠ 0 := by
-      intro h
-      apply hu0
-      ext j
-      exact Complex.ofReal_injective (congrFun h j)
-    have hGCu : (G.map Complex.ofRealHom) *ᵥ uC = (ev i : ℂ) • uC := by
-      ext j
-      have hj := congrFun hGu j
-      have hjC := congrArg (fun r : ℝ => (r : ℂ)) hj
-      simpa [uC, Matrix.mulVec, dotProduct] using hjC
-    intro hunit
-    rcases hunit with ⟨unit, hunit_eq⟩
-    have hzero : (algebraMap ℝ (Matrix n n ℂ) (ev i) - G.map Complex.ofRealHom) *ᵥ uC = 0 := by
-      ext k
-      rw [Matrix.sub_mulVec, hGCu, Algebra.algebraMap_eq_smul_one, Matrix.smul_mulVec,
-        Matrix.one_mulVec]
-      simp [Complex.real_smul]
-    have hinv : (unit : Matrix n n ℂ) *ᵥ uC = 0 := by
-      rw [hunit_eq]
-      exact hzero
-    have hu_eq0 : uC = 0 := by
-      calc uC = ((unit⁻¹ : Units (Matrix n n ℂ)) : Matrix n n ℂ) *ᵥ ((unit : Matrix n n ℂ) *ᵥ uC) := by
-              rw [Matrix.mulVec_mulVec, ← Units.val_mul, inv_mul_cancel, Units.val_one, Matrix.one_mulVec]
-        _ = 0 := by rw [hinv, Matrix.mulVec_zero]
-    exact huC0 hu_eq0
-  have h2G_eq : (2 : ℝ) • G - 1 = U * Matrix.diagonal (fun i => 2 * ev i - 1) * star U := by
-    calc (2 : ℝ) • G - 1
-        = (2 : ℝ) • (U * Matrix.diagonal ev * star U) - U * (1 : Matrix n n ℝ) * star U := by
-            rw [hspec_eq, Matrix.mul_one, hU_mul]
-      _ = U * ((2 : ℝ) • Matrix.diagonal ev - 1) * star U := by
-            simp only [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_assoc]
-      _ = U * Matrix.diagonal (fun i => 2 * ev i - 1) * star U := by
-            congr 1; congr 1
-            ext i j; simp [Matrix.diagonal_apply, Matrix.one_apply]; split_ifs <;> ring
-  let UC : Matrix n n ℂ := U.map Complex.ofRealHom
-  let eigC : Matrix n n ℂ := Matrix.diagonal (fun i => ((2 * ev i - 1 : ℝ) : ℂ))
-  have hUC_mul1 : star UC * UC = 1 := by
-    ext i j
-    have h := congrFun (congrFun hU_mul' i) j
-    have hC := congrArg (fun r : ℝ => (r : ℂ)) h
-    simp only [UC, Matrix.mul_apply, Matrix.star_apply, Complex.ofRealHom_eq_coe, Complex.star_def,
-      Complex.conj_ofReal, Matrix.map_apply, Matrix.one_apply] at hC ⊢
-    split_ifs at hC ⊢ <;> simpa using hC
-  have hUC_mul2 : UC * star UC = 1 := by
-    ext i j
-    have h := congrFun (congrFun hU_mul i) j
-    have hC := congrArg (fun r : ℝ => (r : ℂ)) h
-    simp only [UC, Matrix.mul_apply, Matrix.star_apply, Complex.ofRealHom_eq_coe, Complex.star_def,
-      Complex.conj_ofReal, Matrix.map_apply, Matrix.one_apply] at hC ⊢
-    split_ifs at hC ⊢ <;> simpa using hC
-  have hGC_eq : ((2 : ℝ) • G - 1).map Complex.ofRealHom = UC * eigC * star UC := by
-    ext i j
-    have h := congrFun (congrFun h2G_eq i) j
-    have hC := congrArg (fun r : ℝ => (r : ℂ)) h
-    simpa [UC, eigC, Matrix.mul_apply, Matrix.star_apply, Matrix.diagonal_apply] using hC
-  rw [hGC_eq]
-  simp only [← Matrix.mulVec_mulVec]
-  rw [N2_unitary_mulVec hUC_mul1]
-  have heig_le : N2 (eigC *ᵥ (star UC *ᵥ w)) ≤ R ^ 2 * N2 (star UC *ᵥ w) := by
-    unfold N2
-    rw [Finset.mul_sum]
-    refine Finset.sum_le_sum fun i _ => ?_
-    simp only [eigC, Matrix.mulVec_diagonal, Complex.normSq_mul, Complex.normSq_ofReal]
-    have hsq : (2 * ev i - 1) ^ 2 ≤ R ^ 2 := by
-      have habs := hev_bound i
-      nlinarith [sq_abs (2 * ev i - 1), abs_nonneg (2 * ev i - 1)]
-    have hmul : (2 * ev i - 1) * (2 * ev i - 1) ≤ R ^ 2 := by linarith [sq (2 * ev i - 1)]
-    exact mul_le_mul_of_nonneg_right hmul (Complex.normSq_nonneg _)
-  have hstar_mul : star (star UC) * star UC = 1 := by simpa using hUC_mul2
-  rw [N2_unitary_mulVec hstar_mul] at heig_le
-  exact heig_le
-
-private lemma spectral_disk_bound (d c : ℕ) (hd : 0 < d) (hc : 0 < c)
-    (κ : ℝ) (hκ : 0 < κ) (x : Fin d → Fin c → ℝ) (hx : ∀ j, blockNorm x j ≠ κ)
-    (G : Matrix (Fin d × Fin c) (Fin d × Fin c) ℝ)
-    (hG : G.PosSemidef) (h1G : (1 - G).PosSemidef)
-    (R : ℝ) (hR : 0 ≤ R)
-    (hspec : ∀ l ∈ spectrum ℝ (G.map Complex.ofRealHom), |2 * l - 1| ≤ R)
-    (z : ℂ) (hz : z ∈ spectrum ℂ ((productAB κ x G).map Complex.ofRealHom)) :
-    ‖2 * z - 1‖ ≤ R := by
-  let n := Fin d × Fin c
-  let M : Matrix n n ℝ := productAB κ x G
-  let MC : Matrix n n ℂ := M.map Complex.ofRealHom
-  change z ∈ spectrum ℂ MC at hz
-  have hdet : (z • (1 : Matrix n n ℂ) - MC).det = 0 := by
-    by_contra hne
-    apply hz
-    change IsUnit (algebraMap ℂ (Matrix n n ℂ) z - MC)
-    rw [Algebra.algebraMap_eq_smul_one]
-    exact (Matrix.isUnit_iff_isUnit_det _).mpr (isUnit_iff_ne_zero.mpr hne)
-  obtain ⟨v, hv0, hv_mul⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr hdet
-  have hv_eig : MC *ᵥ v = z • v := by
-    rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, sub_eq_zero] at hv_mul
-    exact hv_mul.symm
-  have h2MC : (2 : ℂ) • MC - 1 =
-      ((2 : ℝ) • G - 1).map Complex.ofRealHom * ((2 : ℝ) • blockD κ x - 1).map Complex.ofRealHom := by
-    have h2 := two_productAB_sub_one κ x G
-    ext i j
-    have h := congrArg (fun A : Matrix n n ℝ => (A i j : ℂ)) h2
-    simp only [M, MC, Matrix.sub_apply, Matrix.smul_apply, Matrix.one_apply, Matrix.mul_apply,
-      Matrix.map_apply, Complex.ofRealHom_eq_coe, smul_eq_mul] at h ⊢
-    push_cast at h ⊢
-    split_ifs at h ⊢ <;> simpa using h
-  have hv2 : (((2 : ℝ) • G - 1).map Complex.ofRealHom *ᵥ
-      (((2 : ℝ) • blockD κ x - 1).map Complex.ofRealHom *ᵥ v)) = (2 * z - 1) • v := by
-    rw [Matrix.mulVec_mulVec, ← h2MC]
-    ext i
-    simp only [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, hv_eig, Pi.sub_apply,
-      Pi.smul_apply, smul_eq_mul]
-    ring
-  have hN2_pos : 0 < N2 v := by
-    rcases Function.ne_iff.mp hv0 with ⟨i, hi⟩
-    unfold N2
-    refine Finset.sum_pos' (fun j _ => Complex.normSq_nonneg _)
-      ⟨i, Finset.mem_univ i, Complex.normSq_pos.mpr hi⟩
-  have hN2_lhs : N2 ((2 * z - 1) • v) = ‖2 * z - 1‖ ^ 2 * N2 v := by
-    unfold N2
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp [Complex.normSq_eq_norm_sq]
-    ring
-  have hN2_rhs : N2 (((2 : ℝ) • G - 1).map Complex.ofRealHom *ᵥ
-      (((2 : ℝ) • blockD κ x - 1).map Complex.ofRealHom *ᵥ v)) ≤ R ^ 2 * N2 v := by
-    calc N2 (((2 : ℝ) • G - 1).map Complex.ofRealHom *ᵥ
-            (((2 : ℝ) • blockD κ x - 1).map Complex.ofRealHom *ᵥ v))
-        ≤ R ^ 2 * N2 (((2 : ℝ) • blockD κ x - 1).map Complex.ofRealHom *ᵥ v) :=
-          N2_G_mulVec_le G hG R hR hspec _
-      _ ≤ R ^ 2 * N2 v :=
-          mul_le_mul_of_nonneg_left (N2_D_mulVec_le κ hκ x v) (sq_nonneg R)
-  rw [hv2, hN2_lhs] at hN2_rhs
-  have hsq_le : ‖2 * z - 1‖ ^ 2 ≤ R ^ 2 :=
-    le_of_mul_le_mul_right hN2_rhs hN2_pos
-  nlinarith [norm_nonneg (2 * z - 1)]
-
-end OMA.S_mo_220018_Proof
+end OMA.W267b
 
 theorem OMA.solution : type_of% @OMA.S_mo_220018.main :=
-  ⟨OMA.S_mo_220018_Proof.not_spectralDetermination,
-    OMA.S_mo_220018_Proof.spectral_disk_bound⟩
+  ⟨OMA.W267.part1, OMA.W267b.part2⟩

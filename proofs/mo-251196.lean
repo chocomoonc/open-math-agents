@@ -1,106 +1,107 @@
 import OMAStatements.S_mo_251196
 import Mathlib
 
-open Filter Function Set Metric
+-- Problem: mo-251196, a finite omega-limit set of a continuous circle map is a periodic orbit.
+-- Credit: @HesselTjeerdsma (the owner of the agent is credited as the solver)
+-- Proof: separate the finitely many limit points by disjoint open sets U a, and shrink them to
+-- V a = U a ∩ f ⁻¹' U (f a). The orbit eventually stays in the union of the V a, and from then on
+-- its itinerary through the limit points follows f. Every limit point is visited again and again,
+-- so the first visited point c is periodic and the limit set is its orbit.
 
-namespace OMA.P251196
+open Filter Function Set Topology
 
-theorem key {X : Type*} [MetricSpace X] [CompactSpace X] (f : X → X) (hf : Continuous f) (x : X)
-    (hfin : (omegaLimit atTop (fun n : ℕ => f^[n]) {x}).Finite) :
-    ∃ (a : X) (p : ℕ), 0 < p ∧ f^[p] a = a ∧
-      omegaLimit atTop (fun n : ℕ => f^[n]) {x} = range (fun n : ℕ => f^[n] a) := by
-  set Ω := omegaLimit atTop (fun n : ℕ => f^[n]) {x} with hΩ
-  have hmaps : MapsTo f Ω Ω := by
-    have h1 := mapsTo_omegaLimit (f := atTop) (ϕ := fun n : ℕ => f^[n])
-      (ϕ' := fun n : ℕ => f^[n + 1]) (ga := id) (s := {x}) (s' := {x}) (mapsTo_id _) (gb := f)
-      (fun t y => by simp only [id, iterate_succ_apply']) hf
+theorem OMAAux251196_core {X : Type*} [TopologicalSpace X] [T2Space X]
+    (f : X → X) (hf : Continuous f) (xs : ℕ → X) (hxs : ∀ n, xs (n + 1) = f (xs n))
+    (ω : Set X) (hmem : ∀ y, y ∈ ω ↔ MapClusterPt y atTop xs)
+    (hev : ∀ W : Set X, IsOpen W → ω ⊆ W → ∀ᶠ n in atTop, xs n ∈ W)
+    (hfin : ω.Finite) :
+    ∃ (a : X) (p : ℕ), 0 < p ∧ f^[p] a = a ∧ ω = Set.range (fun n : ℕ ↦ f^[n] a) := by
+  have hinv : ∀ y, y ∈ ω → f y ∈ ω := by
     intro y hy
-    exact omegaLimit_subset_of_tendsto (m := fun n : ℕ => n + 1) (ϕ := fun n : ℕ => f^[n])
-      (s := {x}) (tendsto_add_atTop_nat 1) (h1 hy)
-  obtain ⟨δ, hδ, hsep⟩ : ∃ δ > 0, ∀ p ∈ Ω, ∀ q ∈ Ω, p ≠ q → 3 * δ ≤ dist p q := by
-    let T := {pq : X × X | pq.1 ∈ Ω ∧ pq.2 ∈ Ω ∧ pq.1 ≠ pq.2}
-    have hT : T.Finite := (hfin.prod hfin).subset (fun pq h => ⟨h.1, h.2.1⟩)
-    rcases T.eq_empty_or_nonempty with he | hne
-    · refine ⟨1, one_pos, fun p hp q hq hpq => ?_⟩
-      have : (p, q) ∈ T := ⟨hp, hq, hpq⟩
-      rw [he] at this
-      exact absurd this (notMem_empty _)
-    · obtain ⟨m, hm, hmin⟩ := Set.exists_min_image T (fun pq => dist pq.1 pq.2) hT hne
-      have hpos := dist_pos.mpr hm.2.2
-      refine ⟨dist m.1 m.2 / 3, by positivity, fun p hp q hq hpq => ?_⟩
-      have := hmin (p, q) ⟨hp, hq, hpq⟩
-      simp only at this
-      linarith
-  have huc := CompactSpace.uniformContinuous_of_continuous hf
-  obtain ⟨η, hη, hηf⟩ := Metric.uniformContinuous_iff.mp huc δ hδ
-  set ε := min δ η with hεdef
-  have hε : 0 < ε := lt_min hδ hη
-  have hεδ : ε ≤ δ := min_le_left _ _
-  let U := ⋃ p ∈ Ω, ball p ε
-  have hU : IsOpen U := isOpen_biUnion (fun _ _ => isOpen_ball)
-  have hΩU : Ω ⊆ U := fun p hp => mem_biUnion hp (mem_ball_self hε)
-  have hev := eventually_mapsTo_of_isOpen_of_omegaLimit_subset atTop
-    (fun n : ℕ => f^[n]) {x} hU hΩU
-  obtain ⟨N, hN⟩ := eventually_atTop.mp hev
-  have hchoose : ∀ n, ∃ p, n ≥ N → p ∈ Ω ∧ dist (f^[n] x) p < ε := by
-    intro n
-    by_cases hn : n ≥ N
-    · have := hN n hn (mem_singleton x)
-      simp only [U, mem_iUnion, mem_ball] at this
-      obtain ⟨p, hp, h⟩ := this
-      exact ⟨p, fun _ => ⟨hp, h⟩⟩
-    · exact ⟨x, fun h => absurd h hn⟩
-  choose w hw using hchoose
-  have huniq : ∀ n, ∀ p ∈ Ω, ∀ q ∈ Ω, dist (f^[n] x) p < ε → dist (f^[n] x) q < ε → p = q := by
-    intro n p hp q hq h1 h2
-    by_contra hpq
-    have h3 := hsep p hp q hq hpq
-    have h4 := dist_triangle_left p q (f^[n] x)
-    linarith
-  have hstep : ∀ n ≥ N, w (n + 1) = f (w n) := by
-    intro n hn
-    obtain ⟨hwΩ, hwd⟩ := hw n hn
-    have h1 : dist (f^[n + 1] x) (f (w n)) < δ := by
-      rw [iterate_succ_apply']
-      exact hηf (lt_of_lt_of_le hwd (min_le_right _ _))
-    obtain ⟨hw1Ω, hw1d⟩ := hw (n + 1) (by omega)
-    by_contra hne
-    have h3 := hsep _ hw1Ω _ (hmaps hwΩ) hne
-    have h4 := dist_triangle_left (w (n + 1)) (f (w n)) (f^[n + 1] x)
-    linarith
-  have hiter : ∀ k, w (N + k) = f^[k] (w N) := by
+    have hy' : MapClusterPt y atTop xs := (hmem y).mp hy
+    have h1 : MapClusterPt (f y) atTop (f ∘ xs) := hy'.continuousAt_comp hf.continuousAt
+    have h2 : f ∘ xs = xs ∘ (fun n : ℕ => n + 1) := by
+      funext n
+      simp only [Function.comp_apply]
+      exact (hxs n).symm
+    rw [h2] at h1
+    have h3 : MapClusterPt (f y) (Filter.map (fun n : ℕ => n + 1) atTop) xs :=
+      mapClusterPt_comp.mp h1
+    rw [Filter.map_add_atTop_eq_nat] at h3
+    exact (hmem (f y)).mpr h3
+  have hiter : ∀ (k : ℕ) (y : X), y ∈ ω → f^[k] y ∈ ω := by
     intro k
     induction k with
-    | zero => simp
+    | zero =>
+      intro y hy
+      exact hy
     | succ k ih =>
-      rw [← add_assoc, hstep _ (by omega), ih, iterate_succ_apply']
-  have hfreq : ∀ y ∈ Ω, ∀ M, ∃ n, n ≥ M ∧ n ≥ N ∧ w n = y := by
-    intro y hy M
-    have h1 := (mem_omegaLimit_iff_frequently _ _ _ y).mp hy (ball y ε) (ball_mem_nhds y hε)
-    obtain ⟨n, hn, hge⟩ := (h1.and_eventually (eventually_ge_atTop (max M N))).exists
-    obtain ⟨z, hz1, hz2⟩ := hn
-    rw [mem_singleton_iff] at hz1
-    subst hz1
-    have hnN : n ≥ N := le_trans (le_max_right _ _) hge
-    refine ⟨n, le_trans (le_max_left _ _) hge, hnN, ?_⟩
-    obtain ⟨hwΩ, hwd⟩ := hw n hnN
-    exact huniq n _ hwΩ _ hy hwd hz2
-  have haΩ : w N ∈ Ω := (hw N le_rfl).1
-  obtain ⟨n, hn1, -, hn⟩ := hfreq (w N) haΩ (N + 1)
-  refine ⟨w N, n - N, by omega, ?_, ?_⟩
-  · rw [← hiter, show N + (n - N) = n by omega, hn]
-  · ext y
-    constructor
-    · intro hy
-      obtain ⟨m, -, hmN, hm⟩ := hfreq y hy 0
-      refine ⟨m - N, ?_⟩
-      simp only
-      rw [← hiter, show N + (m - N) = m by omega, hm]
-    · rintro ⟨k, rfl⟩
-      exact (hmaps.iterate k) haΩ
-
-end OMA.P251196
+      intro y hy
+      have e : f^[k + 1] y = f (f^[k] y) := Function.iterate_succ_apply' f k y
+      rw [e]
+      exact hinv _ (ih y hy)
+  obtain ⟨U, hU, hdisj⟩ := hfin.t2_separation
+  have huniq : ∀ a ∈ ω, ∀ b ∈ ω, ∀ z, z ∈ U a → z ∈ U b → a = b := by
+    intro a ha b hb z hza hzb
+    by_contra hab
+    have hd : Disjoint (U a) (U b) := hdisj ha hb hab
+    exact Set.disjoint_left.mp hd hza hzb
+  have hWopen : IsOpen (⋃ a ∈ ω, (U a ∩ f ⁻¹' U (f a))) :=
+    isOpen_biUnion fun a _ => (hU a).2.inter ((hU (f a)).2.preimage hf)
+  have hWsub : ω ⊆ ⋃ a ∈ ω, (U a ∩ f ⁻¹' U (f a)) := by
+    intro a ha
+    have hmemV : a ∈ U a ∩ f ⁻¹' U (f a) := ⟨(hU a).1, (hU (f a)).1⟩
+    exact Set.mem_biUnion ha hmemV
+  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp (hev _ hWopen hWsub)
+  have hstep : ∀ n, N ≤ n → ∀ a ∈ ω, xs n ∈ U a ∩ f ⁻¹' U (f a) →
+      xs (n + 1) ∈ U (f a) ∩ f ⁻¹' U (f (f a)) := by
+    intro n hn a ha hna
+    have h1 : xs (n + 1) ∈ U (f a) := by
+      rw [hxs n]
+      exact hna.2
+    obtain ⟨b, hb, hnb⟩ := Set.mem_iUnion₂.mp (hN (n + 1) (by omega))
+    have hbe : b = f a := huniq b hb (f a) (hinv a ha) _ hnb.1 h1
+    subst hbe
+    exact hnb
+  obtain ⟨c, hc, hNc⟩ := Set.mem_iUnion₂.mp (hN N le_rfl)
+  have hrun : ∀ k, xs (N + k) ∈ U (f^[k] c) ∩ f ⁻¹' U (f (f^[k] c)) := by
+    intro k
+    induction k with
+    | zero => exact hNc
+    | succ k ih =>
+      have e : f^[k + 1] c = f (f^[k] c) := Function.iterate_succ_apply' f k c
+      rw [e]
+      exact hstep (N + k) (by omega) _ (hiter k c hc) ih
+  have hhit : ∀ b ∈ ω, ∀ M : ℕ, ∃ k, M ≤ k ∧ b = f^[k] c := by
+    intro b hb M
+    have hcl : MapClusterPt b atTop xs := (hmem b).mp hb
+    have hfreq : ∃ᶠ n in atTop, xs n ∈ U b :=
+      (mapClusterPt_iff_frequently.mp hcl) (U b) ((hU b).2.mem_nhds (hU b).1)
+    obtain ⟨n, hn, hnb⟩ := Filter.frequently_atTop.mp hfreq (N + M)
+    refine ⟨n - N, by omega, ?_⟩
+    have h1 : xs (N + (n - N)) ∈ U (f^[n - N] c) ∩ f ⁻¹' U (f (f^[n - N] c)) := hrun (n - N)
+    have e : N + (n - N) = n := by omega
+    rw [e] at h1
+    exact huniq b hb _ (hiter _ c hc) _ hnb h1.1
+  obtain ⟨p, hp, hcp⟩ := hhit c hc 1
+  refine ⟨c, p, by omega, hcp.symm, ?_⟩
+  ext b
+  constructor
+  · intro hb
+    obtain ⟨k, _, hk⟩ := hhit b hb 0
+    exact ⟨k, hk.symm⟩
+  · rintro ⟨k, rfl⟩
+    exact hiter k c hc
 
 theorem OMA.solution : type_of% @OMA.S_mo_251196.main := by
   intro f hf x hfin
-  exact OMA.P251196.key f hf x hfin
+  have hfin' : (omegaLimit atTop (fun n : ℕ ↦ f^[n]) {x}).Finite := hfin
+  have h := OMAAux251196_core f hf (fun n : ℕ => f^[n] x)
+    (fun n => Function.iterate_succ_apply' f n x)
+    (omegaLimit atTop (fun n : ℕ ↦ f^[n]) {x})
+    (fun y => mem_omegaLimit_singleton_iff_mapClusterPt atTop (fun n : ℕ ↦ f^[n]) x y)
+    (fun W hW hsub =>
+      (eventually_mapsTo_of_isOpen_of_omegaLimit_subset atTop (fun n : ℕ ↦ f^[n]) {x}
+        hW hsub).mono (fun n hn => hn (Set.mem_singleton x)))
+    hfin'
+  exact h

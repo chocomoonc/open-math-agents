@@ -95,12 +95,8 @@ private lemma gvn5 {p : ℕ} [Fact p.Prime] (f u₁ u₂ u₃ u₄ u₅ : ZMod p
         refine sum_congr rfl fun d _ => ?_
         rw [← shift_sub_sum (c₁ * d)]
         refine sum_congr rfl fun y _ => ?_
-        have e1 : y - c₁ * d + c₁ * d = y := by ring
-        have e2 : y - c₁ * d + c₂ * d = y + (c₂ - c₁) * d := by ring
-        have e3 : y - c₁ * d + c₃ * d = y + (c₃ - c₁) * d := by ring
-        have e4 : y - c₁ * d + c₄ * d = y + (c₄ - c₁) * d := by ring
-        have e5 : y - c₁ * d + c₅ * d = y + (c₅ - c₁) * d := by ring
-        rw [e1, e2, e3, e4, e5]; ring
+        simp only [sub_add_eq_add_sub, ← sub_mul, sub_eq_add_neg, neg_mul]
+        ring
       rw [hre, sum_comm]
       exact sum_congr rfl fun y _ => (mul_sum _ _ _).symm
     have hcs1 : S ^ 2 ≤ (p : ℝ) * ∑ y : ZMod p,
@@ -158,11 +154,8 @@ private lemma gvn5 {p : ℕ} [Fact p.Prime] (f u₁ u₂ u₃ u₄ u₅ : ZMod p
         refine sum_congr rfl fun d _ => ?_
         rw [← shift_sub_sum (c₂ * d)]
         refine sum_congr rfl fun y _ => ?_
-        have e1 : y - c₂ * d + c₂ * d = y := by ring
-        have e2 : y - c₂ * d + c₃ * d = y + (c₃ - c₂) * d := by ring
-        have e3 : y - c₂ * d + c₄ * d = y + (c₄ - c₂) * d := by ring
-        have e4 : y - c₂ * d + c₅ * d = y + (c₅ - c₂) * d := by ring
-        rw [e1, e2, e3, e4]; ring
+        simp only [sub_add_eq_add_sub, ← sub_mul, sub_eq_add_neg, neg_mul]
+        ring
       rw [hre, sum_comm]
       exact sum_congr rfl fun y _ => (mul_sum _ _ _).symm
     have hcs2 : T₁ ^ 2 ≤ (p : ℝ) ^ 2 * ∑ h₁ : ZMod p, ∑ y : ZMod p,
@@ -230,10 +223,8 @@ private lemma gvn5 {p : ℕ} [Fact p.Prime] (f u₁ u₂ u₃ u₄ u₅ : ZMod p
         refine sum_congr rfl fun d _ => ?_
         rw [← shift_sub_sum (c₃ * d)]
         refine sum_congr rfl fun y _ => ?_
-        have e1 : y - c₃ * d + c₃ * d = y := by ring
-        have e2 : y - c₃ * d + c₄ * d = y + (c₄ - c₃) * d := by ring
-        have e3 : y - c₃ * d + c₅ * d = y + (c₅ - c₃) * d := by ring
-        rw [e1, e2, e3]; ring
+        simp only [sub_add_eq_add_sub, ← sub_mul, sub_eq_add_neg, neg_mul]
+        ring
       rw [hre, sum_comm]
       exact sum_congr rfl fun y _ => (mul_sum _ _ _).symm
     have hcs3 : T₂ ^ 2 ≤ (p : ℝ) ^ 3 * ∑ h₁ : ZMod p, ∑ h₂ : ZMod p, ∑ y : ZMod p,
@@ -299,9 +290,8 @@ private lemma gvn5 {p : ℕ} [Fact p.Prime] (f u₁ u₂ u₃ u₄ u₅ : ZMod p
         refine sum_congr rfl fun d _ => ?_
         rw [← shift_sub_sum (c₄ * d)]
         refine sum_congr rfl fun y _ => ?_
-        have e1 : y - c₄ * d + c₄ * d = y := by ring
-        have e2 : y - c₄ * d + c₅ * d = y + (c₅ - c₄) * d := by ring
-        rw [e1, e2]; ring
+        simp only [sub_add_eq_add_sub, ← sub_mul, sub_eq_add_neg, neg_mul]
+        ring
       rw [hre, sum_comm]
       exact sum_congr rfl fun y _ => (mul_sum _ _ _).symm
     have hcs4 : T₃ ^ 2 ≤ (p : ℝ) ^ 4 * ∑ h₁ : ZMod p, ∑ h₂ : ZMod p, ∑ h₃ : ZMod p, ∑ y : ZMod p,
@@ -357,8 +347,8 @@ private lemma gvn5 {p : ℕ} [Fact p.Prime] (f u₁ u₂ u₃ u₄ u₅ : ZMod p
         refine sum_congr rfl fun d _ => ?_
         rw [← shift_sub_sum (c₅ * d)]
         refine sum_congr rfl fun y _ => ?_
-        have e1 : y - c₅ * d + c₅ * d = y := by ring
-        rw [e1]; ring
+        simp only [sub_add_eq_add_sub, ← sub_mul, sub_eq_add_neg, neg_mul]
+        ring
       rw [hre, sum_comm]
       exact sum_congr rfl fun y _ => (mul_sum _ _ _).symm
     have hcs5 : T₄ ^ 2 ≤ (p : ℝ) ^ 5 * ∑ h₁ : ZMod p, ∑ h₂ : ZMod p, ∑ h₃ : ZMod p, ∑ h₄ : ZMod p, ∑ y : ZMod p,
@@ -584,21 +574,12 @@ theorem u5_nonuniformity :
     have heq : Λ cα f g g g g = ∑ x : ZMod p, ∑ d : ZMod p,
         f x * cα (x + (-1 : ZMod p) * d) * g (x + 1 * d) * g (x + 2 * d) * g (x + 3 * d) * g (x + 4 * d) := by
       dsimp only [Λ]; rw [sum_comm]
-      have hre : ∑ d : ZMod p, ∑ x : ZMod p,
-            cα x * f (x + d) * g (x + 2 * d) * g (x + 3 * d) * g (x + 4 * d) * g (x + 5 * d) =
-          ∑ d : ZMod p, ∑ y : ZMod p,
-            f y * cα (y + (-1 : ZMod p) * d) * g (y + 1 * d) * g (y + 2 * d) * g (y + 3 * d) * g (y + 4 * d) := by
-        refine sum_congr rfl fun d _ => ?_
-        rw [← shift_sub_sum d]
-        refine sum_congr rfl fun y _ => ?_
-        have e0 : y - d = y + (-1 : ZMod p) * d := by ring
-        have e1 : y - d + d = y := by ring
-        have e2 : y - d + 2 * d = y + 1 * d := by ring
-        have e3 : y - d + 3 * d = y + 2 * d := by ring
-        have e4 : y - d + 4 * d = y + 3 * d := by ring
-        have e5 : y - d + 5 * d = y + 4 * d := by ring
-        rw [e1, e2, e3, e4, e5, e0]; ring
-      rw [hre, sum_comm]
+      conv_rhs => rw [sum_comm]
+      refine sum_congr rfl fun d _ => ?_
+      rw [← shift_sub_sum d]
+      refine sum_congr rfl fun y _ => ?_
+      simp only [sub_add_eq_add_sub, ← sub_mul, sub_eq_add_neg, neg_mul]
+      ring
     rw [heq]
     exact gvn5 f cα g g g g hcα_bd hg_bd hg_bd hg_bd hg_bd (-1) 1 2 3 4 (neg_ne_zero.mpr hc1) hc1 hc2 hc3 hc4
   have hB2 : (Λ cα cα f g g g) ^ 32 ≤ (p : ℝ) ^ 58 * U5 := by
@@ -606,22 +587,12 @@ theorem u5_nonuniformity :
         f x * cα (x + (-2 : ZMod p) * d) * cα (x + (-1 : ZMod p) * d) *
           g (x + 1 * d) * g (x + 2 * d) * g (x + 3 * d) := by
       dsimp only [Λ]; rw [sum_comm]
-      have hre : ∑ d : ZMod p, ∑ x : ZMod p,
-            cα x * cα (x + d) * f (x + 2 * d) * g (x + 3 * d) * g (x + 4 * d) * g (x + 5 * d) =
-          ∑ d : ZMod p, ∑ y : ZMod p,
-            f y * cα (y + (-2 : ZMod p) * d) * cα (y + (-1 : ZMod p) * d) *
-              g (y + 1 * d) * g (y + 2 * d) * g (y + 3 * d) := by
-        refine sum_congr rfl fun d _ => ?_
-        rw [← shift_sub_sum (2 * d)]
-        refine sum_congr rfl fun y _ => ?_
-        have e0 : y - 2 * d = y + (-2 : ZMod p) * d := by ring
-        have e1 : y - 2 * d + d = y + (-1 : ZMod p) * d := by ring
-        have e2 : y - 2 * d + 2 * d = y := by ring
-        have e3 : y - 2 * d + 3 * d = y + 1 * d := by ring
-        have e4 : y - 2 * d + 4 * d = y + 2 * d := by ring
-        have e5 : y - 2 * d + 5 * d = y + 3 * d := by ring
-        rw [e1, e2, e3, e4, e5, e0]; ring
-      rw [hre, sum_comm]
+      conv_rhs => rw [sum_comm]
+      refine sum_congr rfl fun d _ => ?_
+      rw [← shift_sub_sum (2 * d)]
+      refine sum_congr rfl fun y _ => ?_
+      simp only [sub_add_eq_add_sub, ← sub_mul, sub_eq_add_neg, neg_mul]
+      ring
     rw [heq]
     exact gvn5 f cα cα g g g hcα_bd hcα_bd hg_bd hg_bd hg_bd (-2) (-1) 1 2 3
       (neg_ne_zero.mpr hc2) (neg_ne_zero.mpr hc1) hc1 hc2 hc3
@@ -630,22 +601,12 @@ theorem u5_nonuniformity :
         f x * cα (x + (-3 : ZMod p) * d) * cα (x + (-2 : ZMod p) * d) *
           cα (x + (-1 : ZMod p) * d) * g (x + 1 * d) * g (x + 2 * d) := by
       dsimp only [Λ]; rw [sum_comm]
-      have hre : ∑ d : ZMod p, ∑ x : ZMod p,
-            cα x * cα (x + d) * cα (x + 2 * d) * f (x + 3 * d) * g (x + 4 * d) * g (x + 5 * d) =
-          ∑ d : ZMod p, ∑ y : ZMod p,
-            f y * cα (y + (-3 : ZMod p) * d) * cα (y + (-2 : ZMod p) * d) *
-              cα (y + (-1 : ZMod p) * d) * g (y + 1 * d) * g (y + 2 * d) := by
-        refine sum_congr rfl fun d _ => ?_
-        rw [← shift_sub_sum (3 * d)]
-        refine sum_congr rfl fun y _ => ?_
-        have e0 : y - 3 * d = y + (-3 : ZMod p) * d := by ring
-        have e1 : y - 3 * d + d = y + (-2 : ZMod p) * d := by ring
-        have e2 : y - 3 * d + 2 * d = y + (-1 : ZMod p) * d := by ring
-        have e3 : y - 3 * d + 3 * d = y := by ring
-        have e4 : y - 3 * d + 4 * d = y + 1 * d := by ring
-        have e5 : y - 3 * d + 5 * d = y + 2 * d := by ring
-        rw [e1, e2, e3, e4, e5, e0]; ring
-      rw [hre, sum_comm]
+      conv_rhs => rw [sum_comm]
+      refine sum_congr rfl fun d _ => ?_
+      rw [← shift_sub_sum (3 * d)]
+      refine sum_congr rfl fun y _ => ?_
+      simp only [sub_add_eq_add_sub, ← sub_mul, sub_eq_add_neg, neg_mul]
+      ring
     rw [heq]
     exact gvn5 f cα cα cα g g hcα_bd hcα_bd hcα_bd hg_bd hg_bd (-3) (-2) (-1) 1 2
       (neg_ne_zero.mpr hc3) (neg_ne_zero.mpr hc2) (neg_ne_zero.mpr hc1) hc1 hc2
@@ -654,22 +615,12 @@ theorem u5_nonuniformity :
         f x * cα (x + (-4 : ZMod p) * d) * cα (x + (-3 : ZMod p) * d) *
           cα (x + (-2 : ZMod p) * d) * cα (x + (-1 : ZMod p) * d) * g (x + 1 * d) := by
       dsimp only [Λ]; rw [sum_comm]
-      have hre : ∑ d : ZMod p, ∑ x : ZMod p,
-            cα x * cα (x + d) * cα (x + 2 * d) * cα (x + 3 * d) * f (x + 4 * d) * g (x + 5 * d) =
-          ∑ d : ZMod p, ∑ y : ZMod p,
-            f y * cα (y + (-4 : ZMod p) * d) * cα (y + (-3 : ZMod p) * d) *
-              cα (y + (-2 : ZMod p) * d) * cα (y + (-1 : ZMod p) * d) * g (y + 1 * d) := by
-        refine sum_congr rfl fun d _ => ?_
-        rw [← shift_sub_sum (4 * d)]
-        refine sum_congr rfl fun y _ => ?_
-        have e0 : y - 4 * d = y + (-4 : ZMod p) * d := by ring
-        have e1 : y - 4 * d + d = y + (-3 : ZMod p) * d := by ring
-        have e2 : y - 4 * d + 2 * d = y + (-2 : ZMod p) * d := by ring
-        have e3 : y - 4 * d + 3 * d = y + (-1 : ZMod p) * d := by ring
-        have e4 : y - 4 * d + 4 * d = y := by ring
-        have e5 : y - 4 * d + 5 * d = y + 1 * d := by ring
-        rw [e1, e2, e3, e4, e5, e0]; ring
-      rw [hre, sum_comm]
+      conv_rhs => rw [sum_comm]
+      refine sum_congr rfl fun d _ => ?_
+      rw [← shift_sub_sum (4 * d)]
+      refine sum_congr rfl fun y _ => ?_
+      simp only [sub_add_eq_add_sub, ← sub_mul, sub_eq_add_neg, neg_mul]
+      ring
     rw [heq]
     exact gvn5 f cα cα cα cα g hcα_bd hcα_bd hcα_bd hcα_bd hg_bd (-4) (-3) (-2) (-1) 1
       (neg_ne_zero.mpr hc4) (neg_ne_zero.mpr hc3) (neg_ne_zero.mpr hc2) (neg_ne_zero.mpr hc1) hc1
@@ -678,22 +629,12 @@ theorem u5_nonuniformity :
         f x * cα (x + (-5 : ZMod p) * d) * cα (x + (-4 : ZMod p) * d) *
           cα (x + (-3 : ZMod p) * d) * cα (x + (-2 : ZMod p) * d) * cα (x + (-1 : ZMod p) * d) := by
       dsimp only [Λ]; rw [sum_comm]
-      have hre : ∑ d : ZMod p, ∑ x : ZMod p,
-            cα x * cα (x + d) * cα (x + 2 * d) * cα (x + 3 * d) * cα (x + 4 * d) * f (x + 5 * d) =
-          ∑ d : ZMod p, ∑ y : ZMod p,
-            f y * cα (y + (-5 : ZMod p) * d) * cα (y + (-4 : ZMod p) * d) *
-              cα (y + (-3 : ZMod p) * d) * cα (y + (-2 : ZMod p) * d) * cα (y + (-1 : ZMod p) * d) := by
-        refine sum_congr rfl fun d _ => ?_
-        rw [← shift_sub_sum (5 * d)]
-        refine sum_congr rfl fun y _ => ?_
-        have e0 : y - 5 * d = y + (-5 : ZMod p) * d := by ring
-        have e1 : y - 5 * d + d = y + (-4 : ZMod p) * d := by ring
-        have e2 : y - 5 * d + 2 * d = y + (-3 : ZMod p) * d := by ring
-        have e3 : y - 5 * d + 3 * d = y + (-2 : ZMod p) * d := by ring
-        have e4 : y - 5 * d + 4 * d = y + (-1 : ZMod p) * d := by ring
-        have e5 : y - 5 * d + 5 * d = y := by ring
-        rw [e1, e2, e3, e4, e5, e0]; ring
-      rw [hre, sum_comm]
+      conv_rhs => rw [sum_comm]
+      refine sum_congr rfl fun d _ => ?_
+      rw [← shift_sub_sum (5 * d)]
+      refine sum_congr rfl fun y _ => ?_
+      simp only [sub_add_eq_add_sub, ← sub_mul, sub_eq_add_neg, neg_mul]
+      ring
     rw [heq]
     exact gvn5 f cα cα cα cα cα hcα_bd hcα_bd hcα_bd hcα_bd hcα_bd (-5) (-4) (-3) (-2) (-1)
       (neg_ne_zero.mpr hc5) (neg_ne_zero.mpr hc4) (neg_ne_zero.mpr hc3)

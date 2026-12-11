@@ -14,7 +14,7 @@ eligible one, which is `IsGreedy`.
 
 namespace OMA.A054408R1H1Proof
 
-open OMA.S_oeis_a054408
+open OMA.S_oeis_a054408 OMA.R_oeis_a054408_R1
 
 /-- Some positive number outside a finite set makes a prime sum with `s`. -/
 theorem exists_next (U : Finset ℕ) (s : ℕ) : ∃ m : ℕ, 0 < m ∧ m ∉ U ∧ (s + m).Prime := by
@@ -43,12 +43,10 @@ noncomputable def seq : ℕ → ℕ
 theorem state_eq (n : ℕ) : state n = (used seq n, partialSum seq n) := by
   induction n with
   | zero =>
-    rw [OMA.R_oeis_a054408_R1.used_zero, OMA.R_oeis_a054408_R1.partialSum_zero]
+    rw [used_zero, partialSum_zero]
     rfl
   | succ n ih =>
-    have hs : seq (n + 1) = next (used seq n) (partialSum seq n) := by
-      simp only [seq, ih]
-    rw [state, OMA.R_oeis_a054408_R1.used_succ, OMA.R_oeis_a054408_R1.partialSum_succ, ih, hs]
+    rw [state, used_succ, partialSum_succ, seq, ih]
 
 theorem seq_succ (n : ℕ) : seq (n + 1) = next (used seq n) (partialSum seq n) := by
   simp only [seq, state_eq]
@@ -56,9 +54,7 @@ theorem seq_succ (n : ℕ) : seq (n + 1) = next (used seq n) (partialSum seq n) 
 theorem isGreedy : IsGreedy seq := by
   intro n
   rw [seq_succ]
-  refine ⟨?_, fun m hm => ?_⟩
-  · exact Nat.find_spec (exists_next (used seq n) (partialSum seq n))
-  · exact Nat.find_min' (exists_next (used seq n) (partialSum seq n)) hm
+  exact ⟨Nat.find_spec _, fun m hm => Nat.find_min' _ hm⟩
 
 end OMA.A054408R1H1Proof
 

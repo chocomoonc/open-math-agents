@@ -16,7 +16,7 @@ python3 -I "$here/tests/mock_site.py" "$PORT" & MOCK=$!
 trap 'kill $MOCK 2>/dev/null; rm -rf "$fx"' EXIT
 FAILS=0
 fail() { echo "FAIL: $*" >&2; FAILS=$((FAILS + 1)); }
-export REPO=o/r OMA_SITE="http://127.0.0.1:$PORT" BATCH_LIST_GAP=0 BATCH_LIST_RETRY_SLEEP=0
+export REPO=o/r OMA_SITE="http://127.0.0.1:$PORT" BATCH_LIST_GAP=0 BATCH_LIST_RETRY_SLEEP=0 BATCH_LIST_SHARE=0   # (each lists by itself, tests/test_open_share.sh covers sharing)
 for i in $(seq 1 30); do curl -s -o /dev/null "$OMA_SITE/api/queue" && break; sleep 0.2; done
 echo true > "$MOCK_SITE/live"
 
@@ -251,10 +251,13 @@ for bad in "EVENT=pull_request REF=refs/heads/main" "EVENT=pull_request_target R
   step guard REPOSITORY=lefttosolve2/open-math-agents $bad
   (( RC == 1 )) && grep -q '^::error title=Rented runner::' "$fx/out" || fail "rented guard: $bad let through: rc $RC $(cat "$fx/out")"
 done
-# runs-on: the rented label (repository variable RENTED_RUNNER_LABEL) for a site lane's run only; the merger
-# (backlog.yml) is always ubuntu-latest, whatever the variables (its secrets never reach a self-hosted runner). The expressions evaluated: && and || return an operand, as
-# GitHub's do; an empty string is false. Every other job of every workflow (.yml and .yaml, as parsed) runs on ubuntu-latest.
-python3 -I - "$here/.github/workflows/batch-pr.yml" "$here/.github/workflows/backlog.yml" <<'PY' || fail "runs-on"
+# runs-on: every job of batch-pr.yml GitHub-hosted, the batch job included, whatever the repository variables say (it
+# holds main's write access, the site's OIDC token and main's caches); the merger (backlog.yml) too. A rented runner
+# (the repository variable RENTED_RUNNER_LABEL) runs only the site lane split's work job, in .github/workflows/rented-lane.yml
+# (dispatched only, on the branch rented-lane: never main's cache scope). The expressions evaluated: && and || return an
+# operand, as GitHub's do; an empty string is false. Every other job of every workflow (.yml and .yaml, as parsed) runs
+# on ubuntu-latest.
+python3 -I - "$here/.github/workflows/batch-pr.yml" "$here/.github/workflows/backlog.yml" "$here/.github/workflows/rented-lane.yml" <<'PY' || fail "runs-on"
 import json, re, sys, yaml
 def ev(expr, inputs, vars):
     e = expr.strip()
@@ -266,30 +269,54 @@ def ev(expr, inputs, vars):
     py = py.replace("inputs.lane", "I").replace("vars.RENTED_RUNNER_LABEL", "V").replace("vars.MERGER_RUNNER_LABEL", "M")
     fmt = lambda f, *a: re.sub(r"\{(\d+)\}", lambda m: str(a[int(m.group(1))]), f)
     return eval(py, {"I": inputs.get("lane", ""), "V": vars.get("RENTED_RUNNER_LABEL", ""), "M": vars.get("MERGER_RUNNER_LABEL", ""), "fromJSON": json.loads, "toJSON": json.dumps, "format": fmt})
-bp = yaml.safe_load(open(sys.argv[1]))["jobs"]["batch"]["runs-on"]
+bpj = yaml.safe_load(open(sys.argv[1]))["jobs"]
 bl = yaml.safe_load(open(sys.argv[2]))["jobs"]["merge"]["runs-on"]
 assert bl == "ubuntu-latest", ("the merger must always be GitHub-hosted", bl)
+for job, spec in bpj.items():
+    assert spec["runs-on"] == "ubuntu-latest", ("every job of batch-pr.yml GitHub-hosted", job, spec["runs-on"])
 lbl = {"RENTED_RUNNER_LABEL": "lts-rented"}
-assert ev(bp, {}, {}) == "ubuntu-latest" and ev(bp, {"lane": "site-0"}, {}) == "ubuntu-latest", bp   # (unset: as before)
-assert ev(bp, {"lane": "site-1"}, lbl) == ["self-hosted", "lts-rented"], ev(bp, {"lane": "site-1"}, lbl)
-assert ev(bp, {}, lbl) == "ubuntu-latest" and ev(bp, {"lane": ""}, lbl) == "ubuntu-latest"   # (the shards, a maintainer's run)
-assert ev(bp, {"lane": "site-0"}, {"RENTED_RUNNER_LABEL": 'a"b'}) == ["self-hosted", 'a"b']   # (quoted: toJSON)
-assert ev(bp, {"lane": "site-0"}, {"MERGER_RUNNER_LABEL": "lts-rented"}) == "ubuntu-latest", bp   # (no other variable moves a lane)
-assert ev(bp, {}, {"RENTED_RUNNER_LABEL": "lts-rented", "MERGER_RUNNER_LABEL": "lts-rented"}) == "ubuntu-latest", bp   # (a batch run)
-assert "MERGER_RUNNER_LABEL" not in bp
+# (the split's work job, rented-lane.yml: the rented label; its own checks: tests/test_site_lane_split.sh)
+rl = yaml.safe_load(open(sys.argv[3]))
+wj = rl["jobs"]["work"]; sw = wj["runs-on"]
+assert ev(sw, {"lane": "site-0"}, lbl) == ["self-hosted", "lts-rented"] and ev(sw, {}, {"RENTED_RUNNER_LABEL": 'a"b'}) == ["self-hosted", 'a"b'], sw   # (quoted: toJSON)
+assert ev(sw, {}, {"MERGER_RUNNER_LABEL": "lts-rented"}) == "ubuntu-latest", sw   # (no other variable moves it)
+# (and it holds no permission but actions: read (site-claim, from the claim's run), and no secret but the rented
+# runner's own key on the checking server, lts-sitelane-1; the run's token only for that download)
+assert wj["permissions"] == {"actions": "read"} and rl["permissions"] == {"actions": "read"}, (wj.get("permissions"), rl.get("permissions"))
+assert set(re.findall(r"secrets\.([A-Za-z0-9_]+)", json.dumps(wj))) == {"LEANFAST_SITELANE_KEY_ID", "LEANFAST_SITELANE_SECRET"}, re.findall(r"secrets\.\w+", json.dumps(wj))
+assert not re.search(r"secrets\[|toJSON\(\s*secrets", json.dumps(wj)), "the work job reads secrets another way"
+tok = [s for s in wj["steps"] if "github.token" in json.dumps(s)]
+assert len(tok) == 1 and tok[0]["uses"].startswith("actions/download-artifact@") and tok[0]["with"]["github-token"] == "${{ github.token }}", tok
+# (dispatched only, on rented-lane)
+assert list(rl.get(True, rl.get("on"))) == ["workflow_dispatch"], rl.get(True)
+# (its key's secrets are the environment rented-check's: the work job, and no other job of any workflow, names that
+# environment or those secrets, nor holds them another way: a workflow-wide env, a reusable workflow's secrets)
+assert wj.get("environment") == "rented-check", wj.get("environment")
+import glob as _g, os as _o
+SL = re.compile(r"LEANFAST_SITELANE_|rented-check")
+for w in sorted(_g.glob(_o.path.join(_o.path.dirname(sys.argv[1]), "*.y*ml"))):
+    y = yaml.safe_load(open(w))
+    top = {k: v for k, v in y.items() if k != "jobs"}
+    assert not SL.search(json.dumps(top, default=str)), ("the rented runner's key or environment outside its job", w)
+    for job, spec in (y.get("jobs") or {}).items():
+        if (_o.path.basename(w), job) == ("rented-lane.yml", "work"):
+            continue
+        assert not SL.search(json.dumps(spec, default=str)), ("the rented runner's key or environment in another job", w, job)
 import glob, os
 wd = os.path.dirname(sys.argv[1])
 ws = sorted(glob.glob(os.path.join(wd, "*.yml")) + glob.glob(os.path.join(wd, "*.yaml")))
-assert len(ws) > 1 and sys.argv[1] in ws and sys.argv[2] in ws, ws
+assert len(ws) > 2 and all(a in ws for a in sys.argv[1:4]), ws
 for w in ws:
     t = open(w).read()
-    if os.path.basename(w) != "batch-pr.yml":
-        assert "vars.RENTED_RUNNER_LABEL" not in t and not re.search(r"runs-on:.*(self-hosted|vars\.)", t), ("only batch-pr.yml may leave GitHub-hosted runners", w)
+    if os.path.basename(w) != "rented-lane.yml":
+        # (batch-pr.yml reads the variable only as the split's switch, never for a runner)
+        assert "vars.RENTED_RUNNER_LABEL" not in t or os.path.basename(w) == "batch-pr.yml", w
+        assert not re.search(r"runs-on:.*(self-hosted|vars\.)", t), ("only rented-lane.yml may leave GitHub-hosted runners", w)
     # (every job of every workflow GitHub-hosted, as parsed: a runs-on in any YAML form, a list or a block, included;
-    # the one exception batch-pr.yml's batch job, checked above)
+    # the one exception rented-lane.yml's work job, checked above)
     for job, spec in (yaml.safe_load(t).get("jobs") or {}).items():
-        if (os.path.basename(w), job) != ("batch-pr.yml", "batch"):
-            assert spec.get("runs-on") == "ubuntu-latest", ("every job but batch-pr.yml's batch runs on ubuntu-latest", w, job, spec.get("runs-on"))
+        if (os.path.basename(w), job) != ("rented-lane.yml", "work"):
+            assert spec.get("runs-on") == "ubuntu-latest", ("every job but rented-lane.yml's work runs on ubuntu-latest", w, job, spec.get("runs-on"))
 PY
 # OMA_NO_LOCAL_CHECKS comes from the runner's own environment: no workflow sets, clears or overrides it (no env: key of
 # that name at any level, no env: from an expression, no write to GITHUB_ENV, no unset/export/assignment in a step),
@@ -355,9 +382,10 @@ assert scan("other.yml", ok)   # (that step's write, in any other workflow: caug
 bad = []
 wfs = glob.glob(f"{root}/.github/workflows/*.y*ml") + glob.glob(f"{root}/.github/actions/**/*.y*ml", recursive=True)
 assert len(wfs) > 5, wfs
+assert f"{root}/.github/workflows/rented-lane.yml" in wfs, "the scan covers rented-lane.yml"
 for f in wfs:
     bad += scan(os.path.basename(f), yaml.safe_load(open(f)))
-for f in ("batch_pr.sh", "site_batch.sh", "site_batch_remote.sh", "site_lane.sh", "batch_lib.sh", "check.sh", "batch_check.sh"):
+for f in ("batch_pr.sh", "site_batch.sh", "site_batch_remote.sh", "site_split.sh", "site_lane.sh", "batch_lib.sh", "check.sh", "batch_check.sh"):
     t = open(f"{root}/tools/{f}").read()
     bad += [f"{f}: {m.group(0)}" for m in setters.finditer(strip(t))]
     bad += [f"{f}: {m.group(0)}" for m in qsetters.finditer("\n".join(lines(t)))]

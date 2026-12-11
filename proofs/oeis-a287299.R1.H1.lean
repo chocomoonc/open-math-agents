@@ -1,189 +1,232 @@
 import OMAReductions.R_oeis_a287299_R1
 
-namespace OMA.P_oeis_a287299_R1_H1
+/-!
+Finite certificates for the positivity of A287299.
+The certificate search uses fourteen proper prime powers
+and elementary divisibility tests.
+-/
 
 open OMA.S_oeis_a287299
 
-private def smallPrimes : List ℕ := [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31]
+private def a287299Shifts : List ℕ :=
+  [4, 25, 27, 49, 343, 9, 32, 121, 169, 8, 16, 81, 125, 289]
 
-private def isPrime1000 (v : ℕ) : Bool :=
-  decide (2 ≤ v) && smallPrimes.all (fun p => decide (p = v) || decide (v % p ≠ 0))
+private def a287299Small : List ℕ :=
+  (List.range 30).map (fun i => i + 2)
 
-private lemma prime_mem_smallPrimes {d : ℕ} (hd : d.Prime) (hle : d ≤ 31) : d ∈ smallPrimes := by
-  have hd2 : 2 ≤ d := hd.two_le
-  interval_cases d
-  all_goals first | (exact absurd hd (by decide)) | (simp [smallPrimes])
+private theorem a287299SmallBounds {d : ℕ}
+    (hd : d ∈ a287299Small) :
+    2 ≤ d ∧ d < 32 := by
+  unfold a287299Small at hd
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hd
+  have hi' := List.mem_range.mp hi
+  omega
 
-private lemma mem_smallPrimes_prime {p : ℕ} (hp : p ∈ smallPrimes) : p.Prime := by
-  simp only [smallPrimes, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  all_goals decide
+private theorem a287299SmallMem {d : ℕ}
+    (hl : 2 ≤ d) (hu : d < 32) :
+    d ∈ a287299Small := by
+  unfold a287299Small
+  apply List.mem_map.mpr
+  refine ⟨d - 2, List.mem_range.mpr ?_, ?_⟩
+  · omega
+  · omega
 
-private lemma isPrime1000_iff {v : ℕ} (hv : v ≤ 1000) : isPrime1000 v = true ↔ v.Prime := by
+private theorem a287299PowerCert
+    (p k u : ℕ)
+    (hp : Nat.Prime p)
+    (hk : 0 < k)
+    (he : p ^ k = u)
+    (hd : p ∣ u)
+    (hlt : p < u) :
+    IsProperPrimePow u := by
+  unfold IsProperPrimePow
   constructor
-  · intro h
-    simp only [isPrime1000, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.or_eq_true] at h
-    obtain ⟨hv2, hall⟩ := h
-    by_contra hnp
-    have hd_prime : v.minFac.Prime := Nat.minFac_prime (by omega)
-    have hd_dvd : v.minFac ∣ v := Nat.minFac_dvd v
-    have hd_lt : v.minFac < v := lt_of_le_of_ne (Nat.minFac_le (by omega)) (fun heq => by
-      rw [heq] at hd_prime; exact hnp hd_prime)
-    have hd_sq : v.minFac ^ 2 ≤ v := Nat.minFac_sq_le_self (by omega) hnp
-    have hd_le : v.minFac ≤ 31 := by nlinarith
-    have hd_mem : v.minFac ∈ smallPrimes := prime_mem_smallPrimes hd_prime hd_le
-    rcases hall v.minFac hd_mem with heq | hmod
-    · omega
-    · exact hmod (Nat.mod_eq_zero_of_dvd hd_dvd)
-  · intro hv_p
-    simp only [isPrime1000, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.or_eq_true]
-    refine ⟨hv_p.two_le, fun p hp => ?_⟩
-    by_cases hmod : v % p = 0
-    · left
-      rcases hv_p.eq_one_or_self_of_dvd p (Nat.dvd_of_mod_eq_zero hmod) with h1 | hself
-      · have := (mem_smallPrimes_prime hp).two_le; omega
-      · exact hself
-    · right; exact hmod
+  · exact (isPrimePow_nat_iff u).mpr
+      ⟨p, k, hp, hk, he⟩
+  · intro hu
+    have hh := (Nat.dvd_prime hu).mp hd
+    have hp2 := hp.two_le
+    omega
 
-private def isSqFree1000 (v : ℕ) : Bool :=
-  decide (1 ≤ v) && smallPrimes.all (fun p => decide (v % (p * p) ≠ 0))
+private theorem a287299ShiftProper {u : ℕ}
+    (hu : u ∈ a287299Shifts) :
+    IsProperPrimePow u := by
+  simp [a287299Shifts] at hu
+  rcases hu with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact a287299PowerCert 2 2 4
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 5 2 25
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 3 3 27
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 7 2 49
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 7 3 343
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 3 2 9
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 2 5 32
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 11 2 121
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 13 2 169
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 2 3 8
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 2 4 16
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 3 4 81
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 5 3 125
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
+  · exact a287299PowerCert 17 2 289
+      (by norm_num) (by decide) (by decide)
+      (by decide) (by decide)
 
-private lemma isSqFree1000_sound {v : ℕ} (hv : v ≤ 1000) (h : isSqFree1000 v = true) : Squarefree v := by
-  simp only [isSqFree1000, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  obtain ⟨hv1, hall⟩ := h
-  intro x hx
-  by_contra hnu
-  have hx0 : x ≠ 0 := by rintro rfl; rcases hx with ⟨c, hc⟩; omega
-  have hx1 : x ≠ 1 := fun h1 => hnu (by rw [h1]; exact isUnit_one)
-  have hd_prime : x.minFac.Prime := Nat.minFac_prime hx1
-  have hd_dvd_x : x.minFac ∣ x := Nat.minFac_dvd x
-  have hd_sq_dvd : x.minFac * x.minFac ∣ v := dvd_trans (mul_dvd_mul hd_dvd_x hd_dvd_x) hx
-  have hd_sq_le : x.minFac * x.minFac ≤ v := Nat.le_of_dvd (by omega) hd_sq_dvd
-  have hd_le : x.minFac ≤ 31 := by nlinarith
-  have hd_mem : x.minFac ∈ smallPrimes := prime_mem_smallPrimes hd_prime hd_le
-  exact hall x.minFac hd_mem (Nat.mod_eq_zero_of_dvd hd_sq_dvd)
+private def a287299Test (n u : ℕ) : Bool :=
+  decide (u < n) &&
+    ((a287299Small.any
+        (fun d =>
+          decide (d < n - u ∧ (n - u) % d = 0))) &&
+     (a287299Small.all
+        (fun d =>
+          decide ((n - u) % (d * d) ≠ 0))))
 
-private def checkRange (lo : ℕ) (W : List (ℕ × ℕ)) : Bool :=
-  (List.range 100).all fun d =>
-    let n := lo + d
-    decide (n ≤ 108) || decide (1000 < n) ||
-      match W.getD d (0, 0) with
-      | (p, k) =>
-        let u := p ^ k
-        let v := n - u
-        decide (p ≤ 1000) && isPrime1000 p && decide (2 ≤ k) &&
-        decide (u + 1 ≤ n) && isSqFree1000 v && !isPrime1000 v
+private theorem a287299TestSound {n u : ℕ}
+    (hn : n ≤ 1008)
+    (h : a287299Test n u = true) :
+    u < n ∧ IsNonprimeSquarefree (n - u) := by
+  unfold a287299Test at h
+  obtain ⟨hU, hBoth⟩ := Bool.and_eq_true_iff.mp h
+  obtain ⟨hD, hS⟩ := Bool.and_eq_true_iff.mp hBoth
+  have hu : u < n := of_decide_eq_true hU
+  obtain ⟨d, hd, hdc⟩ := List.any_eq_true.mp hD
+  have hdp : d < n - u ∧ (n - u) % d = 0 :=
+    of_decide_eq_true hdc
+  have hdBounds := a287299SmallBounds hd
+  have hvpos : 0 < n - u := by omega
+  refine ⟨hu, ?_⟩
+  unfold IsNonprimeSquarefree
+  refine ⟨hvpos, ?_, ?_⟩
+  · apply Nat.squarefree_iff_prime_squarefree.mpr
+    intro p hp hdiv
+    have hp2 : 2 ≤ p := hp.two_le
+    have hle : p * p ≤ n - u :=
+      Nat.le_of_dvd hvpos hdiv
+    have hp32 : p < 32 := by
+      by_contra hh
+      have hh' : 32 ≤ p := by omega
+      have hm : 32 * 32 ≤ p * p :=
+        Nat.mul_le_mul hh' hh'
+      omega
+    have hmem : p ∈ a287299Small :=
+      a287299SmallMem hp2 hp32
+    have hmod : (n - u) % (p * p) ≠ 0 :=
+      of_decide_eq_true
+        ((List.all_eq_true.mp hS) p hmem)
+    exact hmod (Nat.mod_eq_zero_of_dvd hdiv)
+  · intro hprime
+    have hdvd : d ∣ n - u :=
+      Nat.dvd_of_mod_eq_zero hdp.2
+    have hh := (Nat.dvd_prime hprime).mp hdvd
+    omega
 
-private def w0 : List (ℕ × ℕ) := [(2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2)]
-set_option maxRecDepth 8000 in
-private lemma chk0 : checkRange 0 w0 = true := by rfl
-private def w100 : List (ℕ × ℕ) := [(2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,2), (2,4), (3,3), (2,3), (2,2), (2,2), (3,4), (2,5), (2,2), (2,2), (3,2), (2,4), (2,2), (2,2), (3,2), (2,5), (2,2), (2,2), (3,2), (2,6), (2,3), (2,3), (3,2), (2,2), (2,2), (2,4), (3,4), (2,2), (2,2), (2,4), (5,2), (2,3), (2,2), (2,5), (5,2), (2,2), (2,2), (2,2), (5,2), (2,2), (2,2), (2,3), (3,2), (2,3), (2,3), (2,5), (3,3), (2,4), (2,2), (2,2), (3,3), (2,4), (2,2), (2,2), (3,2), (2,2), (2,3), (2,3), (3,2), (2,2), (2,2), (2,4), (3,3), (2,3), (2,2), (2,4), (3,4), (2,4), (2,2), (2,6), (5,2), (2,2), (2,2), (2,6), (5,2), (2,3), (2,2), (2,2), (3,3), (2,2), (2,2), (2,2), (3,2), (2,3), (2,2), (2,3), (3,2), (2,5), (2,2), (2,2)]
-set_option maxRecDepth 8000 in
-private lemma chk100 : checkRange 100 w100 = true := by rfl
-private def w200 : List (ℕ × ℕ) := [(3,4), (2,4), (2,3), (2,3), (3,2), (2,2), (2,2), (2,2), (5,2), (2,2), (2,2), (2,3), (3,2), (2,2), (2,2), (2,5), (5,3), (2,2), (2,2), (2,2), (5,2), (2,2), (2,2), (2,2), (3,2), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,4), (3,3), (2,4), (2,2), (2,2), (3,3), (2,4), (2,3), (2,2), (3,2), (2,2), (2,2), (2,3), (3,2), (2,3), (2,3), (2,4), (3,3), (2,5), (2,2), (2,2), (7,2), (2,2), (2,3), (2,3), (3,2), (2,2), (2,2), (2,2), (5,2), (2,3), (2,2), (2,2), (3,2), (2,4), (2,2), (2,3), (3,2), (2,2), (2,2), (2,2), (5,2), (2,3), (2,3), (2,3), (3,2), (2,2), (2,2), (2,5), (3,3), (2,3), (2,2), (2,4), (3,4), (2,5), (2,2), (2,5), (13,2), (2,2), (2,2), (2,2), (3,3), (2,3), (2,2), (2,2), (3,2), (2,5), (2,3), (2,2)]
-set_option maxRecDepth 8000 in
-private lemma chk200 : checkRange 200 w200 = true := by rfl
-private def w300 : List (ℕ × ℕ) := [(3,2), (2,4), (2,2), (2,2), (3,2), (2,2), (2,2), (2,2), (3,2), (2,2), (2,3), (2,3), (3,2), (2,2), (2,2), (2,4), (3,4), (2,3), (2,2), (2,4), (3,5), (2,4), (2,2), (2,2), (5,2), (2,2), (2,2), (2,2), (3,2), (2,3), (2,2), (2,2), (3,2), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,2), (3,4), (2,5), (2,3), (2,2), (3,2), (2,2), (2,4), (2,3), (3,2), (2,2), (2,2), (2,4), (5,2), (2,3), (2,3), (2,4), (3,3), (2,4), (2,2), (2,2), (5,2), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,5), (3,3), (2,2), (2,2), (2,4), (3,3), (2,3), (2,2), (2,2), (3,4), (2,5), (2,2), (2,3), (3,2), (2,2), (2,3), (2,6), (3,3), (2,2), (2,2), (2,4), (3,5), (2,2), (2,2), (2,6), (3,3), (2,3), (2,2), (2,2), (5,2), (2,2), (2,2), (2,2)]
-set_option maxRecDepth 8000 in
-private lemma chk300 : checkRange 300 w300 = true := by rfl
-private def w400 : List (ℕ × ℕ) := [(3,2), (2,3), (2,2), (2,2), (3,2), (2,6), (2,2), (2,2), (3,2), (2,4), (2,2), (2,2), (3,2), (2,5), (2,2), (2,2), (3,2), (2,2), (2,3), (2,2), (3,2), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,4), (3,5), (2,4), (2,2), (2,2), (5,2), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,2), (3,3), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,5), (3,5), (2,2), (2,2), (2,2), (3,4), (2,3), (2,3), (2,2), (3,2), (2,2), (2,2), (2,2), (3,2), (2,3), (2,2), (2,3), (3,2), (2,8), (2,2), (2,4), (13,2), (2,2), (2,2), (2,4), (3,3), (2,2), (2,2), (2,2), (3,4), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,5), (3,4), (2,2), (2,2), (2,2), (3,4), (2,2), (2,3), (2,3), (3,2), (2,2), (2,4), (5,2), (3,3), (2,2), (2,2), (2,4)]
-set_option maxRecDepth 8000 in
-private lemma chk400 : checkRange 400 w400 = true := by rfl
-private def w500 : List (ℕ × ℕ) := [(3,3), (2,2), (2,2), (2,5), (7,2), (2,2), (2,2), (3,2), (3,3), (2,2), (2,2), (2,6), (3,3), (2,3), (2,2), (2,2), (3,3), (2,4), (2,2), (2,2), (3,2), (2,2), (2,2), (2,2), (3,2), (2,3), (2,3), (2,3), (3,2), (2,5), (2,2), (2,2), (3,3), (2,4), (2,2), (2,3), (3,2), (2,2), (2,2), (2,2), (5,2), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,2), (3,5), (2,2), (2,2), (2,3), (3,2), (2,3), (2,3), (2,2), (7,3), (2,2), (2,2), (2,2), (3,2), (2,3), (2,3), (2,2), (3,2), (2,2), (2,2), (2,3), (3,2), (2,2), (2,2), (2,4), (3,3), (2,3), (2,2), (2,4), (5,2), (2,2), (2,2), (2,6), (3,3), (2,3), (2,3), (2,2), (3,5), (2,2), (2,2), (2,2), (3,2), (2,3), (2,2), (2,3), (3,2), (2,2), (2,2), (2,2), (3,4), (2,3), (2,3), (2,2)]
-set_option maxRecDepth 8000 in
-private lemma chk500 : checkRange 500 w500 = true := by rfl
-private def w600 : List (ℕ × ℕ) := [(3,2), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,4), (3,3), (2,6), (2,2), (2,4), (17,2), (2,2), (2,2), (2,2), (3,3), (2,3), (2,2), (2,2), (3,2), (2,5), (2,2), (2,3), (3,2), (2,4), (2,2), (2,2), (3,5), (2,5), (2,2), (2,2), (3,2), (2,2), (2,3), (2,3), (3,2), (2,2), (2,2), (2,2), (3,4), (2,3), (2,2), (2,3), (3,2), (2,4), (2,2), (2,5), (5,2), (2,2), (2,2), (2,4), (5,2), (2,2), (2,3), (2,2), (3,3), (2,3), (2,2), (2,2), (3,2), (2,4), (2,2), (2,3), (3,2), (2,4), (2,2), (2,2), (5,3), (2,2), (2,3), (2,2), (3,2), (2,2), (2,2), (2,2), (3,2), (2,3), (2,2), (2,3), (3,2), (2,4), (2,2), (2,2), (5,3), (2,2), (2,2), (2,3), (3,2), (2,2), (2,3), (2,2), (3,3), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,2)]
-set_option maxRecDepth 8000 in
-private lemma chk600 : checkRange 600 w600 = true := by rfl
-private def w700 : List (ℕ × ℕ) := [(7,2), (2,2), (2,2), (2,2), (3,2), (2,3), (2,3), (2,2), (3,2), (2,2), (2,2), (2,2), (3,2), (2,3), (2,2), (2,3), (3,2), (2,2), (2,2), (2,2), (5,2), (2,2), (2,2), (2,3), (3,2), (2,2), (2,3), (2,2), (3,5), (2,3), (2,4), (2,3), (3,2), (2,4), (2,2), (2,2), (3,4), (2,4), (2,2), (2,3), (3,2), (2,2), (2,3), (2,6), (3,3), (2,2), (2,2), (2,4), (3,3), (2,2), (2,2), (2,6), (3,4), (2,2), (2,3), (2,5), (5,2), (2,2), (2,2), (2,2), (3,4), (2,3), (2,2), (2,2), (3,2), (2,4), (2,2), (2,2), (3,2), (2,4), (2,2), (2,2), (3,2), (2,5), (2,2), (2,2), (3,2), (2,5), (2,3), (2,3), (3,2), (2,2), (2,2), (2,2), (3,4), (2,2), (2,2), (2,3), (3,2), (2,2), (2,2), (2,5), (5,2), (2,2), (2,2), (2,2), (3,4), (2,2), (2,2), (2,2)]
-set_option maxRecDepth 8000 in
-private lemma chk700 : checkRange 700 w700 = true := by rfl
-private def w800 : List (ℕ × ℕ) := [(3,2), (2,3), (2,2), (2,2), (3,2), (2,4), (2,2), (2,2), (3,2), (2,2), (2,2), (2,2), (3,2), (2,3), (2,3), (2,3), (3,2), (2,2), (2,2), (2,2), (3,3), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,5), (5,2), (2,4), (2,2), (2,4), (3,3), (2,4), (2,2), (2,2), (3,4), (2,5), (2,2), (2,2), (3,2), (2,6), (2,2), (2,3), (3,2), (2,5), (2,2), (2,2), (3,4), (2,5), (2,3), (2,3), (3,2), (2,2), (2,4), (2,2), (5,2), (2,3), (2,2), (2,3), (3,2), (3,3), (2,2), (2,5), (7,2), (2,2), (2,2), (2,4), (5,2), (2,2), (2,2), (2,6), (3,4), (2,2), (2,2), (2,2), (3,3), (2,3), (2,2), (2,3), (3,2), (2,4), (2,2), (2,2), (3,4), (2,4), (2,3), (2,3), (3,2), (2,2), (2,2), (2,7), (3,3), (2,2), (2,2), (2,4), (3,3), (2,2), (2,2), (2,2)]
-set_option maxRecDepth 8000 in
-private lemma chk800 : checkRange 800 w800 = true := by rfl
-private def w900 : List (ℕ × ℕ) := [(7,2), (2,2), (2,2), (2,2), (3,2), (2,2), (2,2), (2,2), (3,2), (2,2), (2,2), (2,3), (3,2), (2,3), (2,2), (2,4), (3,3), (2,2), (2,2), (2,2), (3,3), (2,2), (2,3), (2,3), (3,2), (2,2), (2,2), (2,2), (3,3), (2,3), (2,2), (2,3), (3,2), (2,4), (2,2), (2,5), (11,2), (2,2), (2,2), (2,2), (3,3), (2,3), (2,2), (2,2), (3,2), (2,5), (2,2), (2,2), (3,2), (2,4), (2,2), (2,3), (3,2), (2,2), (2,3), (2,2), (3,5), (2,3), (2,4), (2,2), (3,2), (2,2), (2,2), (2,2), (3,2), (2,3), (2,2), (2,3), (3,2), (2,2), (2,2), (2,4), (7,2), (2,2), (2,2), (2,4), (3,3), (2,2), (2,2), (2,6), (3,4), (2,3), (2,2), (2,2), (3,3), (2,4), (2,2), (2,3), (3,2), (2,2), (2,2), (2,2), (3,3), (2,2), (2,3), (2,3), (3,2), (2,2), (2,2), (2,2)]
-set_option maxRecDepth 8000 in
-private lemma chk900 : checkRange 900 w900 = true := by rfl
-private def w1000 : List (ℕ × ℕ) := [(3,3)]
-set_option maxRecDepth 8000 in
-private lemma chk1000 : checkRange 1000 w1000 = true := by rfl
+private def a287299Block (b : ℕ) : Bool :=
+  (List.range 20).all
+    (fun i =>
+      a287299Shifts.any
+        (a287299Test (109 + 20 * b + i)))
 
-private lemma solve_from_range {lo n : ℕ} {W : List (ℕ × ℕ)}
-    (hlo : lo ≤ n) (hhi : n < lo + 100) (h108 : 108 < n) (hle : n ≤ 1000)
-    (hc : checkRange lo W = true) : 0 < a n := by
-  unfold checkRange at hc
-  rw [List.all_eq_true] at hc
-  have h := hc (n - lo) (List.mem_range.mpr (by omega))
-  have heq : lo + (n - lo) = n := by omega
-  simp only [heq, Bool.or_eq_true, decide_eq_true_eq] at h
-  rcases h with (h_le | h_gt) | hok
-  · omega
-  · omega
-  · cases hget : W.getD (n - lo) (0, 0) with
-    | mk p k =>
-      rw [hget] at hok
-      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hok
-      obtain ⟨⟨⟨⟨⟨hp_le, hp_b⟩, hk2⟩, hu_lt⟩, hsf_b⟩, hnp_b⟩ := hok
-      have hp : p.Prime := (isPrime1000_iff hp_le).mp hp_b
-      have hpp : IsProperPrimePow (p ^ k) := by
-        refine ⟨⟨p, k, hp.prime, by omega, rfl⟩, ?_⟩
-        intro hpk
-        have hdvd : p ∣ p ^ k := dvd_pow_self p (by omega)
-        rcases hpk.eq_one_or_self_of_dvd p hdvd with h1 | hself
-        · have := hp.two_le; omega
-        · have hp2 := hp.two_le
-          have hlt : p ^ 1 < p ^ k := Nat.pow_lt_pow_right (by omega) (by omega)
-          rw [pow_one] at hlt; omega
-      have hnsf : IsNonprimeSquarefree (n - p ^ k) := by
-        refine ⟨by omega, isSqFree1000_sound (by omega) hsf_b, ?_⟩
-        intro hvp
-        have := (isPrime1000_iff (by omega)).mpr hvp
-        rw [hnp_b] at this; exact absurd this (by decide)
-      unfold a
-      exact Finset.card_pos.mpr ⟨p ^ k, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), hpp, hnsf⟩⟩
+set_option maxHeartbeats 2000000 in
+private theorem a287299Blocks0 (b : ℕ)
+    (hb : b < 9) :
+    a287299Block b = true := by
+  interval_cases b <;> decide +kernel
 
-end OMA.P_oeis_a287299_R1_H1
+set_option maxHeartbeats 2000000 in
+private theorem a287299Blocks1 (b : ℕ)
+    (hl : 9 ≤ b) (hu : b < 18) :
+    a287299Block b = true := by
+  interval_cases b <;> decide +kernel
+
+set_option maxHeartbeats 2000000 in
+private theorem a287299Blocks2 (b : ℕ)
+    (hl : 18 ≤ b) (hu : b < 27) :
+    a287299Block b = true := by
+  interval_cases b <;> decide +kernel
+
+set_option maxHeartbeats 2000000 in
+private theorem a287299Blocks3 (b : ℕ)
+    (hl : 27 ≤ b) (hu : b < 36) :
+    a287299Block b = true := by
+  interval_cases b <;> decide +kernel
+
+set_option maxHeartbeats 2000000 in
+private theorem a287299Blocks4 (b : ℕ)
+    (hl : 36 ≤ b) (hu : b < 45) :
+    a287299Block b = true := by
+  interval_cases b <;> decide +kernel
+
+private theorem a287299BlocksAll (b : ℕ)
+    (hb : b < 45) :
+    a287299Block b = true := by
+  by_cases h0 : b < 9
+  · exact a287299Blocks0 b h0
+  by_cases h1 : b < 18
+  · exact a287299Blocks1 b (by omega) h1
+  by_cases h2 : b < 27
+  · exact a287299Blocks2 b (by omega) h2
+  by_cases h3 : b < 36
+  · exact a287299Blocks3 b (by omega) h3
+  exact a287299Blocks4 b (by omega) hb
 
 theorem OMA.solution : OMA.R_oeis_a287299_R1.H1 := by
-  intro n h108 hle
-  by_cases h_500 : n < 500
-  ·
-    by_cases h_200 : n < 200
-    ·
-      by_cases h_100 : n < 100
-      ·
-        exact OMA.P_oeis_a287299_R1_H1.solve_from_range (by omega) (by omega) h108 hle OMA.P_oeis_a287299_R1_H1.chk0
-      ·
-        exact OMA.P_oeis_a287299_R1_H1.solve_from_range (by omega) (by omega) h108 hle OMA.P_oeis_a287299_R1_H1.chk100
-    ·
-      by_cases h_300 : n < 300
-      ·
-        exact OMA.P_oeis_a287299_R1_H1.solve_from_range (by omega) (by omega) h108 hle OMA.P_oeis_a287299_R1_H1.chk200
-      ·
-        by_cases h_400 : n < 400
-        ·
-          exact OMA.P_oeis_a287299_R1_H1.solve_from_range (by omega) (by omega) h108 hle OMA.P_oeis_a287299_R1_H1.chk300
-        ·
-          exact OMA.P_oeis_a287299_R1_H1.solve_from_range (by omega) (by omega) h108 hle OMA.P_oeis_a287299_R1_H1.chk400
-  ·
-    by_cases h_800 : n < 800
-    ·
-      by_cases h_600 : n < 600
-      ·
-        exact OMA.P_oeis_a287299_R1_H1.solve_from_range (by omega) (by omega) h108 hle OMA.P_oeis_a287299_R1_H1.chk500
-      ·
-        by_cases h_700 : n < 700
-        ·
-          exact OMA.P_oeis_a287299_R1_H1.solve_from_range (by omega) (by omega) h108 hle OMA.P_oeis_a287299_R1_H1.chk600
-        ·
-          exact OMA.P_oeis_a287299_R1_H1.solve_from_range (by omega) (by omega) h108 hle OMA.P_oeis_a287299_R1_H1.chk700
-    ·
-      by_cases h_900 : n < 900
-      ·
-        exact OMA.P_oeis_a287299_R1_H1.solve_from_range (by omega) (by omega) h108 hle OMA.P_oeis_a287299_R1_H1.chk800
-      ·
-        by_cases h_1000 : n < 1000
-        ·
-          exact OMA.P_oeis_a287299_R1_H1.solve_from_range (by omega) (by omega) h108 hle OMA.P_oeis_a287299_R1_H1.chk900
-        ·
-          exact OMA.P_oeis_a287299_R1_H1.solve_from_range (by omega) (by omega) h108 hle OMA.P_oeis_a287299_R1_H1.chk1000
+  intro n hnLower hnUpper
+  let b : ℕ := (n - 109) / 20
+  let i : ℕ := (n - 109) % 20
+  have hb : b < 45 := by
+    dsimp [b]
+    omega
+  have hi : i < 20 := by
+    dsimp [i]
+    omega
+  have hBlock := a287299BlocksAll b hb
+  change
+    (List.range 20).all
+      (fun j =>
+        a287299Shifts.any
+          (a287299Test (109 + 20 * b + j))) = true
+    at hBlock
+  have hSearch :
+      a287299Shifts.any
+        (a287299Test (109 + 20 * b + i)) = true :=
+    (List.all_eq_true.mp hBlock) i
+      (List.mem_range.mpr hi)
+  have he : 109 + 20 * b + i = n := by
+    dsimp [b, i]
+    omega
+  rw [he] at hSearch
+  obtain ⟨u, hu, ht⟩ := List.any_eq_true.mp hSearch
+  obtain ⟨hun, hv⟩ :=
+    a287299TestSound (by omega) ht
+  have hp : IsProperPrimePow u :=
+    a287299ShiftProper hu
+  unfold a
+  apply Finset.card_pos.mpr
+  refine ⟨u, Finset.mem_filter.mpr ?_⟩
+  exact ⟨Finset.mem_range.mpr (by omega), hp, hv⟩

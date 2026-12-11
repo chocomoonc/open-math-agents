@@ -11,12 +11,8 @@ lemma exists_large (b C : ℝ) (hb : b < 1) :
   refine ⟨n, hn2, ?_⟩
   have hnpos : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
   have hbpos : 0 < (n : ℝ) ^ b := Real.rpow_pos_of_pos hnpos b
-  have : (n : ℝ) = (n : ℝ) ^ b * (n : ℝ) ^ (1 - b) := by
-    rw [← Real.rpow_add hnpos]; simp
-  calc C * (n : ℝ) ^ b < (n : ℝ) ^ (1 - b) * (n : ℝ) ^ b := by
-        exact mul_lt_mul_of_pos_right hn1 hbpos
-    _ = (n : ℝ) ^ b * (n : ℝ) ^ (1 - b) := by ring
-    _ = n := this.symm
+  calc C * (n : ℝ) ^ b < (n : ℝ) ^ (1 - b) * (n : ℝ) ^ b := mul_lt_mul_of_pos_right hn1 hbpos
+    _ = n := by rw [← Real.rpow_add hnpos]; simp
 
 lemma core {X : Type*} [MetricSpace X] (f : X ≃ₜ X) (ε : ℝ) (n : ℕ) (x : X)
     (s : X) (a b : ℕ) (hab : a < b) (hbn : b < n)
@@ -25,15 +21,13 @@ lemma core {X : Type*} [MetricSpace X] (f : X ≃ₜ X) (ε : ℝ) (n : ℕ) (x 
     dist x ((⇑f)^[b - a] x) ≤ ε := by
   have h1 := ha (n - 1 - a) (by omega)
   have h2 := hb (n - 1 - a) (by omega)
+  have l : Function.LeftInverse (⇑f) (⇑f.symm) := f.apply_symm_apply
   have e1 : (⇑f)^[n - 1 - a] ((⇑f)^[a] ((⇑f.symm)^[n - 1] x)) = x := by
     rw [← Function.iterate_add_apply, show n - 1 - a + a = n - 1 by omega]
-    have : Function.LeftInverse (⇑f) (⇑f.symm) := f.symm_apply_apply |> fun h => fun y => f.apply_symm_apply y
-    exact (this.iterate (n - 1)) x
+    exact (l.iterate (n - 1)) x
   have e2 : (⇑f)^[n - 1 - a] ((⇑f)^[b] ((⇑f.symm)^[n - 1] x)) = (⇑f)^[b - a] x := by
     rw [← Function.iterate_add_apply, show n - 1 - a + b = (b - a) + (n - 1) by omega,
-      Function.iterate_add_apply]
-    have : Function.LeftInverse (⇑f) (⇑f.symm) := fun y => f.apply_symm_apply y
-    rw [(this.iterate (n - 1)) x]
+      Function.iterate_add_apply, (l.iterate (n - 1)) x]
   rw [e1] at h1
   rw [e2] at h2
   have := dist_triangle_right x ((⇑f)^[b - a] x) ((⇑f)^[n - 1 - a] s)
@@ -53,14 +47,12 @@ theorem OMA.solution : type_of% @OMA.S_arxiv_2002_03615.main := by
       dist ((⇑f)^[t] ((⇑f)^[i] ((⇑f.symm)^[n - 1] x))) ((⇑f)^[t] s) < ε / 2 := by
     intro i
     obtain ⟨s, hs, hrel⟩ := hSc (Set.mem_univ ((⇑f)^[i] ((⇑f.symm)^[n - 1] x)))
-    refine ⟨s, by simpa using hs, fun t ht => ?_⟩
-    have := (mem_dynEntourage.mp hrel) t ht
-    simpa using this
+    exact ⟨s, by simpa using hs, fun t ht => by simpa using (mem_dynEntourage.mp hrel) t ht⟩
   choose s hsS hsd using hcov'
   obtain ⟨a, ha, b', hb', hne, heq⟩ := Finset.exists_ne_map_eq_of_card_lt_of_maps_to hcard
     (f := s) (fun i _ => hsS i)
-  have han : a < n := by simpa using ha
-  have hbn : b' < n := by simpa using hb'
+  have han := Finset.mem_range.1 ha
+  have hbn := Finset.mem_range.1 hb'
   rcases lt_or_gt_of_ne hne with h | h
   · refine ⟨b' - a, by omega, by omega, core f ε n x (s a) a b' h hbn (hsd a) ?_⟩
     rw [heq] at *; exact hsd b'

@@ -24,15 +24,10 @@ private theorem parity (n : ℕ) : a n % 2 = if n % 3 = 0 then 0 else 1 := by
       have hp := ih (2 * k - 1) (by omega)
       have hq := ih k (by omega)
       rw [a_odd k hk]
-      generalize hx : a (2 * k - 1) = x at hp ⊢
-      generalize hy : a k = y at hq ⊢
-      have hshift : 2 * k - 1 + 1 = 2 * k := Nat.sub_add_cancel (by omega)
-      have hprev : (2 * k - 1) % 3 = (2 * (k % 3) + 2) % 3 := by omega
-      have hnext : (2 * k + 1) % 3 = (2 * (k % 3) + 1) % 3 := by omega
-      rw [hprev] at hp
-      rw [hnext]
-      have hc : k % 3 = 0 ∨ k % 3 = 1 ∨ k % 3 = 2 := by omega
-      rcases hc with h | h | h <;> simp [h] at hp hq ⊢ <;> split <;> omega
+      rw [show (2 * k - 1) % 3 = (2 * (k % 3) + 2) % 3 by omega] at hp
+      rw [show (2 * k + 1) % 3 = (2 * (k % 3) + 1) % 3 by omega]
+      rcases (show k % 3 = 0 ∨ k % 3 = 1 ∨ k % 3 = 2 by omega) with h | h | h <;>
+        simp [h] at hp hq ⊢ <;> split <;> omega
 
 private def prefixSum (s : ℕ → ℕ) (k : ℕ) : ℕ := ∑ i ∈ range k, s i
 
@@ -96,31 +91,25 @@ private theorem firstDouble {n : ℕ} (hn : 0 < n) (hm : 3 ∣ n)
       simpa only [Nat.mul_zero, Nat.zero_add, firstValue] using
         (show 1 ≤ prefixSum (reverseBlock n) (n - 1 - 0) + 2 by omega)
     | succ j ih =>
-      have hj' : j < n := by omega
       let k := n - 1 - (j + 1)
-      have eq : n - 1 - j = k + 1 := by dsimp [k]; omega
-      have hk : k < n - 1 := by dsimp [k]; omega
+      have hb := ih (by omega)
       have ha : reverseBlock n k = a (j + 1) := by
         unfold reverseBlock
         congr 1
         dsimp [k]
         omega
-      have hb := ih hj'
-      rw [eq, prefixSucc, ha] at hb
-      have hc := hfocus k hk
+      rw [show n - 1 - j = k + 1 by dsimp [k]; omega, prefixSucc, ha] at hb
+      have hc := hfocus k (by dsimp [k]; omega)
       rw [ha] at hc
       rw [a_odd (j + 1) (by omega), show 2 * (j + 1) - 1 = 2 * j + 1 by omega]
-      change (if a (2 * j + 1) > a (j + 1) then a (2 * j + 1) - a (j + 1)
-        else a (2 * j + 1) + a (j + 1)) ≤ prefixSum (reverseBlock n) k + 2
+      change _ ≤ prefixSum (reverseBlock n) k + 2
       split <;> omega
   have hlast := bound (n - 1) (by omega)
   rw [show 2 * (n - 1) + 1 = 2 * n - 1 by omega, Nat.sub_self] at hlast
   simp only [prefixSum, sum_range_zero, Nat.zero_add] at hlast
-  have hmod : (2 * n - 1) % 3 ≠ 0 := by
-    obtain ⟨q, hq⟩ := hm
-    omega
   have hp := parity (2 * n - 1)
-  rw [if_neg hmod] at hp
+  have hmod := Nat.dvd_iff_mod_eq_zero.mp hm
+  rw [if_neg (by omega)] at hp
   change a (2 * n - 1) = 1
   omega
 
@@ -148,14 +137,9 @@ theorem OMA.solution : OMA.R_OeisA109671_conjecture_R1.H1 := by
     induction j with
     | zero =>
       intro i hi
-      have hi' : i = 0 ∨ i = 1 := by simpa using (show i < 2 → i = 0 ∨ i = 1 by omega) hi
-      rcases hi' with rfl | rfl
-      · change 2 * a 2 ≤ prefixSum (reverseBlock 3) 0 + 2
-        have h : a 2 = 1 := by rw [show (2 : ℕ) = 2 * 1 by decide, a_even, firstValue]
-        simp [h, prefixSum]
-      · change 2 * a 1 ≤ prefixSum (reverseBlock 3) 1 + 2
-        rw [firstValue]
-        omega
+      have hi' : i < 2 := by simpa using hi
+      have two : a 2 = 1 := (a_even 1).trans firstValue
+      interval_cases i <;> simp [reverseBlock, prefixSum, two, firstValue]
     | succ j ih =>
       rw [pow_succ, show 3 * (2 ^ j * 2) = 2 * (3 * 2 ^ j) by ring]
       exact focusDouble (by positivity) (dvd_mul_right 3 _) ih

@@ -1,77 +1,64 @@
 import OMAStatements.S_arxiv_2104_11686
-import Mathlib
 
-namespace OMA.P_arxiv_2104_11686
+/-!
+# Riesz means and spectral counting
+Credit: @Oceanswave
 
-open MeasureTheory intervalIntegral Set
+Following Buoso, Luzzini, Provenzano and Stubbe, each eigenvalue below
+the cutoff contributes an integral of a translated power. Local finiteness
+makes the sum finite. The integrability threshold at the upper endpoint
+is exactly the assumption that the order is positive.
+-/
 
-lemma kernel_eq (z s p : ℝ) :
-    (fun t : ℝ => (z - t) ^ (p - 1) * (if s < t then (1 : ℝ) else 0)) =
-      (Ioi s).indicator (fun t : ℝ => (z - t) ^ (p - 1)) := by
-  funext t
-  by_cases h : s < t <;> simp [Set.indicator, h]
+open Set MeasureTheory OMA.S_arxiv_2104_11686
 
-lemma kernel_integrable (z s p : ℝ) (hp : 0 < p) :
-    IntervalIntegrable (fun t : ℝ => (z - t) ^ (p - 1) * (if s < t then (1 : ℝ) else 0))
-      volume 0 z := by
-  have h1 : IntervalIntegrable (fun x : ℝ => x ^ (p - 1)) volume z 0 :=
-    intervalIntegral.intervalIntegrable_rpow' (by linarith)
-  have h2 := h1.comp_sub_left z
-  simp only [sub_self, sub_zero] at h2
-  rw [kernel_eq]
-  exact ⟨h2.1.indicator measurableSet_Ioi, h2.2.indicator measurableSet_Ioi⟩
-
-lemma kernel_integral (z s p : ℝ) (hp : 0 < p) (hs : 0 ≤ s) (hsz : s < z) :
-    ∫ t in (0 : ℝ)..z, (z - t) ^ (p - 1) * (if s < t then (1 : ℝ) else 0) =
-      (z - s) ^ p / p := by
-  rw [intervalIntegral.integral_of_le (by linarith), kernel_eq,
-    setIntegral_indicator measurableSet_Ioi]
-  have hset : Ioc (0 : ℝ) z ∩ Ioi s = Ioc s z := by
-    ext t
-    simp only [mem_inter_iff, mem_Ioc, mem_Ioi]
-    constructor
-    · rintro ⟨⟨_, h2⟩, h3⟩
-      exact ⟨h3, h2⟩
-    · rintro ⟨h1, h2⟩
-      exact ⟨⟨by linarith, h2⟩, h1⟩
-  rw [hset, ← intervalIntegral.integral_of_le hsz.le,
-    intervalIntegral.integral_comp_sub_left (fun x : ℝ => x ^ (p - 1)) z, sub_self,
-    integral_rpow (Or.inl (by linarith))]
-  have hp' : p - 1 + 1 = p := by ring
-  rw [hp', Real.zero_rpow hp.ne', sub_zero]
-
-theorem solution_main : type_of% @OMA.S_arxiv_2104_11686.main := by
-  intro σ h0 hfin p z hp hz
-  set F := (hfin z).toFinset with hF
-  have hmem : ∀ j, j ∈ F ↔ σ j < z := by
-    intro j
-    simp [F]
-  rw [tsum_eq_sum (s := F) (fun j hj => by
-    have : ¬ σ j < z := fun h => hj ((hmem j).2 h)
-    rw [max_eq_right (by linarith), Real.zero_rpow hp.ne'])]
-  have hcount : ∀ t ∈ uIcc (0 : ℝ) z,
-      (z - t) ^ (p - 1) * OMA.S_arxiv_2104_11686.spectralCount σ t =
-        ∑ j ∈ F, (z - t) ^ (p - 1) * (if σ j < t then (1 : ℝ) else 0) := by
-    intro t ht
-    rw [uIcc_of_le hz.le] at ht
-    rw [← Finset.mul_sum]
-    congr 1
-    unfold OMA.S_arxiv_2104_11686.spectralCount
+theorem OMA.solution : type_of% @OMA.S_arxiv_2104_11686.main := by
+  classical
+  intro σ hσ hfin p z hp hz
+  let s := (hfin z).toFinset
+  let W (t : ℝ) := (z-t)^(p-1)
+  let F (j : ℕ) := (Ioc (σ j) z).indicator W
+  have mem (j : ℕ) : j ∈ s ↔ σ j < z := (hfin z).mem_toFinset
+  have hr : -1 < p-1 := by linarith
+  have powInt : IntervalIntegrable W volume 0 z := by
+    simpa [W] using
+      (intervalIntegral.intervalIntegrable_rpow' (a := z) (b := 0) hr).comp_sub_left z
+  have intF (j : ℕ) : IntervalIntegrable (F j) volume 0 z :=
+    (intervalIntegrable_iff_integrableOn_Ioc_of_le hz.le).mpr
+      (((intervalIntegrable_iff_integrableOn_Ioc_of_le hz.le).mp powInt).indicator measurableSet_Ioc)
+  have term (j : ℕ) (hj : j ∈ s) :
+      p * (∫ t in (0:ℝ)..z, F j t) = (max (z-σ j) 0)^p := by
+    have hlt := (mem j).mp hj
+    have sub : Ioc (σ j) z ⊆ Ioc (0:ℝ) z := Ioc_subset_Ioc_left (hσ j)
+    rw [intervalIntegral.integral_of_le hz.le]
+    unfold F
+    rw [integral_indicator measurableSet_Ioc, Measure.restrict_restrict measurableSet_Ioc,
+      inter_eq_left.mpr sub, ← intervalIntegral.integral_of_le hlt.le]
+    dsimp only [W]
+    rw [intervalIntegral.integral_comp_sub_left (fun t : ℝ => t^(p-1)) z,
+      integral_rpow (Or.inl hr),sub_self,sub_add_cancel,
+      Real.zero_rpow hp.ne',sub_zero,max_eq_left (sub_nonneg.mpr hlt.le)]
+    field_simp
+  have count (t : ℝ) (ht : t ≤ z) :
+      spectralCount σ t = ∑ j ∈ s, if σ j < t then (1:ℝ) else 0 := by
     apply tsum_eq_sum
     intro j hj
-    have : ¬ σ j < z := fun h => hj ((hmem j).2 h)
-    have : ¬ σ j < t := fun h => this (lt_of_lt_of_le h ht.2)
-    simp [this]
-  rw [intervalIntegral.integral_congr hcount,
-    intervalIntegral.integral_finsetSum (fun j _ => kernel_integrable z (σ j) p hp),
+    apply if_neg
+    exact fun h => hj ((mem j).mpr (h.trans_le ht))
+  have integrals : (∫ t in (0:ℝ)..z, W t * spectralCount σ t) =
+      ∫ t in (0:ℝ)..z, ∑ j ∈ s, F j t := by
+    apply intervalIntegral.integral_congr
+    intro t ht
+    rw [uIcc_of_le hz.le] at ht
+    change W t * spectralCount σ t = ∑ j ∈ s, F j t
+    rw [count t ht.2,Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro j _
+    by_cases h : σ j < t
+    · simp [F,Set.indicator_of_mem (show t ∈ Ioc (σ j) z from ⟨h,ht.2⟩),h]
+    · simp [F,h]
+  rw [tsum_eq_sum (s := s) (fun j hj => show (max (z-σ j) 0)^p = 0 by
+    rw [max_eq_right (sub_nonpos.mpr (le_of_not_gt (fun h => hj ((mem j).mpr h)))),
+      Real.zero_rpow hp.ne']),integrals,intervalIntegral.integral_finsetSum (fun j _ => intF j),
     Finset.mul_sum]
-  apply Finset.sum_congr rfl
-  intro j hj
-  rw [kernel_integral z (σ j) p hp (h0 j) ((hmem j).1 hj),
-    max_eq_left (by linarith [(hmem j).1 hj])]
-  field_simp
-
-end OMA.P_arxiv_2104_11686
-
-theorem OMA.solution : type_of% @OMA.S_arxiv_2104_11686.main :=
-  OMA.P_arxiv_2104_11686.solution_main
+  exact Finset.sum_congr rfl fun j hj => (term j hj).symm

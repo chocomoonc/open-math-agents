@@ -1,66 +1,38 @@
 import OMAStatements.S_mo_156515
-import Mathlib
 
-namespace MO156515Aux
+namespace OMA.S_mo_156515
 
-open OMA.S_mo_156515
-
-theorem least_one (p q : ℝ) (hq : 0 < q) (h : 6 * q ≤ 5 * p) :
-    IsLeast (Set.range (fun t => p * edgeCost (1 - t) + q * edgeCost t)) (q * (11 / 10)) := by
-  constructor
-  · exact ⟨1, by norm_num [edgeCost]⟩
+private lemma isLeast_pair {A B : ℝ} (hA : 0 < A) (hAB : 6 * A / 5 ≤ B) :
+    IsLeast (Set.range (fun t => A * edgeCost (1 - t) + B * edgeCost t)) (11 * A / 10) := by
+  refine ⟨⟨0, ?_⟩, ?_⟩
+  · simp [edgeCost]
+    ring
   · rintro _ ⟨t, rfl⟩
     simp only [edgeCost]
-    have hp : 0 ≤ p := by linarith
-    have h1 : t ≤ |t| := le_abs_self t
-    have h3 : 1 - t ≤ |1 - t| := le_abs_self (1 - t)
-    have h2 : 0 ≤ |1 - t| := abs_nonneg _
-    have e1 := mul_le_mul_of_nonneg_left h1 hq.le
-    have e2 := mul_nonneg hq.le (sq_nonneg (t - 1))
-    have e3 := mul_nonneg hp (sq_nonneg (1 - t))
-    rcases le_total 0 (1 - t) with ht | ht
-    · have e4 := mul_le_mul_of_nonneg_left h3 hp
-      have e5 := mul_nonneg (sub_nonneg.2 h) ht
-      nlinarith
-    · have e4 := mul_nonneg hp h2
-      have e5 := mul_nonneg hq.le (neg_nonneg.2 ht)
-      nlinarith
+    have h1 : 1 - |t| ≤ |1 - t| := by
+      have := abs_sub_abs_le_abs_sub (1 : ℝ) t
+      simp only [abs_one] at this
+      linarith
+    have h2 : t ≤ |t| := le_abs_self t
+    have h3 : 0 ≤ |t| := abs_nonneg t
+    nlinarith [sq_nonneg t]
 
-theorem least_zero (p q : ℝ) (hp : 0 < p) (h : 6 * p ≤ 5 * q) :
-    IsLeast (Set.range (fun t => p * edgeCost (1 - t) + q * edgeCost t)) (p * (11 / 10)) := by
-  constructor
-  · exact ⟨0, by norm_num [edgeCost]⟩
-  · rintro _ ⟨t, rfl⟩
-    simp only [edgeCost]
-    have hq : 0 ≤ q := by linarith
-    have h1 : -t ≤ |t| := neg_le_abs t
-    have h3 : 1 - t ≤ |1 - t| := le_abs_self (1 - t)
-    have h2 : 0 ≤ |t| := abs_nonneg _
-    have e1 := mul_le_mul_of_nonneg_left h3 hp.le
-    have e2 := mul_nonneg hp.le (sq_nonneg t)
-    have e3 := mul_nonneg hq (sq_nonneg t)
-    rcases le_total 0 t with ht | ht
-    · have e4 := mul_le_mul_of_nonneg_left (le_abs_self t) hq
-      have e5 := mul_nonneg (sub_nonneg.2 h) ht
-      nlinarith
-    · have e4 := mul_nonneg hq h2
-      have e5 := mul_nonneg hp.le (neg_nonneg.2 ht)
-      have e6 := mul_nonneg hq (sq_nonneg t)
-      nlinarith
+end OMA.S_mo_156515
 
-end MO156515Aux
-
-open MO156515Aux in
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_156515.main) := by
-  intro H
-  have := H 10 1 1 20 1 1 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num)
-    ⟨(1 + 1) * (11 / 10), 1 * (11 / 10), 1 * (11 / 10),
-      ⟨least_one 10 (1 + 1) (by norm_num) (by norm_num),
-        least_zero 1 (10 + 1) (by norm_num) (by norm_num),
-        least_one (10 + 1) 1 (by norm_num) (by norm_num)⟩,
-      ⟨least_one 20 (1 + 1) (by norm_num) (by norm_num),
-        least_zero 1 (20 + 1) (by norm_num) (by norm_num),
-        least_one (20 + 1) 1 (by norm_num) (by norm_num)⟩⟩
-  have h := congrArg Prod.fst this
-  norm_num at h
+  intro h
+  have h1 : OMA.S_mo_156515.CostData 1 1 3 (11 / 10) (11 / 10) (11 / 5) := by
+    refine ⟨?_, ?_, ?_⟩
+    · simpa using OMA.S_mo_156515.isLeast_pair (A := 1) (B := 1 + 3) (by norm_num) (by norm_num)
+    · simpa using OMA.S_mo_156515.isLeast_pair (A := 1) (B := 1 + 3) (by norm_num) (by norm_num)
+    · convert OMA.S_mo_156515.isLeast_pair (A := 1 + 1) (B := 3) (by norm_num) (by norm_num) using 1
+      norm_num
+  have h2 : OMA.S_mo_156515.CostData 1 1 4 (11 / 10) (11 / 10) (11 / 5) := by
+    refine ⟨?_, ?_, ?_⟩
+    · simpa using OMA.S_mo_156515.isLeast_pair (A := 1) (B := 1 + 4) (by norm_num) (by norm_num)
+    · simpa using OMA.S_mo_156515.isLeast_pair (A := 1) (B := 1 + 4) (by norm_num) (by norm_num)
+    · convert OMA.S_mo_156515.isLeast_pair (A := 1 + 1) (B := 4) (by norm_num) (by norm_num) using 1
+      norm_num
+  have heq := h 1 1 3 1 1 4 (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num) ⟨11 / 10, 11 / 10, 11 / 5, h1, h2⟩
+  norm_num at heq

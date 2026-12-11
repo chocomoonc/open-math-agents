@@ -1,228 +1,210 @@
 import OMAStatements.S_mo_376078
+import Mathlib
 
-open Filter Topology
+-- Credit: @Oceanswave
 
-private lemma part1 :
-    ∀ η ε : ℝ, 0 < η → η < 1 → 0 < ε → ε < 1 →
-      ∃ (d : ℝ) (α : ℕ) (f : ℕ → ℝ) (v : ℝ),
-        0 < d ∧ η ^ (2 * α + 2) < d ∧ d ≤ η ^ (2 * α) ∧
-        Filter.Tendsto f Filter.atTop (nhds v) ∧
-        (∀ k : ℕ, |v - f k| ≤ η ^ (4 + 2 * (k : ℝ) * (1 - η))) ∧
-        (∀ k : ℕ, η ^ (2 * k + 2) < d → d ≤ η ^ (2 * k) →
-          (1 - η ^ 3) / (1 + η ^ 2) ^ k ≤ |f k| / d ∧
-          |f k| / d ≤ (1 + η ^ 3) * (1 + η ^ 2) ^ k) ∧
-        |v| / d < (1 - ε) * d ^ ε := by
-  intro η ε hη hη1 hε hε1
-  let α : ℕ := Nat.ceil (2 / η)
-  let d : ℝ := η ^ (2 * α)
-  let f : ℕ → ℝ := fun k => if k = α then d else 0
-  refine ⟨d, α, f, 0, ?_, ?_, le_rfl, ?_, ?_, ?_, ?_⟩
-  · exact pow_pos hη (2 * α)
-  · have hη2 : η ^ 2 < 1 := by nlinarith
-    have hd : 0 < η ^ (2 * α) := pow_pos hη (2 * α)
-    calc η ^ (2 * α + 2) = η ^ (2 * α) * η ^ 2 := by rw [pow_add]
-      _ < η ^ (2 * α) * 1 := by nlinarith
-      _ = d := by ring
-  · refine tendsto_const_nhds.congr' ?_
-    filter_upwards [Filter.eventually_gt_atTop α] with k hk
-    simp [f, Nat.ne_of_gt hk]
-  · intro k
-    by_cases hk : k = α
-    · subst hk
-      have hα : (2 / η) ≤ (α : ℝ) := Nat.le_ceil (2 / η)
-      have h4 : 4 ≤ 2 * (α : ℝ) * η := by
-        have h2 : 2 ≤ (α : ℝ) * η := (div_le_iff₀ hη).mp hα
-        linarith
-      have hexp : 4 + 2 * (α : ℝ) * (1 - η) ≤ ((2 * α : ℕ) : ℝ) := by
-        push_cast
-        linarith
-      have hdpos : 0 < d := pow_pos hη (2 * α)
-      simp only [f, ↓reduceIte, zero_sub, abs_neg, abs_of_pos hdpos]
-      change η ^ (2 * α) ≤ η ^ (4 + 2 * (α : ℝ) * (1 - η))
-      rw [← Real.rpow_natCast η (2 * α)]
-      exact Real.rpow_le_rpow_of_exponent_ge hη hη1.le hexp
-    · simp only [f, hk, ↓reduceIte, sub_zero, abs_zero]
-      exact Real.rpow_nonneg hη.le _
-  · intro k hk1 hk2
-    have hkα : k = α := by
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have hle : 2 * k + 2 ≤ 2 * α := by omega
-        have : d ≤ η ^ (2 * k + 2) := pow_le_pow_of_le_one hη.le hη1.le hle
-        linarith
-      · have hle : 2 * α + 2 ≤ 2 * k := by omega
-        have h1 : η ^ (2 * k) ≤ η ^ (2 * α + 2) := pow_le_pow_of_le_one hη.le hη1.le hle
-        have hη2 : η ^ 2 < 1 := by nlinarith
-        have h2 : η ^ (2 * α + 2) < d := by
-          have hd : 0 < η ^ (2 * α) := pow_pos hη (2 * α)
-          calc η ^ (2 * α + 2) = η ^ (2 * α) * η ^ 2 := by rw [pow_add]
-            _ < η ^ (2 * α) * 1 := by nlinarith
-            _ = d := by ring
-        linarith
-    subst hkα
-    have hdpos : 0 < d := pow_pos hη (2 * α)
-    have hfk : |f α| / d = 1 := by
-      simp [f, abs_of_pos hdpos, div_self hdpos.ne']
-    rw [hfk]
-    have hpow1 : (1 : ℝ) ≤ (1 + η ^ 2) ^ α := one_le_pow₀ (by nlinarith)
-    have hpowpos : 0 < (1 + η ^ 2) ^ α := by linarith
-    constructor
-    · rw [div_le_one hpowpos]
-      have : 0 < η ^ 3 := pow_pos hη 3
-      linarith
-    · have : 0 < η ^ 3 := pow_pos hη 3
-      nlinarith
-  · simp only [abs_zero, zero_div]
-    have hdpos : 0 < d := pow_pos hη (2 * α)
-    exact mul_pos (by linarith) (Real.rpow_pos_of_pos hdpos ε)
+/-!
+# Proof of `mo-376078`: Scale collapse counterexample and two-sided Hölder bound
 
-private lemma part2 :
-    ∀ (E : Type) [NormedAddCommGroup E] [NormedSpace ℝ E]
-      (η ε d : ℝ) (α : ℕ) (T U : E →ₗ[ℝ] E) (x y x₀ y₀ : E),
-      0 < η → η ≤ 1 / 4 → η ≤ ε / 8 → 0 < ε → ε ≤ 1 →
-      0 < d → d ≤ 1 / 2 → η ^ (2 * α + 2) < d → d ≤ η ^ (2 * α) →
-      (∀ w, ‖T w‖ ≤ (1 + η ^ 2) ^ α * ‖w‖) →
-      (∀ w, ‖w‖ ≤ (1 + η ^ 2) ^ α * ‖T w‖) →
-      (∀ w, ‖T w‖ ≤ 2 * ‖U w‖) →
-      |‖T (x₀ - y₀)‖ - d| ≤ η ^ 6 * η ^ (2 * α) →
-      ‖T (x - x₀)‖ ≤ η ^ 4 * η ^ (2 * α) →
-      ‖U (y - y₀)‖ ≤ η ^ 4 * η ^ (2 * α) →
-      (1 - ε) * d ^ ε ≤ ‖x - y‖ / d ∧ ‖x - y‖ / d ≤ d ^ (-ε) := by
-  intro E _ _ η ε d α T U x y x₀ y₀ hη hη4 hηε hε hε1 hd hd2 hdlo hdhi
-    hT1 hT2 hTU h0 hx hy
-  have hTy : ‖T (y - y₀)‖ ≤ 2 * η ^ 4 * η ^ (2 * α) := by
-    calc ‖T (y - y₀)‖ ≤ 2 * ‖U (y - y₀)‖ := hTU (y - y₀)
-      _ ≤ 2 * (η ^ 4 * η ^ (2 * α)) := by linarith
-      _ = 2 * η ^ 4 * η ^ (2 * α) := by ring
-  have hdiff_eq : T (x - y) - T (x₀ - y₀) = T (x - x₀) - T (y - y₀) := by
-    simp only [map_sub]
-    abel
-  have hTdiff : ‖T (x - y) - T (x₀ - y₀)‖ ≤ 3 * η ^ 4 * η ^ (2 * α) := by
-    rw [hdiff_eq]
-    calc ‖T (x - x₀) - T (y - y₀)‖ ≤ ‖T (x - x₀)‖ + ‖T (y - y₀)‖ := norm_sub_le _ _
-      _ ≤ η ^ 4 * η ^ (2 * α) + 2 * η ^ 4 * η ^ (2 * α) := by linarith
-      _ = 3 * η ^ 4 * η ^ (2 * α) := by ring
-  have hTxy_d : |‖T (x - y)‖ - d| ≤ η * d := by
-    have htri : |‖T (x - y)‖ - d| ≤ |‖T (x - y)‖ - ‖T (x₀ - y₀)‖| + |‖T (x₀ - y₀)‖ - d| := by
-      have := abs_add_le (‖T (x - y)‖ - ‖T (x₀ - y₀)‖) (‖T (x₀ - y₀)‖ - d)
-      simpa [sub_add_sub_cancel] using this
-    have hrev : |‖T (x - y)‖ - ‖T (x₀ - y₀)‖| ≤ ‖T (x - y) - T (x₀ - y₀)‖ :=
-      abs_norm_sub_norm_le _ _
-    have hpoly : 3 * η ^ 2 + η ^ 4 ≤ η := by
-      have h1 : 0 ≤ η ^ 2 := sq_nonneg η
-      have h2 : η ^ 2 ≤ (1 / 4 : ℝ) ^ 2 := by nlinarith
-      nlinarith
-    have hpow : (3 * η ^ 4 + η ^ 6) * η ^ (2 * α) = (3 * η ^ 2 + η ^ 4) * η ^ (2 * α + 2) := by
-      rw [pow_add]; ring
-    have hnonneg : 0 ≤ 3 * η ^ 2 + η ^ 4 := by positivity
-    calc |‖T (x - y)‖ - d|
-        ≤ ‖T (x - y) - T (x₀ - y₀)‖ + |‖T (x₀ - y₀)‖ - d| := by linarith
-      _ ≤ 3 * η ^ 4 * η ^ (2 * α) + η ^ 6 * η ^ (2 * α) := by linarith
-      _ = (3 * η ^ 4 + η ^ 6) * η ^ (2 * α) := by ring
-      _ = (3 * η ^ 2 + η ^ 4) * η ^ (2 * α + 2) := hpow
-      _ ≤ (3 * η ^ 2 + η ^ 4) * d := mul_le_mul_of_nonneg_left hdlo.le hnonneg
-      _ ≤ η * d := mul_le_mul_of_nonneg_right hpoly hd.le
-  have hTlo : (1 - η) * d ≤ ‖T (x - y)‖ := by
-    have := (abs_le.mp hTxy_d).1
-    linarith
-  have hThi : ‖T (x - y)‖ ≤ (1 + η) * d := by
-    have := (abs_le.mp hTxy_d).2
-    linarith
-  have hApos : 0 < (1 + η ^ 2) ^ α := pow_pos (by positivity) α
-  have hnorm_lo : (1 - η) / (1 + η ^ 2) ^ α ≤ ‖x - y‖ / d := by
-    have h1 : (1 - η) * d ≤ (1 + η ^ 2) ^ α * ‖x - y‖ := le_trans hTlo (hT1 (x - y))
-    rw [div_le_div_iff₀ hApos hd]
-    linarith
-  have hnorm_hi : ‖x - y‖ / d ≤ (1 + η) * (1 + η ^ 2) ^ α := by
-    have h1 : ‖x - y‖ ≤ (1 + η ^ 2) ^ α * ((1 + η) * d) :=
-      le_trans (hT2 (x - y)) (mul_le_mul_of_nonneg_left hThi hApos.le)
-    rw [div_le_iff₀ hd]
-    linarith
-  -- Key estimate 1: (1 + η^2)^α * d^(ε/2) ≤ 1
-  have hlogη : Real.log η ≤ -1 := by
-    have hexp1 : Real.exp 1 < 4 := lt_trans Real.exp_one_lt_d9 (by norm_num)
-    have hηexp : η < Real.exp (-1) := by
-      rw [Real.exp_neg]
-      have hexp_pos : 0 < Real.exp 1 := Real.exp_pos 1
-      have : (1 / 4 : ℝ) < (Real.exp 1)⁻¹ := by
-        rw [one_div]
-        exact inv_strictAnti₀ hexp_pos hexp1
-      linarith
-    have := Real.log_lt_log hη hηexp
-    rw [Real.log_exp] at this
-    exact this.le
-  have hbase : (1 + η ^ 2) * η ^ ε ≤ 1 := by
-    have hpos : 0 < (1 + η ^ 2) * η ^ ε := mul_pos (by positivity) (Real.rpow_pos_of_pos hη ε)
-    have hlog1 : Real.log (1 + η ^ 2) ≤ η ^ 2 := by
-      have := Real.log_le_sub_one_of_pos (show 0 < 1 + η ^ 2 by positivity)
-      linarith
-    have hlog_le : Real.log ((1 + η ^ 2) * η ^ ε) ≤ 0 := by
-      rw [Real.log_mul (by positivity) (Real.rpow_pos_of_pos hη ε).ne', Real.log_rpow hη]
-      have hη2ε : η ^ 2 ≤ ε := by nlinarith
-      nlinarith
-    calc (1 + η ^ 2) * η ^ ε = Real.exp (Real.log ((1 + η ^ 2) * η ^ ε)) :=
-          (Real.exp_log hpos).symm
-      _ ≤ Real.exp 0 := Real.exp_le_exp.mpr hlog_le
-      _ = 1 := Real.exp_zero
-  have hkey1 : (1 + η ^ 2) ^ α * d ^ (ε / 2) ≤ 1 := by
-    have hdε2 : d ^ (ε / 2) ≤ (η ^ ε) ^ α := by
-      calc d ^ (ε / 2) ≤ (η ^ (2 * α)) ^ (ε / 2) :=
-            Real.rpow_le_rpow hd.le hdhi (by linarith)
-        _ = (η ^ ((2 * α : ℕ) : ℝ)) ^ (ε / 2) := by rw [Real.rpow_natCast]
-        _ = η ^ (((2 * α : ℕ) : ℝ) * (ε / 2)) := by rw [← Real.rpow_mul hη.le]
-        _ = η ^ (ε * (α : ℝ)) := by congr 1; push_cast; ring
-        _ = (η ^ ε) ^ (α : ℝ) := by rw [Real.rpow_mul hη.le]
-        _ = (η ^ ε) ^ α := by rw [Real.rpow_natCast]
-    calc (1 + η ^ 2) ^ α * d ^ (ε / 2)
-        ≤ (1 + η ^ 2) ^ α * (η ^ ε) ^ α := mul_le_mul_of_nonneg_left hdε2 hApos.le
-      _ = ((1 + η ^ 2) * η ^ ε) ^ α := by rw [← mul_pow]
-      _ ≤ 1 ^ α := pow_le_pow_left₀ (by positivity) hbase α
-      _ = 1 := one_pow α
-  -- Key estimate 2: (1 + η) * d^(ε/2) ≤ 1
-  have hkey2 : (1 + η) * d ^ (ε / 2) ≤ 1 := by
-    have hpos : 0 < (1 + η) * d ^ (ε / 2) :=
-      mul_pos (by linarith) (Real.rpow_pos_of_pos hd (ε / 2))
-    have hlogd : Real.log d ≤ -1 / 2 := by
-      have h1 : Real.log d ≤ Real.log (1 / 2 : ℝ) := Real.log_le_log hd hd2
-      have h2 : Real.log (1 / 2 : ℝ) = -Real.log 2 := by rw [one_div, Real.log_inv]
-      have h3 : (1 / 2 : ℝ) < Real.log 2 := lt_trans (by norm_num) Real.log_two_gt_d9
-      linarith
-    have hlog1 : Real.log (1 + η) ≤ η := by
-      have := Real.log_le_sub_one_of_pos (show 0 < 1 + η by linarith)
-      linarith
-    have hlog_le : Real.log ((1 + η) * d ^ (ε / 2)) ≤ 0 := by
-      rw [Real.log_mul (by linarith) (Real.rpow_pos_of_pos hd (ε / 2)).ne', Real.log_rpow hd]
-      nlinarith
-    calc (1 + η) * d ^ (ε / 2) = Real.exp (Real.log ((1 + η) * d ^ (ε / 2))) :=
-          (Real.exp_log hpos).symm
-      _ ≤ Real.exp 0 := Real.exp_le_exp.mpr hlog_le
-      _ = 1 := Real.exp_zero
-  constructor
-  · have hd_le : d ^ ε ≤ d ^ (ε / 2) :=
-      Real.rpow_le_rpow_of_exponent_ge hd (by linarith) (by linarith)
-    have h1 : (1 - ε) * d ^ ε ≤ (1 - η) / (1 + η ^ 2) ^ α := by
-      rw [le_div_iff₀ hApos]
-      have hmul : (1 + η ^ 2) ^ α * d ^ ε ≤ 1 :=
-        le_trans (mul_le_mul_of_nonneg_left hd_le hApos.le) hkey1
-      have h1ε : 0 ≤ 1 - ε := by linarith
-      have hεη : 1 - ε ≤ 1 - η := by linarith
-      calc (1 - ε) * d ^ ε * (1 + η ^ 2) ^ α
-          = (1 - ε) * ((1 + η ^ 2) ^ α * d ^ ε) := by ring
-        _ ≤ (1 - ε) * 1 := mul_le_mul_of_nonneg_left hmul h1ε
-        _ = 1 - ε := mul_one _
-        _ ≤ 1 - η := hεη
-    exact le_trans h1 hnorm_lo
-  · have hdεpos : 0 < d ^ ε := Real.rpow_pos_of_pos hd ε
-    have h1 : (1 + η) * (1 + η ^ 2) ^ α ≤ d ^ (-ε) := by
-      rw [Real.rpow_neg hd.le, ← one_div, le_div_iff₀ hdεpos]
-      have hsplit : d ^ ε = d ^ (ε / 2) * d ^ (ε / 2) := by
-        rw [← Real.rpow_add hd]; congr 1; ring
-      calc (1 + η) * (1 + η ^ 2) ^ α * d ^ ε
-          = ((1 + η) * d ^ (ε / 2)) * ((1 + η ^ 2) ^ α * d ^ (ε / 2)) := by
-            rw [hsplit]; ring
-        _ ≤ 1 * 1 := mul_le_mul hkey2 hkey1 (by positivity) zero_le_one
-        _ = 1 := one_mul 1
-    exact le_trans hnorm_hi h1
+1. **Collapse counterexample:** Given `0 < η < 1` and `0 < ε < 1`, choose `α = ⌈2 / η⌉₊`,
+   `d = η ^ (2 * α)`, `v = 0`, and `f k = if k = α then d * (1 - η ^ 3) / (1 + η ^ 2) ^ α else 0`.
+   Then `f` is eventually `0` (hence tends to `0`), the scale interval uniquely selects `k = α`
+   where `|f α| / d = (1 - η ^ 3) / (1 + η ^ 2) ^ α`, the choice `2 / η ≤ α` ensures
+   `4 + 2 * α * (1 - η) ≤ 2 * α` so `|0 - f α| ≤ d ≤ η ^ (4 + 2 * α * (1 - η))`, and
+   `|v| / d = 0 < (1 - ε) * d ^ ε`.
+2. **Two-sided Hölder bound:** Linearity of `T` and the triangle inequality give
+   `|‖T (x - y)‖ - d| ≤ (3 * η ^ 4 + η ^ 6) * η ^ (2 * α) ≤ (3 * η ^ 2 + η ^ 4) * d ≤ η * d`,
+   hence `(1 - η) / (1 + η ^ 2) ^ α ≤ ‖x - y‖ / d ≤ (1 + η) * (1 + η ^ 2) ^ α`. Using
+   `d ≤ 1 / 2` and `d ≤ η ^ (2 * α)` with `Real.log_two_gt_d9` and `Real.log_le_sub_one_of_pos`,
+   we obtain `(1 + η) * (1 + η ^ 2) ^ α ≤ d ^ (-ε)`, which implies both bounds.
+-/
 
-theorem OMA.solution : type_of% @OMA.S_mo_376078.main :=
-  ⟨part1, part2⟩
+theorem OMA.solution : type_of% @OMA.S_mo_376078.main := by
+  refine ⟨?_, ?_⟩
+  · intro η ε hη0 hη1 hε0 hε1
+    let α : ℕ := Nat.ceil (2 / η)
+    let d : ℝ := η ^ (2 * α)
+    let c : ℝ := (1 - η ^ 3) / (1 + η ^ 2) ^ α
+    let f : ℕ → ℝ := fun k => if k = α then d * c else 0
+    have hd_pos : 0 < d := pow_pos hη0 _
+    have hη3_lt : η ^ 3 < 1 := pow_lt_one₀ (le_of_lt hη0) hη1 (by norm_num)
+    have h1_sub_pos : 0 < 1 - η ^ 3 := by linarith
+    have hpow_ge : 1 ≤ (1 + η ^ 2) ^ α := one_le_pow₀ (by nlinarith)
+    have hpow_pos : 0 < (1 + η ^ 2) ^ α := by linarith
+    have hc_pos : 0 < c := div_pos h1_sub_pos hpow_pos
+    have hc_le_one : c ≤ 1 := by
+      dsimp only [c]
+      rw [div_le_one hpow_pos]
+      have hη3_pos : 0 < η ^ 3 := pow_pos hη0 3
+      linarith
+    refine ⟨d, α, f, 0, hd_pos, ?_, le_rfl, ?_, ?_, ?_, ?_⟩
+    · exact pow_lt_pow_right_of_lt_one₀ hη0 hη1 (by omega)
+    · refine tendsto_atTop_of_eventually_const (i₀ := α + 1) fun k hk => ?_
+      dsimp only [f]
+      exact if_neg (by omega)
+    · intro k
+      by_cases hk : k = α
+      · subst hk
+        have hα_ge : 2 / η ≤ (α : ℝ) := Nat.le_ceil (2 / η)
+        have h4_le : 4 ≤ 2 * (α : ℝ) * η := by
+          have := mul_le_mul_of_nonneg_right hα_ge (le_of_lt hη0)
+          rw [div_mul_cancel₀ _ (ne_of_gt hη0)] at this
+          linarith
+        have hexp : 4 + 2 * (α : ℝ) * (1 - η) ≤ ((2 * α : ℕ) : ℝ) := by
+          push_cast
+          linarith
+        have hpow_le : d ≤ η ^ (4 + 2 * (α : ℝ) * (1 - η)) := by
+          dsimp only [d]
+          rw [← Real.rpow_natCast]
+          exact Real.rpow_le_rpow_of_exponent_ge hη0 (le_of_lt hη1) hexp
+        dsimp only [f]
+        rw [if_pos rfl, zero_sub, abs_neg, abs_of_pos (mul_pos hd_pos hc_pos)]
+        calc d * c ≤ d * 1 := mul_le_mul_of_nonneg_left hc_le_one (le_of_lt hd_pos)
+          _ = d := mul_one d
+          _ ≤ η ^ (4 + 2 * (α : ℝ) * (1 - η)) := hpow_le
+      · dsimp only [f]
+        rw [if_neg hk, sub_self, abs_zero]
+        exact le_of_lt (Real.rpow_pos_of_pos hη0 _)
+    · intro k hk1 hk2
+      have hk_eq : k = α := by
+        by_contra hne
+        rcases lt_or_gt_of_ne hne with hlt | hgt
+        · have hle : d ≤ η ^ (2 * k + 2) :=
+            pow_le_pow_of_le_one (le_of_lt hη0) (le_of_lt hη1) (by omega)
+          linarith
+        · have hlt' : η ^ (2 * k) < d :=
+            pow_lt_pow_right_of_lt_one₀ hη0 hη1 (by omega)
+          linarith
+      subst hk_eq
+      have hfk : |f α| / d = c := by
+        dsimp only [f]
+        rw [if_pos rfl, abs_of_pos (mul_pos hd_pos hc_pos), mul_div_cancel_left₀ _ (ne_of_gt hd_pos)]
+      rw [hfk]
+      refine ⟨le_rfl, ?_⟩
+      have hη3_pos : 0 < η ^ 3 := pow_pos hη0 3
+      calc c ≤ 1 := hc_le_one
+        _ ≤ 1 + η ^ 3 := by linarith
+        _ = (1 + η ^ 3) * 1 := (mul_one _).symm
+        _ ≤ (1 + η ^ 3) * (1 + η ^ 2) ^ α :=
+            mul_le_mul_of_nonneg_left hpow_ge (by linarith)
+    · rw [abs_zero, zero_div]
+      exact mul_pos (by linarith) (Real.rpow_pos_of_pos hd_pos ε)
+  · intro E _ _ η ε d α T U x y x₀ y₀ hη0 hη14 hηε hε0 _ hd0 hd12 hdl hdu
+      hT1 hT2 hTU h0 hx hy
+    have hη2_pos : 0 < η ^ 2 := pow_pos hη0 2
+    have hη2α_lt : η ^ (2 * α) < d / η ^ 2 := by
+      rw [lt_div_iff₀ hη2_pos, ← pow_add]
+      exact hdl
+    have hTy : ‖T (y - y₀)‖ ≤ 2 * (η ^ 4 * η ^ (2 * α)) :=
+      (hTU (y - y₀)).trans (mul_le_mul_of_nonneg_left hy (by norm_num))
+    have hdiff_eq : T (x - y) - T (x₀ - y₀) = T (x - x₀) - T (y - y₀) := by
+      rw [← map_sub, ← map_sub]
+      congr 1
+      abel
+    have hTdiff : |‖T (x - y)‖ - ‖T (x₀ - y₀)‖| ≤ 3 * η ^ 4 * η ^ (2 * α) := by
+      calc |‖T (x - y)‖ - ‖T (x₀ - y₀)‖|
+          ≤ ‖T (x - y) - T (x₀ - y₀)‖ := abs_norm_sub_norm_le _ _
+        _ = ‖T (x - x₀) - T (y - y₀)‖ := by rw [hdiff_eq]
+        _ ≤ ‖T (x - x₀)‖ + ‖T (y - y₀)‖ := norm_sub_le _ _
+        _ ≤ η ^ 4 * η ^ (2 * α) + 2 * (η ^ 4 * η ^ (2 * α)) := add_le_add hx hTy
+        _ = 3 * η ^ 4 * η ^ (2 * α) := by ring
+    have hTd : |‖T (x - y)‖ - d| ≤ η * d := by
+      have htri : |‖T (x - y)‖ - d| ≤ (3 * η ^ 4 + η ^ 6) * η ^ (2 * α) := by
+        have h1 := abs_add_le (‖T (x - y)‖ - ‖T (x₀ - y₀)‖) (‖T (x₀ - y₀)‖ - d)
+        have h2 : (‖T (x - y)‖ - ‖T (x₀ - y₀)‖) + (‖T (x₀ - y₀)‖ - d) = ‖T (x - y)‖ - d := by ring
+        rw [h2] at h1
+        linarith
+      have hcoeff_nonneg : 0 ≤ 3 * η ^ 4 + η ^ 6 := by positivity
+      have hstep : (3 * η ^ 4 + η ^ 6) * η ^ (2 * α) ≤ (3 * η ^ 2 + η ^ 4) * d := by
+        have hmul := mul_le_mul_of_nonneg_left (le_of_lt hη2α_lt) hcoeff_nonneg
+        have hsimp : (3 * η ^ 4 + η ^ 6) * (d / η ^ 2) = (3 * η ^ 2 + η ^ 4) * d := by
+          calc (3 * η ^ 4 + η ^ 6) * (d / η ^ 2)
+              = (3 * η ^ 2 + η ^ 4) * d * (η ^ 2 / η ^ 2) := by ring
+            _ = (3 * η ^ 2 + η ^ 4) * d := by rw [div_self (ne_of_gt hη2_pos), mul_one]
+        linarith
+      have h34 : 3 * η ^ 2 + η ^ 4 ≤ η := by
+        have hη3 : η ^ 3 ≤ (1 / 4 : ℝ) ^ 3 := pow_le_pow_left₀ (le_of_lt hη0) hη14 3
+        nlinarith
+      have hlast : (3 * η ^ 2 + η ^ 4) * d ≤ η * d :=
+        mul_le_mul_of_nonneg_right h34 (le_of_lt hd0)
+      linarith
+    have hTlo : (1 - η) * d ≤ ‖T (x - y)‖ := by
+      have := (abs_le.mp hTd).1
+      linarith
+    have hThi : ‖T (x - y)‖ ≤ (1 + η) * d := by
+      have := (abs_le.mp hTd).2
+      linarith
+    have hpow_ge : 1 ≤ (1 + η ^ 2) ^ α := one_le_pow₀ (by nlinarith)
+    have hpow_pos : 0 < (1 + η ^ 2) ^ α := by linarith
+    have hlog2 : (0.6931471803 : ℝ) < Real.log 2 := Real.log_two_gt_d9
+    have hneglogd_ge_log2 : Real.log 2 ≤ -Real.log d := by
+      have hinv : (2 : ℝ) ≤ d⁻¹ := by
+        rw [le_inv_comm₀ (by norm_num : (0 : ℝ) < 2) hd0]
+        simpa using hd12
+      have := Real.log_le_log (by norm_num : (0 : ℝ) < 2) hinv
+      rwa [Real.log_inv] at this
+    have hneglogη_ge_1 : (1 : ℝ) ≤ -Real.log η := by
+      have hinv : (4 : ℝ) ≤ η⁻¹ := by
+        rw [le_inv_comm₀ (by norm_num : (0 : ℝ) < 4) hη0]
+        simpa using hη14
+      have h4 : Real.log 4 ≤ -Real.log η := by
+        have := Real.log_le_log (by norm_num : (0 : ℝ) < 4) hinv
+        rwa [Real.log_inv] at this
+      have hlog4 : Real.log 4 = 2 * Real.log 2 := by
+        have : (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) := by norm_num
+        rw [this, Real.log_pow]
+        norm_num
+      linarith
+    have hneglogd_ge_2α : 2 * (α : ℝ) ≤ -Real.log d := by
+      have h1 : Real.log d ≤ Real.log (η ^ (2 * α)) := Real.log_le_log hd0 hdu
+      rw [Real.log_pow] at h1
+      push_cast at h1
+      have h2 : 2 * (α : ℝ) * (-Real.log η) ≤ -Real.log d := by linarith
+      have h3 : 2 * (α : ℝ) * 1 ≤ 2 * (α : ℝ) * (-Real.log η) :=
+        mul_le_mul_of_nonneg_left hneglogη_ge_1 (by positivity)
+      linarith
+    have hlog_main : Real.log ((1 + η) * (1 + η ^ 2) ^ α) ≤ Real.log d * (-ε) := by
+      rw [Real.log_mul (by linarith) (ne_of_gt hpow_pos), Real.log_pow]
+      have hlog1 : Real.log (1 + η) ≤ η := by
+        have := Real.log_le_sub_one_of_pos (by linarith : 0 < 1 + η)
+        linarith
+      have hlog2' : Real.log (1 + η ^ 2) ≤ η ^ 2 := by
+        have := Real.log_le_sub_one_of_pos (by positivity : 0 < 1 + η ^ 2)
+        linarith
+      have hpart1 : η ≤ (ε / 2) * (-Real.log d) := by nlinarith
+      have hη2_le_ε : η ^ 2 ≤ ε := by nlinarith
+      have hpart2 : (α : ℝ) * η ^ 2 ≤ (ε / 2) * (-Real.log d) := by
+        have hαε : (α : ℝ) * η ^ 2 ≤ (α : ℝ) * ε :=
+          mul_le_mul_of_nonneg_left hη2_le_ε (Nat.cast_nonneg α)
+        have hεα : (α : ℝ) * ε ≤ (ε / 2) * (-Real.log d) := by nlinarith
+        linarith
+      have hα_log : (α : ℝ) * Real.log (1 + η ^ 2) ≤ (α : ℝ) * η ^ 2 :=
+        mul_le_mul_of_nonneg_left hlog2' (Nat.cast_nonneg α)
+      linarith
+    have hmain : (1 + η) * (1 + η ^ 2) ^ α ≤ d ^ (-ε) := by
+      rw [Real.rpow_def_of_pos hd0]
+      have hexp := Real.exp_le_exp.mpr hlog_main
+      rwa [Real.exp_log (mul_pos (by linarith) hpow_pos)] at hexp
+    refine ⟨?_, ?_⟩
+    · have hpow_le_rpow : (1 + η ^ 2) ^ α ≤ (d ^ ε)⁻¹ := by
+        rw [← Real.rpow_neg (le_of_lt hd0)]
+        have h1le : (1 + η ^ 2) ^ α ≤ (1 + η) * (1 + η ^ 2) ^ α :=
+          le_mul_of_one_le_left (le_of_lt hpow_pos) (by linarith)
+        exact h1le.trans hmain
+      have hde_le : d ^ ε ≤ ((1 + η ^ 2) ^ α)⁻¹ := by
+        have := inv_anti₀ hpow_pos hpow_le_rpow
+        rwa [inv_inv] at this
+      have hxy_lo : (1 - η) / (1 + η ^ 2) ^ α ≤ ‖x - y‖ / d := by
+        rw [div_le_div_iff₀ hpow_pos hd0]
+        have h1 := hT1 (x - y)
+        nlinarith
+      have h1ε_le : (1 - ε) * d ^ ε ≤ (1 - η) / (1 + η ^ 2) ^ α := by
+        rw [div_eq_mul_inv]
+        exact mul_le_mul (by linarith) hde_le (le_of_lt (Real.rpow_pos_of_pos hd0 ε)) (by linarith)
+      exact h1ε_le.trans hxy_lo
+    · have hxy_hi : ‖x - y‖ / d ≤ (1 + η) * (1 + η ^ 2) ^ α := by
+        rw [div_le_iff₀ hd0]
+        have h2 := hT2 (x - y)
+        have hmul := mul_le_mul_of_nonneg_left hThi (le_of_lt hpow_pos)
+        linarith
+      exact hxy_hi.trans hmain

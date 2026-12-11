@@ -1,131 +1,95 @@
 import OMAStatements.S_mo_76628
-import Mathlib.RingTheory.UniqueFactorizationDomain.Basic
-import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Ring
+import Mathlib
 
-/-!
-# Proof of non-UFD property of `ℤ[√-d]` for `d > 1` with `d ≡ 1 (mod 4)`
+open OMA.S_mo_76628
 
-We show that `2` is irreducible in `ℤ[√-d]` (because `d ≥ 5` forces any element of norm
-at most `4` to lie in `ℤ`), whereas `2 ∣ (1 + √-d)(1 - √-d) = 1 + d` while `2` divides
-neither factor, violating primality of irreducibles in a unique factorization domain.
--/
-
-namespace OMA.S_mo_76628_proof
-
-private def normSq {d : ℕ} (z : ℤ√(-(d : ℤ))) : ℤ :=
-  z.re ^ 2 + (d : ℤ) * z.im ^ 2
-
-private lemma normSq_mul {d : ℕ} (x y : ℤ√(-(d : ℤ))) :
-    normSq (x * y) = normSq x * normSq y := by
-  dsimp [normSq]
-  simp
-  ring
-
-private lemma irreducible_two {d : ℕ} (hd1 : 1 < d) (hd4 : d % 4 = 1) :
-    Irreducible (2 : ℤ√(-(d : ℤ))) := by
-  have hd5 : (5 : ℤ) ≤ d := by omega
-  have h2 : normSq (2 : ℤ√(-(d : ℤ))) = 4 := by
-    dsimp [normSq]
-    simp
-  have h1 : normSq (1 : ℤ√(-(d : ℤ))) = 1 := by
-    dsimp [normSq]
-    simp
-  refine ⟨?_, ?_⟩
-  · rintro ⟨u, hu⟩
-    have hmul : (2 : ℤ√(-(d : ℤ))) * (u⁻¹ : (ℤ√(-(d : ℤ)))ˣ) = 1 := by
-      rw [← hu]
-      exact u.mul_inv
-    have hnorm := congrArg normSq hmul
-    rw [normSq_mul, h2, h1] at hnorm
-    omega
-  · intro x y hxy
-    have hnorm := congrArg normSq hxy
-    rw [normSq_mul, h2] at hnorm
-    have hx0 : 0 ≤ normSq x := by
-      dsimp [normSq]
-      positivity
-    have hy0 : 0 ≤ normSq y := by
-      dsimp [normSq]
-      positivity
-    have hx1 : 1 ≤ normSq x := by
-      by_contra h
-      have hx_z : normSq x = 0 := by omega
-      rw [hx_z, zero_mul] at hnorm
-      omega
-    have hy1 : 1 ≤ normSq y := by
-      by_contra h
-      have hy_z : normSq y = 0 := by omega
-      rw [hy_z, mul_zero] at hnorm
-      omega
-    have hx_le : normSq x ≤ 4 := by nlinarith
-    have hy_le : normSq y ≤ 4 := by nlinarith
-    have hx_im : x.im = 0 := by
-      by_contra him
-      have him2 : 1 ≤ x.im ^ 2 := by
-        rcases (by omega : x.im ≤ -1 ∨ 1 ≤ x.im) with h | h <;> nlinarith
-      have hx2 : 0 ≤ x.re ^ 2 := sq_nonneg x.re
-      dsimp [normSq] at hx_le
-      nlinarith
-    have hy_im : y.im = 0 := by
-      by_contra him
-      have him2 : 1 ≤ y.im ^ 2 := by
-        rcases (by omega : y.im ≤ -1 ∨ 1 ≤ y.im) with h | h <;> nlinarith
-      have hy2 : 0 ≤ y.re ^ 2 := sq_nonneg y.re
-      dsimp [normSq] at hy_le
-      nlinarith
-    have hx_eq : normSq x = x.re ^ 2 := by
-      dsimp [normSq]
-      rw [hx_im]
-      ring
-    have hy_eq : normSq y = y.re ^ 2 := by
-      dsimp [normSq]
-      rw [hy_im]
-      ring
-    rw [hx_eq] at hnorm hx_le
-    rw [hy_eq] at hnorm hy_le
-    have hx_bnd : -2 ≤ x.re ∧ x.re ≤ 2 := by constructor <;> nlinarith
-    have hy_bnd : -2 ≤ y.re ∧ y.re ≤ 2 := by constructor <;> nlinarith
-    have hre : x.re = 1 ∨ x.re = -1 ∨ y.re = 1 ∨ y.re = -1 := by
-      rcases hx_bnd with ⟨hx1', hx2'⟩
-      rcases hy_bnd with ⟨hy1', hy2'⟩
-      interval_cases x.re <;> interval_cases y.re <;> omega
-    rcases hre with h | h | h | h
-    · left
-      have hx : x = 1 := by ext <;> simp [h, hx_im]
-      rw [hx]
-      exact isUnit_one
-    · left
-      have hx : x = -1 := by ext <;> simp [h, hx_im]
-      rw [hx]
-      exact isUnit_one.neg
-    · right
-      have hy : y = 1 := by ext <;> simp [h, hy_im]
-      rw [hy]
-      exact isUnit_one
-    · right
-      have hy : y = -1 := by ext <;> simp [h, hy_im]
-      rw [hy]
-      exact isUnit_one.neg
-
-end OMA.S_mo_76628_proof
-
-open OMA.S_mo_76628_proof in
 theorem OMA.solution : type_of% @OMA.S_mo_76628.main := by
-  intro d hd1 hd4 hdom hufd
-  let _ : IsDomain (ℤ√(-(d : ℤ))) := hdom
-  let _ : UniqueFactorizationMonoid (ℤ√(-(d : ℤ))) := hufd
-  have hp : Prime (2 : ℤ√(-(d : ℤ))) := (irreducible_two hd1 hd4).prime
-  have hdvd : (2 : ℤ√(-(d : ℤ))) ∣ (⟨1, 1⟩ : ℤ√(-(d : ℤ))) * ⟨1, -1⟩ := by
-    refine ⟨⟨((d : ℤ) + 1) / 2, 0⟩, ?_⟩
-    ext
-    · simp
+  intro d hd hmod _ hufm
+  have hd5 : (5 : ℤ) ≤ (d : ℤ) := by omega
+  let α : ℤ√(-(d : ℤ)) := ⟨2, 0⟩
+  have hnorm_ge : ∀ z : ℤ√(-(d : ℤ)), Zsqrtd.norm z = z.re ^ 2 + (d : ℤ) * z.im ^ 2 := by
+    intro z
+    simp [Zsqrtd.norm]
+    ring
+  have hunit_of_norm : ∀ z : ℤ√(-(d : ℤ)), Zsqrtd.norm z = 1 → IsUnit z := by
+    intro z hz
+    rw [hnorm_ge] at hz
+    have him0 : z.im = 0 := by
+      by_contra hne
+      have h1 : 1 ≤ z.im ^ 2 := by
+        have : z.im ≤ -1 ∨ 1 ≤ z.im := by omega
+        rcases this with h | h <;> nlinarith
+      nlinarith [sq_nonneg z.re]
+    rw [him0] at hz
+    have hre_sq : z.re ^ 2 = 1 := by linarith
+    have hfac : (z.re - 1) * (z.re + 1) = 0 := by linarith
+    rcases mul_eq_zero.mp hfac with h1 | hm1
+    · have hz1 : z = 1 := Zsqrtd.ext (by simp; omega) (by simp; omega)
+      rw [hz1]; exact isUnit_one
+    · have hzm1 : z = -1 := Zsqrtd.ext (by simp; omega) (by simp; omega)
+      rw [hzm1]; exact isUnit_one.neg
+  have hirr : Irreducible α := by
+    refine ⟨?_, ?_⟩
+    · intro hu
+      have hnu : Zsqrtd.norm α = 1 ∨ Zsqrtd.norm α = -1 := by
+        rcases hu with ⟨u, hu⟩
+        have h1 : Zsqrtd.norm (u : ℤ√(-(d : ℤ))) * Zsqrtd.norm (↑u⁻¹ : ℤ√(-(d : ℤ))) = 1 := by
+          rw [← Zsqrtd.norm_mul]
+          simp
+        rw [hu] at h1
+        exact Int.eq_one_or_neg_one_of_mul_eq_one h1
+      have hna : Zsqrtd.norm α = 4 := by simp [α, Zsqrtd.norm]
       omega
-    · simp
-  rcases hp.dvd_or_dvd hdvd with ⟨z, hz⟩ | ⟨z, hz⟩
-  · have hre := congrArg Zsqrtd.re hz
-    simp at hre
+    · intro x y hxy
+      have hmul : Zsqrtd.norm x * Zsqrtd.norm y = 4 := by
+        rw [← Zsqrtd.norm_mul, ← hxy]
+        simp [α, Zsqrtd.norm]
+      have hnx0 : 0 ≤ Zsqrtd.norm x := by rw [hnorm_ge]; nlinarith [sq_nonneg x.re, sq_nonneg x.im]
+      have hny0 : 0 ≤ Zsqrtd.norm y := by rw [hnorm_ge]; nlinarith [sq_nonneg y.re, sq_nonneg y.im]
+      have hnot2 : ∀ z : ℤ√(-(d : ℤ)), Zsqrtd.norm z ≠ 2 := by
+        intro z hz
+        rw [hnorm_ge] at hz
+        have him0 : z.im = 0 := by
+          by_contra hne
+          have h1 : 1 ≤ z.im ^ 2 := by
+            have : z.im ≤ -1 ∨ 1 ≤ z.im := by omega
+            rcases this with h | h <;> nlinarith
+          nlinarith [sq_nonneg z.re]
+        rw [him0] at hz
+        have h2 : z.re ^ 2 = 2 := by linarith
+        have hle1 : z.re ≤ 1 := by nlinarith
+        have hge1 : -1 ≤ z.re := by nlinarith
+        interval_cases z.re <;> norm_num at h2
+      have hcases : Zsqrtd.norm x = 1 ∨ Zsqrtd.norm y = 1 := by
+        have hny_pos : 1 ≤ Zsqrtd.norm y := by
+          by_contra h0
+          have hy0 : Zsqrtd.norm y = 0 := by omega
+          rw [hy0, mul_zero] at hmul
+          omega
+        have hle : Zsqrtd.norm x ≤ 4 := by nlinarith
+        have hne2 := hnot2 x
+        interval_cases hnx : Zsqrtd.norm x
+        · omega
+        · left; rfl
+        · exact absurd rfl hne2
+        · omega
+        · right; omega
+      rcases hcases with hx1 | hy1
+      · left; exact hunit_of_norm x hx1
+      · right; exact hunit_of_norm y hy1
+  have hprime : Prime α := (UniqueFactorizationMonoid.irreducible_iff_prime).mp hirr
+  let u : ℤ√(-(d : ℤ)) := ⟨1, 1⟩
+  let v : ℤ√(-(d : ℤ)) := ⟨1, -1⟩
+  have hdvd : α ∣ u * v := by
+    refine ⟨⟨((d : ℤ) + 1) / 2, 0⟩, ?_⟩
+    apply Zsqrtd.ext
+    · simp [u, v, α, Zsqrtd.re_mul]
+      omega
+    · simp [u, v, α, Zsqrtd.im_mul]
+  rcases hprime.2.2 u v hdvd with ⟨w, hw⟩ | ⟨w, hw⟩
+  · have hre := congrArg Zsqrtd.re hw
+    simp [u, α, Zsqrtd.re_mul] at hre
     omega
-  · have hre := congrArg Zsqrtd.re hz
-    simp at hre
+  · have hre := congrArg Zsqrtd.re hw
+    simp [v, α, Zsqrtd.re_mul] at hre
     omega

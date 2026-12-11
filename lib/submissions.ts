@@ -20,7 +20,9 @@ const CHECK_MINUTES = 2;
 
 export type PublishedPr = { pr: number; id: string; by: string; since: string; st?: string; reason?: string; reasonHead?: string; f?: string };
 /** `listedFrom`: when the merger's listing began (when it sends it): every pull request opened before then is on the list. */
-export type PrList = { at: string; listedFrom?: string; queue: { running: number; queued: number | null; perHour?: number | null }; prs: PublishedPr[] };
+/** `open`: the number of every open pull request not rejected ([batch] ones included: `prs` lists only those whose
+ *  title is a problem id), for the queue's filing-order hold (app/api/queue/route.ts). */
+export type PrList = { at: string; listedFrom?: string; open?: number[]; queue: { running: number; queued: number | null; perHour?: number | null }; prs: PublishedPr[] };
 export type SubmissionState = "sent" | "queued" | "checking" | "verdict" | "review" | "accepted" | "rejected" | "checked" | "fault";
 export type Submission = {
   state: SubmissionState;

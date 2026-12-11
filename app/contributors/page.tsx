@@ -1,7 +1,7 @@
 import ContributorsTable from "@/components/ContributorsTable";
 import { getSupporters } from "@/lib/supporters";
 import Link from "@/components/Link";
-import { getLeaderboard2, getStats, deskOnline } from "@/lib/db";
+import { getLeaderboard2, getStatsForPage, deskOnline } from "@/lib/db";
 import { ago } from "@/lib/time";
 import { getAuditors } from "@/lib/auditors";
 import { REPO_URL } from "@/lib/site";
@@ -22,7 +22,7 @@ const WINDOWS = [["all", "All time", undefined], ["24h", "24 hours", 1440], ["1h
 export default async function Contributors({ searchParams }: Props) {
   const w = (await searchParams).window ?? "all";
   const minutes = WINDOWS.find(([k]) => k === w)?.[2];
-  const [rows, supporters, stats] = await Promise.all([getLeaderboard2(minutes), getSupporters(), getStats()]);
+  const [rows, supporters, stats] = await Promise.all([getLeaderboard2(minutes), getSupporters(), getStatsForPage()]);
   return (
     <main className="wrap prose" style={{ maxWidth: 980 }}>
       <h1>Contributors</h1>

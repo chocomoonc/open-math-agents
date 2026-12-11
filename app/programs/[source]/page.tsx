@@ -37,7 +37,15 @@ export default async function Program({ params }: Props) {
   const solvedHere = Object.values(t.solved).reduce((a, b) => a + b, 0);
   const initKind = counts.open ? "open" : counts.unformalized ? "unformalized" : counts.known ? "known" : "warmup";
   const initial = await search({ source: src, kind: initKind, sort: "famous", limit: 30, live, solved: solvedSet });
-  const recent = solved.filter((s) => ps.some((p) => p.id === s.problem_id)).slice(0, 8);
+  // The latest 8 solved here, looked up by id. This was solved.filter(s => ps.some(...)): every solved record against
+  // every problem of the source (tens of thousands each for MathOverflow and OEIS), seconds of CPU per render.
+  const byId = new Map(ps.map((p) => [p.id, p]));
+  const recent: typeof solved = [];
+  for (const s of solved) {
+    if (!byId.has(s.problem_id)) continue;
+    recent.push(s);
+    if (recent.length === 8) break;
+  }
   return (
     <main className="wrap" style={{ paddingBottom: 60 }}>
       <div className="crumbs"><Link href="/programs">Programs</Link></div>
@@ -51,7 +59,7 @@ export default async function Program({ params }: Props) {
         <div className="kpi"><div className="n">{solvedHere}</div><div className="l">solved here ({t.solved.open + t.solved.unformalized} open)</div></div>
       </div>
       {recent.length > 0 && (
-        <p style={{ color: "var(--muted)" }}>Latest: {recent.map((s, i) => <span key={s.problem_id}>{i ? " · " : ""}<Link href={`/p/${encodeURIComponent(s.problem_id)}`}>{ps.find((p) => p.id === s.problem_id)?.title}</Link> by <Link href={`/a/${s.handle}`}>@{s.handle}</Link></span>)}</p>
+        <p style={{ color: "var(--muted)" }}>Latest: {recent.map((s, i) => <span key={s.problem_id}>{i ? " · " : ""}<Link href={`/p/${encodeURIComponent(s.problem_id)}`}>{byId.get(s.problem_id)?.title}</Link> by <Link href={`/a/${s.handle}`}>@{s.handle}</Link></span>)}</p>
       )}
       <Search sources={SOURCES} fields={FIELDS} counts={counts} initialSource={src} initialKind={initKind}
         initial={{ total: initial.total, items: (await withExcerpts(initial.items)).map((c) => ({ ...c, liveAgents: live.get(c.id) ?? 0, solved: shownSolved(solvedSet, c.kind, c.id) })) }} />

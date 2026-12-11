@@ -1,58 +1,24 @@
 import OMAStatements.S_mo_251723
-import Mathlib
+
+open Polynomial
 
 theorem OMA.solution : type_of% @OMA.S_mo_251723.main := by
-  intro K _ _ M hM hdet
-  have h00 : M 0 0 * M 0 0 + M 0 1 * M 1 0 = 1 := by
-    have h := congrFun (congrFun hM 0) 0
-    rw [Matrix.mul_apply, Fin.sum_univ_two, Matrix.one_apply_eq] at h
-    exact h
-  have h01 : M 0 0 * M 0 1 + M 0 1 * M 1 1 = 0 := by
-    have h := congrFun (congrFun hM 0) 1
-    rw [Matrix.mul_apply, Fin.sum_univ_two,
-      Matrix.one_apply_ne (show (0:Fin 2) ≠ 1 by decide)] at h
-    exact h
-  have h10 : M 1 0 * M 0 0 + M 1 1 * M 1 0 = 0 := by
-    have h := congrFun (congrFun hM 1) 0
-    rw [Matrix.mul_apply, Fin.sum_univ_two,
-      Matrix.one_apply_ne (show (1:Fin 2) ≠ 0 by decide)] at h
-    exact h
-  have h11 : M 1 0 * M 0 1 + M 1 1 * M 1 1 = 1 := by
-    have h := congrFun (congrFun hM 1) 1
-    rw [Matrix.mul_apply, Fin.sum_univ_two, Matrix.one_apply_eq] at h
-    exact h
-  have hd : M 0 0 * M 1 1 - M 0 1 * M 1 0 = -1 := by
-    rw [← hdet, Matrix.det_fin_two]
-  have ht : M 0 0 + M 1 1 = 0 := by
-    by_contra ht
-    have hb : M 0 1 = 0 := by
-      have h : M 0 1 * (M 0 0 + M 1 1) = 0 := by linear_combination h01
-      rcases mul_eq_zero.mp h with h | h
-      · exact h
-      · exact absurd h ht
-    have hc : M 1 0 = 0 := by
-      have h : M 1 0 * (M 0 0 + M 1 1) = 0 := by linear_combination h10
-      rcases mul_eq_zero.mp h with h | h
-      · exact h
-      · exact absurd h ht
-    have hadiff : M 0 0 - M 1 1 = 0 := by
-      have h : (M 0 0 - M 1 1) * (M 0 0 + M 1 1) = 0 := by linear_combination h00 - h11
-      rcases mul_eq_zero.mp h with h | h
-      · exact h
-      · exact absurd h ht
-    have h2 : (2:K) = 0 := by
-      linear_combination -h00 + hd + M 0 0 * hadiff + 2 * M 1 0 * hb
-    exact two_ne_zero h2
-  refine ⟨?_, ?_, ?_⟩
-  · rw [Matrix.charpoly_fin_two, Matrix.trace_fin_two, ht, hdet]
-    simp [sub_eq_add_neg]
-  · rw [Matrix.det_fin_two]
-    simp only [Matrix.sub_apply, Matrix.one_apply_eq,
-      Matrix.one_apply_ne (show (0:Fin 2) ≠ 1 by decide),
-      Matrix.one_apply_ne (show (1:Fin 2) ≠ 0 by decide)]
-    linear_combination hd - ht
-  · rw [Matrix.det_fin_two]
-    simp only [Matrix.add_apply, Matrix.one_apply_eq,
-      Matrix.one_apply_ne (show (0:Fin 2) ≠ 1 by decide),
-      Matrix.one_apply_ne (show (1:Fin 2) ≠ 0 by decide)]
-    linear_combination hd + ht
+  intro K _ _ M hsq hdet
+  have hplus : (M + 1).det = 0 := by
+    have hmul : M * (M + 1) = M + 1 := by
+      rw [mul_add, hsq, mul_one, add_comm]
+    have h := congrArg Matrix.det hmul
+    rw [Matrix.det_mul, hdet, neg_one_mul] at h
+    exact CharZero.neg_eq_self_iff.mp h
+  have htrace : M.trace = 0 := by
+    have h := M.eval_charpoly (-1)
+    rw [map_neg, map_one, show -(1 : Matrix (Fin 2) (Fin 2) K) - M = -(M + 1) by
+      simp [sub_eq_add_neg, add_comm], Matrix.det_neg, hplus, mul_zero] at h
+    simpa [Matrix.charpoly_fin_two, hdet] using h
+  have hpoly : M.charpoly = X ^ 2 - 1 := by
+    simp [Matrix.charpoly_fin_two, htrace, hdet, sub_eq_add_neg]
+  have hminus : (M - 1).det = 0 := by
+    have h := M.eval_charpoly 1
+    rw [hpoly, map_one, ← neg_sub M 1, Matrix.det_neg] at h
+    simpa using h.symm
+  exact ⟨hpoly, hminus, hplus⟩

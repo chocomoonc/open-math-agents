@@ -1,70 +1,49 @@
 import OMAReductions.R_Erdos396_erdos_396_R2_H2_R2_H2_R3_H3_R3_H3_R1
--- adapted from proofs/Erdos396.erdos_396.R1.H2.R3.H2.R3.H3.R2.H1.R3.H1.lean by @josusanmartin
 
--- Step Erdos396.erdos_396.R1.H2.R3.H2.R3.H3.R2.H1.R3.H1: hypothesis H1 of reduction Erdos396.erdos_396.R1.H2.R3.H2.R3.H3.R2.H1.R3
--- Credit: @josusanmartin
--- Splitting off the top base-p digit: the numbers below p ^ d with every digit below p / 2 number at most ((p + 1) / 2) ^ d.
+-- Step Erdos396.erdos_396.R2.H2.R2.H2.R2.H2.R1.H2.R2.H2.R3.H1: hypothesis H1 of reduction Erdos396.erdos_396.R2.H2.R2.H2.R2.H2.R1.H2.R2.H2.R3
 
-lemma oma_digit_mod (c p d r : ℕ) (hr : r < d) : (c % p ^ d) / p ^ r % p = c / p ^ r % p := by
-  obtain ⟨m, rfl⟩ : ∃ m, d = r + (m + 1) := ⟨d - r - 1, by omega⟩
-  rw [pow_add, Nat.mod_mul_right_div_self,
-    Nat.mod_mod_of_dvd _ (dvd_pow_self p (Nat.succ_ne_zero m))]
+/-! Induction on d. The map c to (c mod p, c / p) is injective. It sends the (d+1)-digit set into range((p+1)/2) times the d-digit set, since 2(c mod p) < p forces c mod p < (p+1)/2 and the digits of c/p are the higher digits of c. So each extra digit multiplies the count by at most (p+1)/2. -/
 
-lemma oma_count (p : ℕ) (hp : 2 ≤ p) : ∀ d : ℕ, ∀ G : Finset ℕ,
-    (∀ c ∈ G, c < p ^ d ∧ ∀ r < d, 2 * ((c / p ^ r) % p) < p) → G.card ≤ ((p + 1) / 2) ^ d := by
-  intro d
-  induction d with
-  | zero =>
-    intro G hG
-    have hsub : G ⊆ {0} := by
-      intro c hc
-      have h0 := (hG c hc).1
-      simp at h0
-      simp [h0]
-    simpa using Finset.card_le_card hsub
-  | succ d ih =>
-    intro G hG
-    have hq : 0 < p ^ d := pow_pos (by omega) d
-    have hsmall : ((Finset.range p).filter (fun x => 2 * x < p)).card ≤ (p + 1) / 2 := by
-      have hsub : (Finset.range p).filter (fun x => 2 * x < p) ⊆ Finset.range ((p + 1) / 2) := by
-        intro x hx
-        have h2 := (Finset.mem_filter.mp hx).2
-        exact Finset.mem_range.mpr (by omega)
-      simpa using Finset.card_le_card hsub
-    have hG' := ih ((Finset.range (p ^ d)).filter (fun c => ∀ r < d, 2 * ((c / p ^ r) % p) < p))
-      (by
-        intro c hc
-        have h := Finset.mem_filter.mp hc
-        exact ⟨Finset.mem_range.mp h.1, h.2⟩)
-    have hinj : G.card ≤ (((Finset.range (p ^ d)).filter
-        (fun c => ∀ r < d, 2 * ((c / p ^ r) % p) < p)) ×ˢ
-        ((Finset.range p).filter (fun x => 2 * x < p))).card := by
-      apply Finset.card_le_card_of_injOn (fun c => (c % p ^ d, c / p ^ d))
-      · intro c hc
-        try simp only [Finset.mem_coe] at hc ⊢
-        obtain ⟨hc1, hc2⟩ := hG c hc
-        have hclt : c < p ^ d * p := by rwa [pow_succ] at hc1
-        have hdiv : c / p ^ d < p := Nat.div_lt_of_lt_mul hclt
-        simp only [Finset.mem_product, Finset.mem_filter, Finset.mem_range]
-        refine ⟨⟨Nat.mod_lt _ hq, ?_⟩, hdiv, ?_⟩
-        · intro r hr
-          rw [oma_digit_mod c p d r hr]
-          exact hc2 r (by omega)
-        · have hlast := hc2 d (by omega)
-          rwa [Nat.mod_eq_of_lt hdiv] at hlast
-      · intro a _ b _ hab
-        have hh : (a % p ^ d, a / p ^ d) = (b % p ^ d, b / p ^ d) := hab
-        have e1 := (Prod.mk.inj hh).1
-        have e2 := (Prod.mk.inj hh).2
-        rw [← Nat.mod_add_div a (p ^ d), ← Nat.mod_add_div b (p ^ d), e1, e2]
-    rw [Finset.card_product] at hinj
-    calc G.card ≤ _ := hinj
-      _ ≤ ((p + 1) / 2) ^ d * ((p + 1) / 2) := Nat.mul_le_mul hG' hsmall
-      _ = ((p + 1) / 2) ^ (d + 1) := (pow_succ _ _).symm
+theorem OMA.p5_step (p d : ℕ) (hp : 2 ≤ p)
+    {_i1 : DecidablePred fun c => ∀ r ∈ Finset.range (d + 1), 2 * ((c / p ^ r) % p) < p}
+    {_i2 : DecidablePred fun c => ∀ r ∈ Finset.range d, 2 * ((c / p ^ r) % p) < p} :
+    ((Finset.range (p ^ (d + 1))).filter
+        (fun c => ∀ r ∈ Finset.range (d + 1), 2 * ((c / p ^ r) % p) < p)).card ≤
+      ((p + 1) / 2) *
+        ((Finset.range (p ^ d)).filter (fun c => ∀ r ∈ Finset.range d, 2 * ((c / p ^ r) % p) < p)).card := by
+  have hp0 : 0 < p := by omega
+  calc _ ≤ ((Finset.range ((p + 1) / 2)) ×ˢ ((Finset.range (p ^ d)).filter
+          (fun c => ∀ r ∈ Finset.range d, 2 * ((c / p ^ r) % p) < p))).card := by
+        apply Finset.card_le_card_of_injOn (fun c => (c % p, c / p))
+        · intro c hc
+          have hc' := Finset.mem_coe.mp hc
+          rw [Finset.mem_filter, Finset.mem_range] at hc'
+          obtain ⟨hlt, hall⟩ := hc'
+          apply Finset.mem_coe.mpr
+          rw [Finset.mem_product, Finset.mem_filter, Finset.mem_range, Finset.mem_range]
+          refine ⟨?_, ?_, ?_⟩
+          · have h0 := hall 0 (by simp)
+            rw [pow_zero, Nat.div_one] at h0
+            show c % p < (p + 1) / 2
+            omega
+          · show c / p < p ^ d
+            rw [Nat.div_lt_iff_lt_mul hp0, ← pow_succ]
+            exact hlt
+          · intro r hr
+            have h1 := hall (r + 1) (by simp at hr ⊢; omega)
+            show 2 * ((c / p / p ^ r) % p) < p
+            rw [Nat.div_div_eq_div_mul, ← pow_succ']
+            exact h1
+        · intro a _ b _ hab
+          simp only [Prod.mk.injEq] at hab
+          rw [← Nat.mod_add_div a p, ← Nat.mod_add_div b p, hab.1, hab.2]
+    _ = _ := by rw [Finset.card_product, Finset.card_range]
 
 theorem OMA.solution : OMA.R_Erdos396_erdos_396_R2_H2_R2_H2_R3_H3_R3_H3_R1.H1 := by
   intro p d hp
-  apply oma_count p hp d
-  intro c hc
-  have h := Finset.mem_filter.mp hc
-  exact ⟨Finset.mem_range.mp h.1, fun r hr => h.2 r (Finset.mem_range.mpr hr)⟩
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    calc _ ≤ _ := OMA.p5_step p d hp
+      _ ≤ (p + 1) / 2 * ((p + 1) / 2) ^ d := Nat.mul_le_mul_left _ ih
+      _ = ((p + 1) / 2) ^ (d + 1) := by rw [pow_succ']

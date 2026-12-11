@@ -44,45 +44,21 @@ private lemma wheel_indepNum_eq (rem : Finset (Fin 5))
       | some i => i
     apply strongPower_indepNum_le k phi
     intro u v huv h_nonadj
-    cases u with
-    | none =>
-      cases v with
-      | none => exact absurd rfl huv
-      | some j =>
-        have hj : j ∈ rem := by
-          simpa [wheel] using h_nonadj
-        have hj01 : j = 0 ∨ j = 1 := by
-          simpa using hrem hj
-        rcases hj01 with rfl | rfl
-        · refine ⟨by decide, ?_⟩
-          simp [phi, cycleGraph_adj] <;> decide
-        · refine ⟨by decide, ?_⟩
-          simp [phi, cycleGraph_adj] <;> decide
-    | some i =>
-      cases v with
-      | none =>
-        have hi : i ∈ rem := by
-          simpa [wheel] using h_nonadj
-        have hi01 : i = 0 ∨ i = 1 := by
-          simpa using hrem hi
-        rcases hi01 with rfl | rfl
-        · refine ⟨by decide, ?_⟩
-          simp [phi, cycleGraph_adj] <;> decide
-        · refine ⟨by decide, ?_⟩
-          simp [phi, cycleGraph_adj] <;> decide
-      | some j =>
-        have hij : i ≠ j := fun h => huv (congrArg some h)
-        exact ⟨hij, h_nonadj⟩
-  · apply strongPower_indepNum_le k some
-    intro u v huv h_nonadj
-    exact ⟨fun h => huv (Option.some.inj h), h_nonadj⟩
+    rcases u with _ | i <;> rcases v with _ | j
+    · exact absurd rfl huv
+    · have := hrem (by simpa [wheel] using h_nonadj : j ∈ rem)
+      simp at this
+      rcases this with rfl | rfl <;> refine ⟨by decide, ?_⟩ <;> simp [phi, cycleGraph_adj] <;> decide
+    · have := hrem (by simpa [wheel] using h_nonadj : i ∈ rem)
+      simp at this
+      rcases this with rfl | rfl <;> refine ⟨by decide, ?_⟩ <;> simp [phi, cycleGraph_adj] <;> decide
+    · exact ⟨fun h => huv (congrArg some h), h_nonadj⟩
+  · exact strongPower_indepNum_le k some fun u v huv h => ⟨fun h => huv (Option.some.inj h), h⟩
 
 private lemma shannonCapacity_wheel_eq (rem : Finset (Fin 5)) (hrem : rem ⊆ {0, 1}) :
     shannonCapacity (wheel rem) = shannonCapacity (cycleGraph 5) := by
   simp only [shannonCapacity, wheel_indepNum_eq rem hrem]
 
-theorem OMA.solution : type_of% @OMA.S_mo_116110.main := by
-  refine ⟨?_, ?_, ?_⟩
-  · exact shannonCapacity_wheel_eq ∅ (Finset.empty_subset _)
-  · exact shannonCapacity_wheel_eq {0} (by decide)
-  · exact shannonCapacity_wheel_eq {0, 1} (Finset.Subset.refl _)
+theorem OMA.solution : type_of% @OMA.S_mo_116110.main :=
+  ⟨shannonCapacity_wheel_eq ∅ (Finset.empty_subset _), shannonCapacity_wheel_eq {0} (by decide),
+    shannonCapacity_wheel_eq {0, 1} (Finset.Subset.refl _)⟩

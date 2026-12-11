@@ -1,57 +1,50 @@
 import OMAStatements.S_mo_501459
+import Mathlib
+
+namespace OMA.W253
 
 open MeasureTheory
 
-namespace OMA.Aux_501459
+theorem finD {n : ℕ} (D : Set (EuclideanSpace ℝ (Fin n))) (hD : Bornology.IsBounded D) :
+    IsFiniteMeasure (volume.restrict D) :=
+  ⟨by rw [Measure.restrict_apply_univ]; exact hD.measure_lt_top⟩
 
-theorem part1 (n : ℕ) (D : Set (EuclideanSpace ℝ (Fin n))) (hD : IsOpen D)
-    (hb : Bornology.IsBounded D) (Ω : Type) [MeasurableSpace Ω] (μ : Measure Ω)
-    (f : Ω → BoundedContinuousFunction ℝ ℝ) (hf : AEStronglyMeasurable f μ)
-    (u : Lp ℝ 2 (volume.restrict D)) :
+theorem memLpComp {n : ℕ} (D : Set (EuclideanSpace ℝ (Fin n))) (hD : Bornology.IsBounded D)
+    (u : Lp ℝ 2 (volume.restrict D)) (g : BoundedContinuousFunction ℝ ℝ) :
+    MemLp (fun x => g (u x)) 2 (volume.restrict D) := by
+  have := finD D hD
+  exact MemLp.of_bound (g.continuous.comp_aestronglyMeasurable (Lp.aestronglyMeasurable u)) ‖g‖
+    (Filter.Eventually.of_forall (fun x => g.norm_coe_le_norm (u x)))
+
+theorem part1 (n : ℕ) (D : Set (EuclideanSpace ℝ (Fin n))) (hD : Bornology.IsBounded D)
+    (Ω : Type) [MeasurableSpace Ω] (μ : Measure Ω) (f : Ω → BoundedContinuousFunction ℝ ℝ)
+    (hf : AEStronglyMeasurable f μ) (u : Lp ℝ 2 (volume.restrict D)) :
     ∃ y : Ω → Lp ℝ 2 (volume.restrict D),
       (∀ ω, (y ω : EuclideanSpace ℝ (Fin n) → ℝ) =ᵐ[volume.restrict D]
         fun x => f ω (u x)) ∧ AEStronglyMeasurable y μ := by
-  haveI : IsFiniteMeasure (volume.restrict D) :=
-    ⟨by rw [Measure.restrict_apply_univ]; exact hb.measure_lt_top⟩
-  have hmem : ∀ g : BoundedContinuousFunction ℝ ℝ,
-      MemLp (fun x => g (u x)) 2 (volume.restrict D) := fun g =>
-    MemLp.of_bound (g.continuous.comp_aestronglyMeasurable (Lp.aestronglyMeasurable u))
-      ‖g‖ (Filter.Eventually.of_forall (fun x => by
-        simpa [Real.norm_eq_abs] using g.norm_coe_le_norm (u x)))
-  let G : BoundedContinuousFunction ℝ ℝ → Lp ℝ 2 (volume.restrict D) :=
-    fun g => (hmem g).toLp _
-  have hG : Continuous G := by
-    have hL : LipschitzWith
-        (((volume.restrict D) Set.univ ^ (2:ENNReal).toReal⁻¹).toNNReal) G := by
-      refine LipschitzWith.of_dist_le_mul (fun g h => ?_)
-      rw [dist_eq_norm, dist_eq_norm]
-      show ‖(hmem g).toLp _ - (hmem h).toLp _‖ ≤ _
-      rw [← MemLp.toLp_sub, Lp.norm_toLp]
-      have hfin : (volume.restrict D) Set.univ ^ (2:ENNReal).toReal⁻¹ ≠ ⊤ :=
-        ENNReal.rpow_ne_top_of_nonneg (by positivity) (measure_ne_top _ _)
-      have := eLpNorm_le_of_ae_bound (p := 2) (μ := volume.restrict D)
-        (f := fun x => g (u x) - h (u x)) (C := ‖g - h‖)
-        (Filter.Eventually.of_forall (fun x => by
-          simpa [Real.norm_eq_abs] using (g - h).norm_coe_le_norm (u x)))
-      have h2 := ENNReal.toReal_mono (ENNReal.mul_ne_top hfin ENNReal.ofReal_ne_top) this
-      rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (norm_nonneg _)] at h2
-      exact h2
-    exact hL.continuous
-  refine ⟨fun ω => G (f ω), fun ω => MemLp.coeFn_toLp (hmem (f ω)), ?_⟩
-  exact hG.comp_aestronglyMeasurable hf
+  have := finD D hD
+  let Φ : BoundedContinuousFunction ℝ ℝ → Lp ℝ 2 (volume.restrict D) :=
+    fun g => (memLpComp D hD u g).toLp _
+  have hΦ : Continuous Φ := by
+    apply LipschitzWith.continuous (K := measureUnivNNReal (volume.restrict D) ^ (2 : ENNReal).toReal⁻¹)
+    apply LipschitzWith.of_dist_le_mul
+    intro g g'
+    rw [dist_eq_norm]
+    have := Lp.norm_le_of_ae_bound (p := 2) (μ := volume.restrict D) (f := Φ g - Φ g')
+      (C := dist g g') dist_nonneg ?_
+    · simpa using this
+    · filter_upwards [Lp.coeFn_sub (Φ g) (Φ g'), (memLpComp D hD u g).coeFn_toLp,
+        (memLpComp D hD u g').coeFn_toLp] with x h1 h2 h3
+      rw [h1, Pi.sub_apply, h2, h3, ← dist_eq_norm]
+      exact BoundedContinuousFunction.dist_coe_le_dist (u x)
+  exact ⟨fun ω => Φ (f ω), fun ω => (memLpComp D hD u (f ω)).coeFn_toLp,
+    hΦ.comp_aestronglyMeasurable hf⟩
 
 noncomputable def sinB : BoundedContinuousFunction ℝ ℝ :=
-  BoundedContinuousFunction.mkOfBound ⟨Real.sin, Real.continuous_sin⟩ 2 (fun x y => by
-    have := Real.abs_sin_le_one x
-    have := Real.abs_sin_le_one y
-    show |Real.sin x - Real.sin y| ≤ 2
-    rw [abs_le] at *
-    constructor <;> linarith)
+  BoundedContinuousFunction.ofNormedAddCommGroup Real.sin Real.continuous_sin 1
+    (fun x => Real.abs_sin_le_one x)
 
-theorem sinB_apply (x : ℝ) : sinB x = Real.sin x := rfl
-
-theorem part2 : ¬ (∀ (n : ℕ) (D : Set (EuclideanSpace ℝ (Fin n))), IsOpen D →
-    Bornology.IsBounded D →
+theorem part2 : ¬ (∀ (n : ℕ) (D : Set (EuclideanSpace ℝ (Fin n))), IsOpen D → Bornology.IsBounded D →
       ∀ (Ω : Type) [MeasurableSpace Ω] (μ : Measure Ω) (f : Ω → BoundedContinuousFunction ℝ ℝ),
         AEStronglyMeasurable f μ →
         (∀ᵐ ω ∂μ, ∃ K : ℝ, ∀ u v : Lp ℝ 2 (volume.restrict D),
@@ -62,62 +55,45 @@ theorem part2 : ¬ (∀ (n : ℕ) (D : Set (EuclideanSpace ℝ (Fin n))), IsOpen
           ∀ u : Lp ℝ 2 (volume.restrict D),
             (fun x => f ω (u x)) =ᵐ[volume.restrict D] fun x => a x + b u x) := by
   intro H
-  set D : Set (EuclideanSpace ℝ (Fin 1)) := Metric.ball 0 1 with hDdef
-  have hD : IsOpen D := Metric.isOpen_ball
-  have hb : Bornology.IsBounded D := Metric.isBounded_ball
-  haveI : IsFiniteMeasure (volume.restrict D) :=
-    ⟨by rw [Measure.restrict_apply_univ]; exact hb.measure_lt_top⟩
-  haveI : (MeasureTheory.ae (volume.restrict D)).NeBot := by
-    rw [ae_neBot, Ne, Measure.restrict_eq_zero]
-    exact (Metric.measure_ball_pos volume (0 : EuclideanSpace ℝ (Fin 1)) one_pos).ne'
-  have key := H 1 D hD hb Unit (Measure.dirac ()) (fun _ => sinB) aestronglyMeasurable_const
-    (by
-      rw [ae_dirac_eq, Filter.eventually_pure]
-      refine ⟨1, fun u v => ?_⟩
-      rw [ENNReal.ofReal_one, one_mul]
-      apply eLpNorm_mono_ae
-      exact Filter.Eventually.of_forall (fun x => by
-        simpa [Real.norm_eq_abs, sinB_apply] using Real.abs_sin_sub_sin_le (u x) (v x)))
-  rw [ae_dirac_eq, Filter.eventually_pure] at key
-  obtain ⟨a, b, hab⟩ := key
-  let k : ℝ → Lp ℝ 2 (volume.restrict D) := fun r => (memLp_const r).toLp (fun _ => r)
-  have hk : ∀ r, (k r : EuclideanSpace ℝ (Fin 1) → ℝ) =ᵐ[volume.restrict D] fun _ => r :=
-    fun r => MemLp.coeFn_toLp _
-  have h0 := hab 0
-  have h0' : (fun x => sinB ((0 : Lp ℝ 2 (volume.restrict D)) x))
-      =ᵐ[volume.restrict D] fun _ => (0:ℝ) := by
-    filter_upwards [Lp.coeFn_zero ℝ 2 (volume.restrict D)] with x hx
-    rw [sinB_apply, hx]; simp
-  have hb0 : b 0 = 0 := map_zero b
-  have ha : ∀ᵐ x ∂(volume.restrict D), a x = 0 := by
-    filter_upwards [h0, h0', Lp.coeFn_zero ℝ 2 (volume.restrict D)] with x h1 h2 h3
-    rw [hb0] at h1
-    simp only [h3, Pi.zero_apply] at h1 h2 ⊢
-    linarith
-  have h1 := hab (k (Real.pi / 2))
-  have h2 := hab (k Real.pi)
-  have hk2 : k Real.pi = (2:ℝ) • k (Real.pi / 2) := by
-    apply Lp.ext
-    filter_upwards [hk Real.pi, hk (Real.pi / 2), Lp.coeFn_smul (2:ℝ) (k (Real.pi / 2))]
-      with x e1 e2 e3
-    rw [e3]; simp only [Pi.smul_apply, e1, e2, smul_eq_mul]; ring
-  rw [hk2, map_smul] at h2
-  have hF : ∀ᵐ x ∂(volume.restrict D), False := by
-    filter_upwards [h1, h2, ha, hk (Real.pi / 2),
-      Lp.coeFn_smul (2:ℝ) (k (Real.pi / 2)), Lp.coeFn_smul (2:ℝ) (b (k (Real.pi / 2)))]
-      with x s1 s2 s3 e2 e3 e4
-    have e5 : ((2:ℝ) • k (Real.pi / 2)) x = Real.pi := by
-      rw [e3]; simp only [Pi.smul_apply, e2, smul_eq_mul]; ring
-    have e6 : ((2:ℝ) • b (k (Real.pi / 2)) : Lp ℝ 2 (volume.restrict D)) x
-        = 2 * b (k (Real.pi / 2)) x := by
-      rw [e4]; simp
-    rw [e2, sinB_apply, Real.sin_pi_div_two, s3, zero_add] at s1
-    rw [e5, sinB_apply, Real.sin_pi, e6, s3, zero_add, ← s1] at s2
-    norm_num at s2
-  obtain ⟨_, hx⟩ := hF.exists
-  exact hx
+  have hDb : Bornology.IsBounded (Metric.ball (0 : EuclideanSpace ℝ (Fin 1)) 1) :=
+    Metric.isBounded_ball
+  have := finD _ hDb
+  have H1 := H 1 (Metric.ball 0 1) Metric.isOpen_ball hDb Unit (Measure.dirac ())
+    (fun _ => sinB) aestronglyMeasurable_const ?_
+  · rw [ae_dirac_eq, Filter.eventually_pure] at H1
+    obtain ⟨a, b, hab⟩ := H1
+    let u1 : Lp ℝ 2 (volume.restrict (Metric.ball (0 : EuclideanSpace ℝ (Fin 1)) 1)) :=
+      (memLp_const (Real.pi / 2)).toLp _
+    have hu1 := (memLp_const (Real.pi / 2) : MemLp (fun _ => Real.pi / 2) 2
+      (volume.restrict (Metric.ball (0 : EuclideanSpace ℝ (Fin 1)) 1))).coeFn_toLp
+    have h0 := hab 0
+    have h1 := hab u1
+    have h2 := hab ((2 : ℝ) • u1)
+    rw [map_zero] at h0
+    rw [map_smul] at h2
+    have hF : ∀ᵐ x ∂(volume.restrict (Metric.ball (0 : EuclideanSpace ℝ (Fin 1)) 1)), False := by
+      filter_upwards [h0, h1, h2, hu1,
+        Lp.coeFn_zero ℝ 2 (volume.restrict (Metric.ball (0 : EuclideanSpace ℝ (Fin 1)) 1)),
+        Lp.coeFn_smul (2 : ℝ) u1, Lp.coeFn_smul (2 : ℝ) (b u1)] with x e0 e1 e2 e3 e4 e5 e6
+      simp only [sinB, BoundedContinuousFunction.coe_ofNormedAddCommGroup] at e0 e1 e2
+      rw [e4] at e0
+      rw [e3] at e1
+      rw [e5, e6] at e2
+      simp only [Pi.zero_apply, Pi.smul_apply, smul_eq_mul, Real.sin_zero, add_zero] at e0 e2
+      rw [show (u1 : EuclideanSpace ℝ (Fin 1) → ℝ) x = Real.pi / 2 from e3] at e2
+      rw [show 2 * (Real.pi / 2) = Real.pi by ring, Real.sin_pi] at e2
+      rw [Real.sin_pi_div_two] at e1
+      linarith
+    rw [Filter.eventually_false_iff_eq_bot, ae_eq_bot, Measure.restrict_eq_zero] at hF
+    exact (Metric.measure_ball_pos volume (0 : EuclideanSpace ℝ (Fin 1)) one_pos).ne' hF
+  · refine Filter.Eventually.of_forall (fun _ => ⟨1, fun u v => ?_⟩)
+    rw [ENNReal.ofReal_one, one_mul]
+    apply eLpNorm_mono
+    intro x
+    simp only [sinB, BoundedContinuousFunction.coe_ofNormedAddCommGroup, Real.norm_eq_abs]
+    exact Real.abs_sin_sub_sin_le _ _
 
-end OMA.Aux_501459
+end OMA.W253
 
 theorem OMA.solution : type_of% @OMA.S_mo_501459.main :=
-  ⟨fun n D hD hb Ω _ μ f hf u => OMA.Aux_501459.part1 n D hD hb Ω μ f hf u, OMA.Aux_501459.part2⟩
+  ⟨fun n D _ hD Ω _ μ f hf u => OMA.W253.part1 n D hD Ω μ f hf u, OMA.W253.part2⟩

@@ -1,359 +1,427 @@
 import OMAReductions.R_oeis_a048820_R1
 
-/-! Exclusion of fixed points of Minkowski's question mark function on `(0, 5/12]` and `[3/7, 1/2)`. -/
+/-!
+# Proof of Step H2 of `oeis-a048820.R1`
 
-namespace OMA.P_oeis_a048820_R1_H2
+Shows that for any `f` satisfying `IsMinkowskiQuestionMark f`, every fixed point
+`x ∈ (0, 1/2)` lies in `(5/12, 3/7)`:
+1. Compactness of `[0, 1]` and the Stern-Brocot functional equations imply
+   `0 ≤ f t ≤ 1` for all `t ∈ [0, 1]`.
+2. Iterating `L(t) = t / (1 + t)` gives `f(t / (1 + n * t)) = f t / 2^n`, ruling
+   out fixed points in `(0, 1/3]`.
+3. Two rational Stern-Brocot branches (`(1 + w)/(3 + 2w)` and
+   `(2 + 3w)/(5 + 7w)`) rule out fixed points in `[1/3, 5/12]`.
+4. Reflecting `u = x / (1 - x)` on `[3/7, 1/2)` reduces `f x = x` to
+   `f v = 1 - 2x` with `v = (1 - 2x)/(1 - x) ∈ (0, 1/4]`, which forces
+   `x ≥ 7/16`, then `x ≥ 29/64 > 4/9` (`v < 1/5`), contradicting `2^n ≥ 2(n+2)`
+   for `n = ⌊1/v⌋₊ - 1 ≥ 4`.
+-/
+
+namespace OMA.ProofOeisA048820R1H2
 
 open Set OMA.S_oeis_a048820
 
-private lemma minkRange {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f) :
-    ∀ x ∈ Icc (0 : ℝ) 1, f x ∈ Icc (0 : ℝ) 1 := by
-  have low (x : ℝ) (hx0 : 0 ≤ x) (hx1 : x ≤ 1 / 2) :
-      ∃ t ∈ Icc (0 : ℝ) 1, f x = f t / 2 := by
-    have hd : 0 < 1 - x := by linarith
-    let t := x / (1 - x)
-    have ht : t ∈ Icc (0 : ℝ) 1 := ⟨div_nonneg hx0 hd.le, (div_le_iff₀ hd).2 (by linarith)⟩
-    refine ⟨t, ht, ?_⟩
-    have he : t / (1 + t) = x := by
-      apply (div_eq_iff (by linarith [ht.1] : 1 + t ≠ 0)).2
-      dsimp [t]; field_simp; ring
-    simpa only [he] using hf.2.2.2.2 t ht
-  obtain ⟨m, hm, hm'⟩ := isCompact_Icc.exists_isMaxOn (nonempty_Icc.2 (by norm_num)) hf.1
-  have mx := isMaxOn_iff.mp hm'
-  have hle1 : ∀ x ∈ Icc (0 : ℝ) 1, f x ≤ 1 := by
-    suffices h : f m ≤ 1 from fun x hx => (mx x hx).trans h
-    by_cases hh : m ≤ 1 / 2
-    · obtain ⟨t, ht, he⟩ := low m hm.1 hh
-      linarith [mx t ht]
-    · obtain ⟨t, ht, he⟩ := low (1 - m) (by linarith [hm.2]) (by linarith)
-      have hmst := mx (1 - t) ⟨by linarith [ht.2], by linarith [ht.1]⟩
-      linarith [hf.2.2.2.1 m hm, hf.2.2.2.1 t ht]
-  intro x hx
-  have h1 := hle1 x hx
-  have h2 := hle1 (1 - x) ⟨by linarith [hx.2], by linarith [hx.1]⟩
-  have hs := hf.2.2.2.1 x hx
-  exact ⟨by linarith, h1⟩
+private lemma reflect_mem {t : ℝ} (ht : t ∈ Icc (0 : ℝ) 1) :
+    1 - t ∈ Icc (0 : ℝ) 1 :=
+  ⟨sub_nonneg.mpr ht.2, by linarith [ht.1]⟩
 
-private lemma iter_left {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f) (b : ℝ) (hb : 1 ≤ b) (n : ℕ) :
-    f (1 / (b + n)) = f (1 / b) / 2 ^ n := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    have hd : 0 < b + n := by positivity
-    have ht : 1 / (b + n) ∈ Icc (0 : ℝ) 1 :=
-      ⟨by positivity, (div_le_iff₀ hd).2 (by linarith [Nat.cast_nonneg (α := ℝ) n])⟩
-    have hh := hf.2.2.2.2 _ ht
-    have he : (1 / (b + n)) / (1 + 1 / (b + n)) = 1 / (b + (n + 1 : ℕ)) := by
-      push_cast; field_simp; ring
-    rw [he, ih] at hh
-    rw [hh, pow_succ]; ring
+private lemma left_mem {t : ℝ} (ht : t ∈ Icc (0 : ℝ) 1) :
+    t / (1 + t) ∈ Icc (0 : ℝ) 1 :=
+  ⟨by positivity [ht.1], (div_le_one (by linarith [ht.1])).mpr (by linarith)⟩
 
-private lemma minkSmall {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f)
-    (x : ℝ) (hx : 0 < x) (hx' : x ≤ 1 / 4) : f x < x := by
-  have hfour : 4 ≤ 1 / x := (le_div_iff₀ hx).2 (by linarith)
-  let n := ⌊1 / x - 1⌋₊
-  let b : ℝ := 1 / x - n
-  have hn : 3 ≤ n := Nat.le_floor (by change (3 : ℝ) ≤ 1 / x - 1; linarith)
-  have hb : 1 ≤ b := by dsimp [b, n]; linarith [Nat.floor_le (by linarith : 0 ≤ 1 / x - 1)]
-  have hb' : b < 2 := by dsimp [b, n]; linarith [Nat.lt_floor_add_one (1 / x - 1)]
-  have he : b + n = 1 / x := by dsimp [b]; ring
-  have hfb := (minkRange hf (1 / b) ⟨by positivity, (div_le_iff₀ (by linarith : 0 < b)).2 (by linarith)⟩).2
-  have hv := iter_left hf b hb n
-  rw [he, one_div_one_div] at hv
-  have hpow : ∀ k : ℕ, 3 ≤ k → (k : ℝ) + 2 < 2 ^ k := by
-    intro k hk
-    induction k, hk using Nat.le_induction with
-    | base => norm_num
-    | succ k hk ih => push_cast; rw [pow_succ]; linarith
-  have h2 : (1 / x) < 2 ^ n := by linarith [hpow n hn]
-  have h2pos : (0 : ℝ) < 2 ^ n := by positivity
-  calc f x = f (1 / b) / 2 ^ n := hv
-    _ ≤ 1 / 2 ^ n := div_le_div_of_nonneg_right hfb h2pos.le
-    _ < x := by
-      rw [div_lt_iff₀ h2pos]
-      have := (div_lt_iff₀ hx).mp h2
+private lemma left_div (a b : ℝ) (hb : b ≠ 0) :
+    (a / b) / (1 + a / b) = a / (b + a) := by
+  rw [show 1 + a / b = (b + a) / b by rw [add_div, div_self hb],
+    div_div_div_cancel_right₀ hb]
+
+private lemma right_div (a b : ℝ) (hb : b ≠ 0) :
+    1 / (2 - a / b) = b / (2 * b - a) := by
+  rw [show 2 - a / b = (2 * b - a) / b by rw [sub_div, mul_div_cancel_right₀ _ hb],
+    one_div_div]
+
+private lemma right_branch {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f)
+    {t : ℝ} (ht : t ∈ Icc (0 : ℝ) 1) :
+    1 / (2 - t) ∈ Icc (0 : ℝ) 1 ∧ f (1 / (2 - t)) = (1 + f t) / 2 := by
+  have hr : 1 - (1 - t) / (1 + (1 - t)) = 1 / (2 - t) := by
+    have hden : 2 - t ≠ 0 := by linarith [ht.2]
+    rw [show 1 + (1 - t) = 2 - t by ring]
+    apply (eq_div_iff hden).mpr
+    rw [sub_mul, one_mul, div_mul_cancel₀ _ hden]
+    ring
+  have ht' := reflect_mem ht
+  have hm := left_mem ht'
+  rw [← hr]
+  refine ⟨reflect_mem hm, ?_⟩
+  rw [hf.2.2.2.1 _ hm, hf.2.2.2.2 _ ht', hf.2.2.2.1 _ ht]
+  ring
+
+private lemma lin_inv (a b c d x : ℝ)
+    (hden : a * d - b * c ≠ 0) :
+    let w := (d * x - b) / (a - c * x)
+    a - c * x ≠ 0 →
+      (b + a * w) / (d + c * w) = x := by
+  intro w hax
+  have hw_mul : w * (a - c * x) = d * x - b := div_mul_cancel₀ _ hax
+  have hdw : d + c * w ≠ 0 := by
+    intro h0
+    have h1 : (d + c * w) * (a - c * x) = 0 := by rw [h0, zero_mul]
+    have h2 : (d + c * w) * (a - c * x) = a * d - b * c := by
+      calc (d + c * w) * (a - c * x)
+          = d * (a - c * x) + c * (w * (a - c * x)) := by ring
+        _ = d * (a - c * x) + c * (d * x - b) := by rw [hw_mul]
+        _ = a * d - b * c := by ring
+    exact hden (h2 ▸ h1)
+  apply (div_eq_iff hdw).mpr
+  have h3 : x * (d + c * w) * (a - c * x) = (b + a * w) * (a - c * x) := by
+    calc x * (d + c * w) * (a - c * x)
+        = x * d * (a - c * x) + x * c * (w * (a - c * x)) := by ring
+      _ = x * d * (a - c * x) + x * c * (d * x - b) := by rw [hw_mul]
+      _ = b * (a - c * x) + a * (d * x - b) := by ring
+      _ = b * (a - c * x) + a * (w * (a - c * x)) := by rw [hw_mul]
+      _ = (b + a * w) * (a - c * x) := by ring
+  exact mul_right_cancel₀ hax h3.symm
+
+private lemma iter_inv (k v : ℝ) (hd : 1 - k * v ≠ 0) :
+    let t := v / (1 - k * v)
+    t / (1 + k * t) = v := by
+  intro t
+  have ht_mul : t * (1 - k * v) = v := div_mul_cancel₀ _ hd
+  have h1kt : (1 + k * t) * (1 - k * v) = 1 := by
+    calc (1 + k * t) * (1 - k * v)
+        = (1 - k * v) + k * (t * (1 - k * v)) := by ring
+      _ = (1 - k * v) + k * v := by rw [ht_mul]
+      _ = 1 := by ring
+  have hden : 1 + k * t ≠ 0 := fun h0 => by rw [h0, zero_mul] at h1kt; norm_num at h1kt
+  apply (div_eq_iff hden).mpr
+  have h2 : v * (1 + k * t) * (1 - k * v) = t * (1 - k * v) := by
+    rw [mul_assoc, h1kt, mul_one, ht_mul]
+  exact mul_right_cancel₀ hd h2.symm
+
+private lemma unit_bounds {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f) :
+    ∀ x ∈ Icc (0 : ℝ) 1, 0 ≤ f x ∧ f x ≤ 1 := by
+  obtain ⟨hcont, _, h1, hsym, hleft⟩ := hf
+  obtain ⟨xM, hxM, hMax⟩ := isCompact_Icc.exists_isMaxOn ⟨(0 : ℝ), by norm_num⟩ hcont
+  have h1leM : 1 ≤ f xM := h1 ▸ hMax ⟨by norm_num, by norm_num⟩
+  have hMle1 : f xM ≤ 1 := by
+    by_cases hhalf : xM ≤ 1 / 2
+    · let t := xM / (1 - xM)
+      have hd : 0 < 1 - xM := by linarith [hxM.2]
+      have ht : t ∈ Icc (0 : ℝ) 1 :=
+        ⟨div_nonneg hxM.1 hd.le, (div_le_one hd).mpr (by linarith)⟩
+      have heq : t / (1 + t) = xM := by simpa [t] using iter_inv 1 xM (by linarith)
+      have hft : f t ≤ f xM := hMax ht
+      have hrel : f xM = f t / 2 := by rw [← heq]; exact hleft t ht
       linarith
-
-private lemma minkHigh {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f)
-    (x : ℝ) (hx1 : 4 / 9 ≤ x) (hx2 : x < 1 / 2) : x < f x := by
-  have h1x : 0 < 1 - x := by linarith
-  let v := (1 - 2 * x) / (1 - x)
-  have hv_pos : 0 < v := div_pos (by linarith) h1x
-  have hv_le : v ≤ 1 / 5 := by
-    dsimp [v]; rw [div_le_iff₀ h1x]; linarith
-  have hfive : 5 ≤ 1 / v := (le_div_iff₀ hv_pos).2 (by linarith)
-  let n := ⌊1 / v - 1⌋₊
-  let b : ℝ := 1 / v - n
-  have hn : 4 ≤ n := Nat.le_floor (by change (4 : ℝ) ≤ 1 / v - 1; linarith)
-  have hb : 1 ≤ b := by dsimp [b, n]; linarith [Nat.floor_le (by linarith : 0 ≤ 1 / v - 1)]
-  have hb' : b < 2 := by dsimp [b, n]; linarith [Nat.lt_floor_add_one (1 / v - 1)]
-  have he : b + n = 1 / v := by dsimp [b]; ring
-  have hfb := (minkRange hf (1 / b) ⟨by positivity, (div_le_iff₀ (by linarith : 0 < b)).2 (by linarith)⟩).2
-  have hv_eq := iter_left hf b hb n
-  rw [he, one_div_one_div] at hv_eq
-  have hpow : ∀ k : ℕ, 4 ≤ k → 2 * (k : ℝ) + 3 < 2 ^ k := by
-    intro k hk
-    induction k, hk using Nat.le_induction with
-    | base => norm_num
-    | succ k hk ih => push_cast; rw [pow_succ]; linarith
-  have h2 : 2 * (1 / v) - 1 < 2 ^ n := by linarith [hpow n hn]
-  have h2pos : (0 : ℝ) < 2 ^ n := by positivity
-  have hfv_lt : f v < v / (2 - v) := by
-    have h2v : 0 < 2 - v := by linarith
-    calc f v = f (1 / b) / 2 ^ n := hv_eq
-      _ ≤ 1 / 2 ^ n := div_le_div_of_nonneg_right hfb h2pos.le
-      _ < v / (2 - v) := by
-        rw [div_lt_div_iff₀ h2pos h2v]
-        have hmul2 : (2 - v) / v < 2 ^ n := by
-          have : (2 - v) / v = 2 * (1 / v) - 1 := by field_simp [hv_pos.ne']
-          linarith
-        have := (div_lt_iff₀ hv_pos).mp hmul2
+    · let y := 1 - xM
+      have hy : y ∈ Icc (0 : ℝ) 1 := reflect_mem hxM
+      have hyhalf : y ≤ 1 / 2 := by dsimp [y]; linarith
+      let t := y / (1 - y)
+      have hd : 0 < 1 - y := by linarith
+      have ht : t ∈ Icc (0 : ℝ) 1 :=
+        ⟨div_nonneg hy.1 hd.le, (div_le_one hd).mpr (by linarith)⟩
+      have heq : t / (1 + t) = y := by simpa [t] using iter_inv 1 y (by linarith)
+      have hfy : f y = 1 - f xM := hsym xM hxM
+      have hft : 1 - f xM ≤ f t := by
+        have h : f (1 - t) ≤ f xM := hMax (reflect_mem ht)
+        have hs := hsym t ht
         linarith
-  have h1v_mem : 1 - v ∈ Icc (0 : ℝ) 1 := ⟨by linarith, by linarith⟩
-  have hL : (1 - v) / (1 + (1 - v)) = x := by
-    dsimp [v]; field_simp [h1x.ne']; ring
-  have hfx : f x = (1 - f v) / 2 := by
-    rw [← hL, hf.2.2.2.2 _ h1v_mem, hf.2.2.2.1 v ⟨by linarith, by linarith⟩]
-  have hxv : x = (1 - v) / (2 - v) := by
-    dsimp [v]; field_simp [h1x.ne']; ring
-  have h2v : 0 < 2 - v := by linarith
-  rw [hfx, hxv]
-  have h1 : (1 - v / (2 - v)) / 2 = (1 - v) / (2 - v) := by field_simp [h2v.ne']; ring
+      have hrel : f y = f t / 2 := by rw [← heq]; exact hleft t ht
+      linarith
+  intro x hx
+  have hhi : f x ≤ 1 := (hMax hx).trans hMle1
+  have hlo : 0 ≤ f x := by
+    have h : f (1 - x) ≤ f xM := hMax (reflect_mem hx)
+    linarith [h.trans hMle1, hsym x hx]
+  exact ⟨hlo, hhi⟩
+
+private lemma iter_left {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f) (n : ℕ)
+    {t : ℝ} (ht : t ∈ Icc (0 : ℝ) 1) :
+    t / (1 + n * t) ∈ Icc (0 : ℝ) 1 ∧ f (t / (1 + n * t)) = f t / (2 : ℝ) ^ n := by
+  induction n generalizing t with
+  | zero => simp [ht]
+  | succ n ih =>
+    have hu := left_mem ht
+    obtain ⟨hmem, hval⟩ := ih hu
+    have h1t : 1 + t ≠ 0 := by linarith [ht.1]
+    have hform : (t / (1 + t)) / (1 + (n : ℝ) * (t / (1 + t))) =
+        t / (1 + (↑(n + 1) : ℝ) * t) := by
+      have hden1 : 1 + (n : ℝ) * (t / (1 + t)) = (1 + ((n : ℝ) + 1) * t) / (1 + t) := by
+        rw [show 1 + (n : ℝ) * (t / (1 + t)) = (1 + t + (n : ℝ) * t) / (1 + t) by
+          rw [add_div, div_self h1t, mul_div_assoc]]
+        congr 1
+        ring
+      rw [hden1, div_div_div_cancel_right₀ h1t]
+      push_cast
+      rfl
+    rw [hform] at hmem hval
+    refine ⟨hmem, ?_⟩
+    rw [hval, hf.2.2.2.2 t ht, pow_succ]
+    ring
+
+private lemma half_bound_of_le_half {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f)
+    {w : ℝ} (hw0 : 0 ≤ w) (hw : w ≤ 1 / 2) : f w ≤ 1 / 2 := by
+  let s := w / (1 - w)
+  have hd : 0 < 1 - w := by linarith
+  have hs : s ∈ Icc (0 : ℝ) 1 := ⟨div_nonneg hw0 hd.le, (div_le_one hd).mpr (by linarith)⟩
+  have heq : s / (1 + s) = w := by simpa [s] using iter_inv 1 w (by linarith)
+  have hfs := (unit_bounds hf s hs).2
+  have hfw : f w = f s / 2 := by rw [← heq]; exact hf.2.2.2.2 s hs
   linarith
 
-private lemma of_L {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f)
-    {a b lo hi : ℝ} (ha : 0 ≤ a ∧ a ≤ 1) (hb : 0 ≤ b ∧ b ≤ 1)
-    (h : ∀ t ∈ Icc a b, f t ∈ Icc lo hi) :
-    ∀ x ∈ Icc (a / (1 + a)) (b / (1 + b)), f x ∈ Icc (lo / 2) (hi / 2) := by
-  intro x hx
-  have hx1 : x < 1 := by
-    have : b / (1 + b) ≤ 1 / 2 := by
-      rw [div_le_div_iff₀ (by linarith [hb.1]) (by norm_num)]; linarith [hb.2]
-    linarith [hx.2]
-  have h1x : 0 < 1 - x := by linarith
-  let t := x / (1 - x)
-  have hta : a ≤ t := by
-    dsimp [t]; rw [le_div_iff₀ h1x]
-    have h1 := (div_le_iff₀ (by linarith [ha.1] : 0 < 1 + a)).mp hx.1
+private lemma pow_two_gt_add_two (n : ℕ) (hn : 3 ≤ n) : n + 2 < 2 ^ n := by
+  induction n, hn using Nat.le_induction with
+  | base => norm_num
+  | succ k _ ih => rw [pow_succ]; omega
+
+private lemma pow_two_ge_two_mul_add_two (n : ℕ) (hn : 4 ≤ n) : 2 * (n + 2) ≤ 2 ^ n := by
+  induction n, hn using Nat.le_induction with
+  | base => norm_num
+  | succ k _ ih => rw [pow_succ]; omega
+
+private lemma small_left_bound {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f)
+    {v : ℝ} (hv0 : 0 < v) (hv4 : v ≤ 1 / 4) :
+    ∃ n : ℕ, 3 ≤ n ∧ (v < 1 / 5 → 4 ≤ n) ∧
+      1 / ((n : ℝ) + 2) < v ∧ f v ≤ 1 / (2 : ℝ) ^ n := by
+  let m := ⌊1 / v⌋₊
+  have h4v : (4 : ℝ) ≤ 1 / v := (le_div_iff₀ hv0).mpr (by linarith)
+  have hm4 : 4 ≤ m := Nat.le_floor h4v
+  let n := m - 1
+  have hn3 : 3 ≤ n := by dsimp [n]; omega
+  have hmn : m = n + 1 := by dsimp [n]; omega
+  have h5n : v < 1 / 5 → 4 ≤ n := by
+    intro hv5
+    have h5v : (5 : ℝ) ≤ 1 / v := (le_div_iff₀ hv0).mpr (by linarith)
+    have hm5 : 5 ≤ m := Nat.le_floor h5v
+    dsimp [n]
+    omega
+  have hfl_le : ((n : ℝ) + 1) ≤ 1 / v := by
+    have h := Nat.floor_le (by positivity : (0 : ℝ) ≤ 1 / v)
+    change (m : ℝ) ≤ 1 / v at h
+    rw [hmn] at h
+    push_cast at h
+    exact h
+  have hfl_lt : 1 / v < (n : ℝ) + 2 := by
+    have h := Nat.lt_floor_add_one (1 / v)
+    change 1 / v < (m : ℝ) + 1 at h
+    rw [hmn] at h
+    push_cast at h
     linarith
-  have htb : t ≤ b := by
-    dsimp [t]; rw [div_le_iff₀ h1x]
-    have h2 := (le_div_iff₀ (by linarith [hb.1] : 0 < 1 + b)).mp hx.2
+  have hnv1 : ((n : ℝ) + 1) * v ≤ 1 := (le_div_iff₀ hv0).mp hfl_le
+  have hv_gt : 1 / ((n : ℝ) + 2) < v := by
+    have hn2pos : (0 : ℝ) < (n : ℝ) + 2 := by positivity
+    rw [div_lt_iff₀ hn2pos]
+    have := (div_lt_iff₀ hv0).mp hfl_lt
     linarith
-  have ht01 : t ∈ Icc (0 : ℝ) 1 := ⟨by linarith [ha.1], by linarith [hb.2]⟩
-  have hLt : t / (1 + t) = x := by
-    apply (div_eq_iff (by linarith [ht01.1] : 1 + t ≠ 0)).2
-    dsimp [t]; field_simp; ring
-  have hft := h t ⟨hta, htb⟩
-  rw [← hLt, hf.2.2.2.2 t ht01]
-  exact ⟨by linarith [hft.1], by linarith [hft.2]⟩
+  let t := v / (1 - (n : ℝ) * v)
+  have hd : 0 < 1 - (n : ℝ) * v := by linarith
+  have ht : t ∈ Icc (0 : ℝ) 1 :=
+    ⟨div_nonneg hv0.le hd.le, (div_le_one hd).mpr (by linarith)⟩
+  have heq : t / (1 + (n : ℝ) * t) = v := iter_inv (n : ℝ) v hd.ne'
+  obtain ⟨_, hiter⟩ := iter_left hf n ht
+  rw [heq] at hiter
+  have hft1 := (unit_bounds hf t ht).2
+  have hpow : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
+  have hfv : f v ≤ 1 / (2 : ℝ) ^ n := by
+    rw [hiter]
+    exact div_le_div_of_nonneg_right hft1 hpow.le
+  exact ⟨n, hn3, h5n, hv_gt, hfv⟩
 
-private lemma of_R {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f)
-    {a b lo hi : ℝ} (ha : 0 ≤ a ∧ a ≤ 1) (hb : 0 ≤ b ∧ b ≤ 1)
-    (h : ∀ t ∈ Icc a b, f t ∈ Icc lo hi) :
-    ∀ x ∈ Icc (1 / (2 - a)) (1 / (2 - b)), f x ∈ Icc ((1 + lo) / 2) ((1 + hi) / 2) := by
-  intro x hx
-  have h2a : 0 < 2 - a := by linarith [ha.2]
-  have h2b : 0 < 2 - b := by linarith [hb.2]
-  have hxpos : 0 < x := lt_of_lt_of_le (by positivity) hx.1
-  let t := 2 - 1 / x
-  have hta : a ≤ t := by
-    dsimp [t]
-    have h1 := (div_le_iff₀ h2a).mp hx.1
-    have : 1 / x ≤ 2 - a := (div_le_iff₀ hxpos).mpr (by linarith)
-    linarith
-  have htb : t ≤ b := by
-    dsimp [t]
-    have h2 := (le_div_iff₀ h2b).mp hx.2
-    have : 2 - b ≤ 1 / x := (le_div_iff₀ hxpos).mpr (by linarith)
-    linarith
-  have ht01 : t ∈ Icc (0 : ℝ) 1 := ⟨by linarith [ha.1], by linarith [hb.2]⟩
-  have h1t : 1 - t ∈ Icc (0 : ℝ) 1 := ⟨by linarith, by linarith⟩
-  have hL1t : (1 - t) / (1 + (1 - t)) ∈ Icc (0 : ℝ) 1 :=
-    ⟨div_nonneg h1t.1 (by linarith [h1t.1]), (div_le_one (by linarith [h1t.1])).mpr (by linarith)⟩
-  have hRt : 1 - (1 - t) / (1 + (1 - t)) = x := by
-    dsimp [t]; field_simp [hxpos.ne']; ring
-  have hft := h t ⟨hta, htb⟩
-  have hfx : f x = (1 + f t) / 2 := by
-    rw [← hRt, hf.2.2.2.1 _ hL1t, hf.2.2.2.2 _ h1t, hf.2.2.2.1 t ht01]; ring
-  rw [hfx]
-  exact ⟨by linarith [hft.1], by linarith [hft.2]⟩
+private lemma branch_1_3_to_2_5 {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f)
+    {w : ℝ} (hw : w ∈ Icc (0 : ℝ) 1) :
+    f ((1 + w) / (3 + 2 * w)) = (2 + f w) / 8 := by
+  have h1w : 0 < 1 + w := by linarith [hw.1]
+  have h2w : 0 < 2 + w := by linarith [hw.1]
+  have hu1 := left_mem hw
+  have hfu1 := hf.2.2.2.2 w hw
+  obtain ⟨hu2, hfu2⟩ := right_branch hf hu1
+  have e1 : 1 / (2 - w / (1 + w)) = (1 + w) / (2 + w) := by
+    rw [right_div _ _ h1w.ne', show 2 * (1 + w) - w = 2 + w by ring]
+  rw [e1] at hu2 hfu2
+  have hfu3 := hf.2.2.2.2 _ hu2
+  have e2 : ((1 + w) / (2 + w)) / (1 + (1 + w) / (2 + w)) =
+      (1 + w) / (3 + 2 * w) := by
+    rw [left_div _ _ h2w.ne', show (2 + w) + (1 + w) = 3 + 2 * w by ring]
+  rw [e2] at hfu3
+  rw [hfu3, hfu2, hfu1]
+  ring
 
-private lemma band_le {f : ℝ → ℝ} {a b lo hi : ℝ}
-    (h : ∀ x ∈ Icc a b, f x ∈ Icc lo hi) (hgap : hi < a) :
-    ∀ x ∈ Icc a b, f x ≠ x := fun x hx hfx => by
-  have := (h x hx).2; linarith [hx.1]
+private lemma branch_2_5_to_5_12 {f : ℝ → ℝ} (hf : IsMinkowskiQuestionMark f)
+    {w : ℝ} (hw : w ∈ Icc (0 : ℝ) 1) :
+    f ((2 + 3 * w) / (5 + 7 * w)) = (12 + f w) / 32 := by
+  have h1w : 0 < 1 + w := by linarith [hw.1]
+  have h12w : 0 < 1 + 2 * w := by linarith [hw.1]
+  have h23w : 0 < 2 + 3 * w := by linarith [hw.1]
+  have h34w : 0 < 3 + 4 * w := by linarith [hw.1]
+  have hu0 := left_mem hw
+  have hfu0 := hf.2.2.2.2 w hw
+  have hu1 := left_mem hu0
+  have hfu1 := hf.2.2.2.2 _ hu0
+  have e0 : (w / (1 + w)) / (1 + w / (1 + w)) = w / (1 + 2 * w) := by
+    rw [left_div _ _ h1w.ne', show (1 + w) + w = 1 + 2 * w by ring]
+  rw [e0] at hu1 hfu1
+  obtain ⟨hu2, hfu2⟩ := right_branch hf hu1
+  have e1 : 1 / (2 - w / (1 + 2 * w)) = (1 + 2 * w) / (2 + 3 * w) := by
+    rw [right_div _ _ h12w.ne', show 2 * (1 + 2 * w) - w = 2 + 3 * w by ring]
+  rw [e1] at hu2 hfu2
+  obtain ⟨hu3, hfu3⟩ := right_branch hf hu2
+  have e2 : 1 / (2 - (1 + 2 * w) / (2 + 3 * w)) = (2 + 3 * w) / (3 + 4 * w) := by
+    rw [right_div _ _ h23w.ne', show 2 * (2 + 3 * w) - (1 + 2 * w) = 3 + 4 * w by ring]
+  rw [e2] at hu3 hfu3
+  have hfu4 := hf.2.2.2.2 _ hu3
+  have e3 : ((2 + 3 * w) / (3 + 4 * w)) / (1 + (2 + 3 * w) / (3 + 4 * w)) =
+      (2 + 3 * w) / (5 + 7 * w) := by
+    rw [left_div _ _ h34w.ne', show (3 + 4 * w) + (2 + 3 * w) = 5 + 7 * w by ring]
+  rw [e3] at hfu4
+  rw [hfu4, hfu3, hfu2, hfu1, hfu0]
+  ring
 
-private lemma band_ge {f : ℝ → ℝ} {a b lo hi : ℝ}
-    (h : ∀ x ∈ Icc a b, f x ∈ Icc lo hi) (hgap : b < lo) :
-    ∀ x ∈ Icc a b, f x ≠ x := fun x hx hfx => by
-  have := (h x hx).1; linarith [hx.2]
-
-end OMA.P_oeis_a048820_R1_H2
-
-theorem OMA.solution : OMA.R_oeis_a048820_R1.H2 := by
+theorem prove_h2 : OMA.R_oeis_a048820_R1.H2 := by
   intro f hf x hx hfx
-  have h01 := OMA.P_oeis_a048820_R1_H2.minkRange hf
-  have hL := fun {a b lo hi} ha hb h => OMA.P_oeis_a048820_R1_H2.of_L hf (a := a) (b := b) (lo := lo) (hi := hi) ha hb h
-  have hR := fun {a b lo hi} ha hb h => OMA.P_oeis_a048820_R1_H2.of_R hf (a := a) (b := b) (lo := lo) (hi := hi) ha hb h
-  -- Build needed Stern-Brocot intervals
-  have iL : ∀ t ∈ Set.Icc (0 : ℝ) (1 / 2), f t ∈ Set.Icc (0 : ℝ) (1 / 2) := by
-    simpa only [show (0 : ℝ) / (1 + 0) = 0 by norm_num, show (1 : ℝ) / (1 + 1) = 1 / 2 by norm_num,
-      show (0 : ℝ) / 2 = 0 by norm_num] using
-      hL (by norm_num) (by norm_num) h01
-  have iR : ∀ t ∈ Set.Icc (1 / 2 : ℝ) 1, f t ∈ Set.Icc (1 / 2 : ℝ) 1 := by
-    simpa only [show (1 : ℝ) / (2 - 0) = 1 / 2 by norm_num, show (1 : ℝ) / (2 - 1) = 1 by norm_num,
-      show (1 + (0 : ℝ)) / 2 = 1 / 2 by norm_num, show (1 + (1 : ℝ)) / 2 = 1 by norm_num] using
-      hR (by norm_num) (by norm_num) h01
-  have iLL : ∀ t ∈ Set.Icc (0 : ℝ) (1 / 3), f t ∈ Set.Icc (0 : ℝ) (1 / 4) := by
-    simpa only [show (0 : ℝ) / (1 + 0) = 0 by norm_num, show (1 / 2 : ℝ) / (1 + 1 / 2) = 1 / 3 by norm_num,
-      show (0 : ℝ) / 2 = 0 by norm_num, show (1 / 2 : ℝ) / 2 = 1 / 4 by norm_num] using
-      hL (by norm_num) (by norm_num) iL
-  have iRL : ∀ t ∈ Set.Icc (1 / 2 : ℝ) (2 / 3), f t ∈ Set.Icc (1 / 2 : ℝ) (3 / 4) := by
-    simpa only [show (1 : ℝ) / (2 - 0) = 1 / 2 by norm_num, show (1 : ℝ) / (2 - 1 / 2) = 2 / 3 by norm_num,
-      show (1 + (0 : ℝ)) / 2 = 1 / 2 by norm_num, show (1 + (1 / 2 : ℝ)) / 2 = 3 / 4 by norm_num] using
-      hR (by norm_num) (by norm_num) iL
-  have iRR : ∀ t ∈ Set.Icc (2 / 3 : ℝ) 1, f t ∈ Set.Icc (3 / 4 : ℝ) 1 := by
-    simpa only [show (1 : ℝ) / (2 - 1 / 2) = 2 / 3 by norm_num, show (1 : ℝ) / (2 - 1) = 1 by norm_num,
-      show (1 + (1 / 2 : ℝ)) / 2 = 3 / 4 by norm_num, show (1 + (1 : ℝ)) / 2 = 1 by norm_num] using
-      hR (by norm_num) (by norm_num) iR
-  have iLRL : ∀ t ∈ Set.Icc (1 / 3 : ℝ) (2 / 5), f t ∈ Set.Icc (1 / 4 : ℝ) (3 / 8) := by
-    simpa only [show (1 / 2 : ℝ) / (1 + 1 / 2) = 1 / 3 by norm_num, show (2 / 3 : ℝ) / (1 + 2 / 3) = 2 / 5 by norm_num,
-      show (1 / 2 : ℝ) / 2 = 1 / 4 by norm_num, show (3 / 4 : ℝ) / 2 = 3 / 8 by norm_num] using
-      hL (by norm_num) (by norm_num) iRL
-  have iLRR : ∀ t ∈ Set.Icc (2 / 5 : ℝ) (1 / 2), f t ∈ Set.Icc (3 / 8 : ℝ) (1 / 2) := by
-    simpa only [show (2 / 3 : ℝ) / (1 + 2 / 3) = 2 / 5 by norm_num, show (1 : ℝ) / (1 + 1) = 1 / 2 by norm_num,
-      show (3 / 4 : ℝ) / 2 = 3 / 8 by norm_num, show (1 : ℝ) / 2 = 1 / 2 by norm_num] using
-      hL (by norm_num) (by norm_num) iRR
-  -- [1/4, 2/7] = LLRL
-  have b1 : ∀ t ∈ Set.Icc (1 / 4 : ℝ) (2 / 7), f t ∈ Set.Icc (1 / 8 : ℝ) (3 / 16) := by
-    simpa only [show (1 / 3 : ℝ) / (1 + 1 / 3) = 1 / 4 by norm_num, show (2 / 5 : ℝ) / (1 + 2 / 5) = 2 / 7 by norm_num,
-      show (1 / 4 : ℝ) / 2 = 1 / 8 by norm_num, show (3 / 8 : ℝ) / 2 = 3 / 16 by norm_num] using
-      hL (by norm_num) (by norm_num) iLRL
-  -- [2/7, 1/3] = LLRR
-  have b2 : ∀ t ∈ Set.Icc (2 / 7 : ℝ) (1 / 3), f t ∈ Set.Icc (3 / 16 : ℝ) (1 / 4) := by
-    simpa only [show (2 / 5 : ℝ) / (1 + 2 / 5) = 2 / 7 by norm_num, show (1 / 2 : ℝ) / (1 + 1 / 2) = 1 / 3 by norm_num,
-      show (3 / 8 : ℝ) / 2 = 3 / 16 by norm_num, show (1 / 2 : ℝ) / 2 = 1 / 4 by norm_num] using
-      hL (by norm_num) (by norm_num) iLRR
-  -- [1/3, 3/8] = LRLL
-  have iRLL : ∀ t ∈ Set.Icc (1 / 2 : ℝ) (3 / 5), f t ∈ Set.Icc (1 / 2 : ℝ) (5 / 8) := by
-    simpa only [show (1 : ℝ) / (2 - 0) = 1 / 2 by norm_num, show (1 : ℝ) / (2 - 1 / 3) = 3 / 5 by norm_num,
-      show (1 + (0 : ℝ)) / 2 = 1 / 2 by norm_num, show (1 + (1 / 4 : ℝ)) / 2 = 5 / 8 by norm_num] using
-      hR (by norm_num) (by norm_num) iLL
-  have b3 : ∀ t ∈ Set.Icc (1 / 3 : ℝ) (3 / 8), f t ∈ Set.Icc (1 / 4 : ℝ) (5 / 16) := by
-    simpa only [show (1 / 2 : ℝ) / (1 + 1 / 2) = 1 / 3 by norm_num, show (3 / 5 : ℝ) / (1 + 3 / 5) = 3 / 8 by norm_num,
-      show (1 / 2 : ℝ) / 2 = 1 / 4 by norm_num, show (5 / 8 : ℝ) / 2 = 5 / 16 by norm_num] using
-      hL (by norm_num) (by norm_num) iRLL
-  -- [3/8, 5/13] = LRLRL and [5/13, 2/5] = LRLRR
-  have iRLRL : ∀ t ∈ Set.Icc (3 / 5 : ℝ) (5 / 8), f t ∈ Set.Icc (5 / 8 : ℝ) (11 / 16) := by
-    simpa only [show (1 : ℝ) / (2 - 1 / 3) = 3 / 5 by norm_num, show (1 : ℝ) / (2 - 2 / 5) = 5 / 8 by norm_num,
-      show (1 + (1 / 4 : ℝ)) / 2 = 5 / 8 by norm_num, show (1 + (3 / 8 : ℝ)) / 2 = 11 / 16 by norm_num] using
-      hR (by norm_num) (by norm_num) iLRL
-  have iRLRR : ∀ t ∈ Set.Icc (5 / 8 : ℝ) (2 / 3), f t ∈ Set.Icc (11 / 16 : ℝ) (3 / 4) := by
-    simpa only [show (1 : ℝ) / (2 - 2 / 5) = 5 / 8 by norm_num, show (1 : ℝ) / (2 - 1 / 2) = 2 / 3 by norm_num,
-      show (1 + (3 / 8 : ℝ)) / 2 = 11 / 16 by norm_num, show (1 + (1 / 2 : ℝ)) / 2 = 3 / 4 by norm_num] using
-      hR (by norm_num) (by norm_num) iLRR
-  have b4 : ∀ t ∈ Set.Icc (3 / 8 : ℝ) (5 / 13), f t ∈ Set.Icc (5 / 16 : ℝ) (11 / 32) := by
-    simpa only [show (3 / 5 : ℝ) / (1 + 3 / 5) = 3 / 8 by norm_num, show (5 / 8 : ℝ) / (1 + 5 / 8) = 5 / 13 by norm_num,
-      show (5 / 8 : ℝ) / 2 = 5 / 16 by norm_num, show (11 / 16 : ℝ) / 2 = 11 / 32 by norm_num] using
-      hL (by norm_num) (by norm_num) iRLRL
-  have b5 : ∀ t ∈ Set.Icc (5 / 13 : ℝ) (2 / 5), f t ∈ Set.Icc (11 / 32 : ℝ) (3 / 8) := by
-    simpa only [show (5 / 8 : ℝ) / (1 + 5 / 8) = 5 / 13 by norm_num, show (2 / 3 : ℝ) / (1 + 2 / 3) = 2 / 5 by norm_num,
-      show (11 / 16 : ℝ) / 2 = 11 / 32 by norm_num, show (3 / 4 : ℝ) / 2 = 3 / 8 by norm_num] using
-      hL (by norm_num) (by norm_num) iRLRR
-  -- [2/5, 7/17] = LRRLLL and [7/17, 5/12] = LRRLLR
-  have iRRLLL : ∀ t ∈ Set.Icc (2 / 3 : ℝ) (7 / 10), f t ∈ Set.Icc (3 / 4 : ℝ) (25 / 32) := by
-    have iRLLL : ∀ t ∈ Set.Icc (1 / 2 : ℝ) (4 / 7), f t ∈ Set.Icc (1 / 2 : ℝ) (9 / 16) := by
-      have iLLL : ∀ t ∈ Set.Icc (0 : ℝ) (1 / 4), f t ∈ Set.Icc (0 : ℝ) (1 / 8) := by
-        simpa only [show (0 : ℝ) / (1 + 0) = 0 by norm_num, show (1 / 3 : ℝ) / (1 + 1 / 3) = 1 / 4 by norm_num,
-          show (0 : ℝ) / 2 = 0 by norm_num, show (1 / 4 : ℝ) / 2 = 1 / 8 by norm_num] using
-          hL (by norm_num) (by norm_num) iLL
-      simpa only [show (1 : ℝ) / (2 - 0) = 1 / 2 by norm_num, show (1 : ℝ) / (2 - 1 / 4) = 4 / 7 by norm_num,
-        show (1 + (0 : ℝ)) / 2 = 1 / 2 by norm_num, show (1 + (1 / 8 : ℝ)) / 2 = 9 / 16 by norm_num] using
-        hR (by norm_num) (by norm_num) iLLL
-    simpa only [show (1 : ℝ) / (2 - 1 / 2) = 2 / 3 by norm_num, show (1 : ℝ) / (2 - 4 / 7) = 7 / 10 by norm_num,
-      show (1 + (1 / 2 : ℝ)) / 2 = 3 / 4 by norm_num, show (1 + (9 / 16 : ℝ)) / 2 = 25 / 32 by norm_num] using
-      hR (by norm_num) (by norm_num) iRLLL
-  have iLR : ∀ t ∈ Set.Icc (1 / 3 : ℝ) (1 / 2), f t ∈ Set.Icc (1 / 4 : ℝ) (1 / 2) := by
-    simpa only [show (1 / 2 : ℝ) / (1 + 1 / 2) = 1 / 3 by norm_num, show (1 : ℝ) / (1 + 1) = 1 / 2 by norm_num,
-      show (1 / 2 : ℝ) / 2 = 1 / 4 by norm_num, show (1 : ℝ) / 2 = 1 / 2 by norm_num] using
-      hL (by norm_num) (by norm_num) iR
-  have iRRLLR : ∀ t ∈ Set.Icc (7 / 10 : ℝ) (5 / 7), f t ∈ Set.Icc (25 / 32 : ℝ) (13 / 16) := by
-    have iRLLR : ∀ t ∈ Set.Icc (4 / 7 : ℝ) (3 / 5), f t ∈ Set.Icc (9 / 16 : ℝ) (5 / 8) := by
-      have iLLR : ∀ t ∈ Set.Icc (1 / 4 : ℝ) (1 / 3), f t ∈ Set.Icc (1 / 8 : ℝ) (1 / 4) := by
-        simpa only [show (1 / 3 : ℝ) / (1 + 1 / 3) = 1 / 4 by norm_num, show (1 / 2 : ℝ) / (1 + 1 / 2) = 1 / 3 by norm_num,
-          show (1 / 4 : ℝ) / 2 = 1 / 8 by norm_num, show (1 / 2 : ℝ) / 2 = 1 / 4 by norm_num] using
-          hL (by norm_num) (by norm_num) iLR
-      simpa only [show (1 : ℝ) / (2 - 1 / 4) = 4 / 7 by norm_num, show (1 : ℝ) / (2 - 1 / 3) = 3 / 5 by norm_num,
-        show (1 + (1 / 8 : ℝ)) / 2 = 9 / 16 by norm_num, show (1 + (1 / 4 : ℝ)) / 2 = 5 / 8 by norm_num] using
-        hR (by norm_num) (by norm_num) iLLR
-    simpa only [show (1 : ℝ) / (2 - 4 / 7) = 7 / 10 by norm_num, show (1 : ℝ) / (2 - 3 / 5) = 5 / 7 by norm_num,
-      show (1 + (9 / 16 : ℝ)) / 2 = 25 / 32 by norm_num, show (1 + (5 / 8 : ℝ)) / 2 = 13 / 16 by norm_num] using
-      hR (by norm_num) (by norm_num) iRLLR
-  have b6 : ∀ t ∈ Set.Icc (2 / 5 : ℝ) (7 / 17), f t ∈ Set.Icc (3 / 8 : ℝ) (25 / 64) := by
-    simpa only [show (2 / 3 : ℝ) / (1 + 2 / 3) = 2 / 5 by norm_num, show (7 / 10 : ℝ) / (1 + 7 / 10) = 7 / 17 by norm_num,
-      show (3 / 4 : ℝ) / 2 = 3 / 8 by norm_num, show (25 / 32 : ℝ) / 2 = 25 / 64 by norm_num] using
-      hL (by norm_num) (by norm_num) iRRLLL
-  have b7 : ∀ t ∈ Set.Icc (7 / 17 : ℝ) (5 / 12), f t ∈ Set.Icc (25 / 64 : ℝ) (13 / 32) := by
-    simpa only [show (7 / 10 : ℝ) / (1 + 7 / 10) = 7 / 17 by norm_num, show (5 / 7 : ℝ) / (1 + 5 / 7) = 5 / 12 by norm_num,
-      show (25 / 32 : ℝ) / 2 = 25 / 64 by norm_num, show (13 / 16 : ℝ) / 2 = 13 / 32 by norm_num] using
-      hL (by norm_num) (by norm_num) iRRLLR
-  -- [3/7, 10/23] = LRRRLLL, [10/23, 7/16] = LRRRLLR, [7/16, 4/9] = LRRRLR
-  have iRRRLLL : ∀ t ∈ Set.Icc (3 / 4 : ℝ) (10 / 13), f t ∈ Set.Icc (7 / 8 : ℝ) (57 / 64) := by
-    simpa only [show (1 : ℝ) / (2 - 2 / 3) = 3 / 4 by norm_num, show (1 : ℝ) / (2 - 7 / 10) = 10 / 13 by norm_num,
-      show (1 + (3 / 4 : ℝ)) / 2 = 7 / 8 by norm_num, show (1 + (25 / 32 : ℝ)) / 2 = 57 / 64 by norm_num] using
-      hR (by norm_num) (by norm_num) iRRLLL
-  have iRRRLLR : ∀ t ∈ Set.Icc (10 / 13 : ℝ) (7 / 9), f t ∈ Set.Icc (57 / 64 : ℝ) (29 / 32) := by
-    simpa only [show (1 : ℝ) / (2 - 7 / 10) = 10 / 13 by norm_num, show (1 : ℝ) / (2 - 5 / 7) = 7 / 9 by norm_num,
-      show (1 + (25 / 32 : ℝ)) / 2 = 57 / 64 by norm_num, show (1 + (13 / 16 : ℝ)) / 2 = 29 / 32 by norm_num] using
-      hR (by norm_num) (by norm_num) iRRLLR
-  have iRRRLR : ∀ t ∈ Set.Icc (7 / 9 : ℝ) (4 / 5), f t ∈ Set.Icc (29 / 32 : ℝ) (15 / 16) := by
-    have iRRLR : ∀ t ∈ Set.Icc (5 / 7 : ℝ) (3 / 4), f t ∈ Set.Icc (13 / 16 : ℝ) (7 / 8) := by
-      have iRLR : ∀ t ∈ Set.Icc (3 / 5 : ℝ) (2 / 3), f t ∈ Set.Icc (5 / 8 : ℝ) (3 / 4) := by
-        simpa only [show (1 : ℝ) / (2 - 1 / 3) = 3 / 5 by norm_num, show (1 : ℝ) / (2 - 1 / 2) = 2 / 3 by norm_num,
-          show (1 + (1 / 4 : ℝ)) / 2 = 5 / 8 by norm_num, show (1 + (1 / 2 : ℝ)) / 2 = 3 / 4 by norm_num] using
-          hR (by norm_num) (by norm_num) iLR
-      simpa only [show (1 : ℝ) / (2 - 3 / 5) = 5 / 7 by norm_num, show (1 : ℝ) / (2 - 2 / 3) = 3 / 4 by norm_num,
-        show (1 + (5 / 8 : ℝ)) / 2 = 13 / 16 by norm_num, show (1 + (3 / 4 : ℝ)) / 2 = 7 / 8 by norm_num] using
-        hR (by norm_num) (by norm_num) iRLR
-    simpa only [show (1 : ℝ) / (2 - 5 / 7) = 7 / 9 by norm_num, show (1 : ℝ) / (2 - 3 / 4) = 4 / 5 by norm_num,
-      show (1 + (13 / 16 : ℝ)) / 2 = 29 / 32 by norm_num, show (1 + (7 / 8 : ℝ)) / 2 = 15 / 16 by norm_num] using
-      hR (by norm_num) (by norm_num) iRRLR
-  have b8 : ∀ t ∈ Set.Icc (3 / 7 : ℝ) (10 / 23), f t ∈ Set.Icc (7 / 16 : ℝ) (57 / 128) := by
-    simpa only [show (3 / 4 : ℝ) / (1 + 3 / 4) = 3 / 7 by norm_num, show (10 / 13 : ℝ) / (1 + 10 / 13) = 10 / 23 by norm_num,
-      show (7 / 8 : ℝ) / 2 = 7 / 16 by norm_num, show (57 / 64 : ℝ) / 2 = 57 / 128 by norm_num] using
-      hL (by norm_num) (by norm_num) iRRRLLL
-  have b9 : ∀ t ∈ Set.Icc (10 / 23 : ℝ) (7 / 16), f t ∈ Set.Icc (57 / 128 : ℝ) (29 / 64) := by
-    simpa only [show (10 / 13 : ℝ) / (1 + 10 / 13) = 10 / 23 by norm_num, show (7 / 9 : ℝ) / (1 + 7 / 9) = 7 / 16 by norm_num,
-      show (57 / 64 : ℝ) / 2 = 57 / 128 by norm_num, show (29 / 32 : ℝ) / 2 = 29 / 64 by norm_num] using
-      hL (by norm_num) (by norm_num) iRRRLLR
-  have b10 : ∀ t ∈ Set.Icc (7 / 16 : ℝ) (4 / 9), f t ∈ Set.Icc (29 / 64 : ℝ) (15 / 32) := by
-    simpa only [show (7 / 9 : ℝ) / (1 + 7 / 9) = 7 / 16 by norm_num, show (4 / 5 : ℝ) / (1 + 4 / 5) = 4 / 9 by norm_num,
-      show (29 / 32 : ℝ) / 2 = 29 / 64 by norm_num, show (15 / 16 : ℝ) / 2 = 15 / 32 by norm_num] using
-      hL (by norm_num) (by norm_num) iRRRLR
-  -- Exclude all outside (5/12, 3/7)
+  obtain ⟨hx0, hx2⟩ := hx
   constructor
-  · by_contra hle; push Not at hle
-    by_cases h1 : x ≤ 1 / 4
-    · exact absurd hfx (ne_of_lt (OMA.P_oeis_a048820_R1_H2.minkSmall hf x hx.1 h1))
-    · by_cases h2 : x ≤ 2 / 7
-      · exact OMA.P_oeis_a048820_R1_H2.band_le b1 (by norm_num) x ⟨by linarith, h2⟩ hfx
-      · by_cases h3 : x ≤ 1 / 3
-        · exact OMA.P_oeis_a048820_R1_H2.band_le b2 (by norm_num) x ⟨by linarith, h3⟩ hfx
-        · by_cases h4 : x ≤ 3 / 8
-          · exact OMA.P_oeis_a048820_R1_H2.band_le b3 (by norm_num) x ⟨by linarith, h4⟩ hfx
-          · by_cases h5 : x ≤ 5 / 13
-            · exact OMA.P_oeis_a048820_R1_H2.band_le b4 (by norm_num) x ⟨by linarith, h5⟩ hfx
-            · by_cases h6 : x ≤ 2 / 5
-              · exact OMA.P_oeis_a048820_R1_H2.band_le b5 (by norm_num) x ⟨by linarith, h6⟩ hfx
-              · by_cases h7 : x ≤ 7 / 17
-                · exact OMA.P_oeis_a048820_R1_H2.band_le b6 (by norm_num) x ⟨by linarith, h7⟩ hfx
-                · exact OMA.P_oeis_a048820_R1_H2.band_le b7 (by norm_num) x ⟨by linarith, hle⟩ hfx
-  · by_contra hge; push Not at hge
-    by_cases h1 : x ≤ 10 / 23
-    · exact OMA.P_oeis_a048820_R1_H2.band_ge b8 (by norm_num) x ⟨hge, h1⟩ hfx
-    · by_cases h2 : x ≤ 7 / 16
-      · exact OMA.P_oeis_a048820_R1_H2.band_ge b9 (by norm_num) x ⟨by linarith, h2⟩ hfx
-      · by_cases h3 : x ≤ 4 / 9
-        · exact OMA.P_oeis_a048820_R1_H2.band_ge b10 (by norm_num) x ⟨by linarith, h3⟩ hfx
-        · exact absurd hfx (ne_of_gt (OMA.P_oeis_a048820_R1_H2.minkHigh hf x (by linarith) hx.2))
+  · by_contra hle
+    have hx512 : x ≤ 5 / 12 := not_lt.mp hle
+    by_cases hc1 : x ≤ 1 / 4
+    · obtain ⟨n, hn3, _, hv_gt, hfv⟩ := small_left_bound hf hx0 hc1
+      have hlt : 1 / ((n : ℝ) + 2) < 1 / (2 : ℝ) ^ n := by linarith [hfx]
+      have hn2pos : (0 : ℝ) < (n : ℝ) + 2 := by positivity
+      have hppos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
+      have hpow_lt : (2 : ℝ) ^ n < (n : ℝ) + 2 := by
+        have := (div_lt_div_iff₀ hn2pos hppos).mp hlt
+        linarith
+      have hpow_gt : (n : ℝ) + 2 < (2 : ℝ) ^ n := by
+        exact_mod_cast pow_two_gt_add_two n hn3
+      linarith
+    · by_cases hc2 : x ≤ 1 / 3
+      · let t := x / (1 - 2 * x)
+        have hd : 0 < 1 - 2 * x := by linarith
+        have ht : t ∈ Icc (0 : ℝ) 1 :=
+          ⟨div_nonneg hx0.le hd.le, (div_le_one hd).mpr (by linarith)⟩
+        obtain ⟨_, hiter⟩ := iter_left hf 2 ht
+        have heq : t / (1 + (2 : ℕ) * t) = x := by
+          simpa [t] using iter_inv 2 x hd.ne'
+        rw [heq] at hiter
+        have hft1 := (unit_bounds hf t ht).2
+        norm_num at hiter
+        linarith
+      · by_cases hc3 : x ≤ 2 / 5
+        · let w := (3 * x - 1) / (1 - 2 * x)
+          have hd : 0 < 1 - 2 * x := by linarith
+          have hw : w ∈ Icc (0 : ℝ) 1 :=
+            ⟨div_nonneg (by linarith) hd.le, (div_le_one hd).mpr (by linarith)⟩
+          have heq : (1 + w) / (3 + 2 * w) = x := by
+            have := lin_inv 1 1 2 3 x (by norm_num) hd.ne'
+            simpa [w] using this
+          have hval := branch_1_3_to_2_5 hf hw
+          rw [heq] at hval
+          by_cases hw2 : w ≤ 1 / 2
+          · have hfw := half_bound_of_le_half hf hw.1 hw2
+            linarith
+          · have hx38 : 3 / 8 < x := by
+              have : 1 / 2 < (3 * x - 1) / (1 - 2 * x) := not_le.mp hw2
+              have := (lt_div_iff₀ hd).mp this
+              linarith
+            have hfw := (unit_bounds hf w hw).2
+            linarith
+        · let w := (5 * x - 2) / (3 - 7 * x)
+          have hd : 0 < 3 - 7 * x := by linarith
+          have hw : w ∈ Icc (0 : ℝ) 1 :=
+            ⟨div_nonneg (by linarith) hd.le, (div_le_one hd).mpr (by linarith)⟩
+          have heq : (2 + 3 * w) / (5 + 7 * w) = x := by
+            have := lin_inv 3 2 7 5 x (by norm_num) hd.ne'
+            simpa [w] using this
+          have hval := branch_2_5_to_5_12 hf hw
+          rw [heq] at hval
+          by_cases hw2 : w ≤ 1 / 2
+          · have hfw := half_bound_of_le_half hf hw.1 hw2
+            linarith
+          · have hx717 : 7 / 17 < x := by
+              have : 1 / 2 < (5 * x - 2) / (3 - 7 * x) := not_le.mp hw2
+              have := (lt_div_iff₀ hd).mp this
+              linarith
+            have hfw := (unit_bounds hf w hw).2
+            linarith
+  · by_contra hge
+    have hx37 : 3 / 7 ≤ x := not_lt.mp hge
+    have hd1 : 0 < 1 - x := by linarith
+    let u := x / (1 - x)
+    have hu : u ∈ Icc (0 : ℝ) 1 :=
+      ⟨div_nonneg hx0.le hd1.le, (div_le_one hd1).mpr (by linarith)⟩
+    have hxu : u / (1 + u) = x := by simpa [u] using iter_inv 1 x (by linarith)
+    have hfx_u : f x = f u / 2 := by rw [← hxu]; exact hf.2.2.2.2 u hu
+    let v := (1 - 2 * x) / (1 - x)
+    have hv0 : 0 < v := div_pos (by linarith) hd1
+    have hv4 : v ≤ 1 / 4 := (div_le_iff₀ hd1).mpr (by linarith)
+    have hvIcc : v ∈ Icc (0 : ℝ) 1 := ⟨hv0.le, by linarith⟩
+    have huv : 1 - v = u := by
+      dsimp [u, v]
+      apply (eq_div_iff hd1.ne').mpr
+      rw [sub_mul, one_mul, div_mul_cancel₀ _ hd1.ne']
+      ring
+    have hfu_v : f u = 1 - f v := by
+      rw [← huv, hf.2.2.2.1 v hvIcc]
+    have hfv_eq : f v = 1 - 2 * x := by linarith
+    have hx716 : 7 / 16 ≤ x := by
+      let t3 := v / (1 - 3 * v)
+      have hd3 : 0 < 1 - 3 * v := by linarith
+      have ht3 : t3 ∈ Icc (0 : ℝ) 1 :=
+        ⟨div_nonneg hv0.le hd3.le, (div_le_one hd3).mpr (by linarith)⟩
+      obtain ⟨_, hit3⟩ := iter_left hf 3 ht3
+      have heq3 : t3 / (1 + (3 : ℕ) * t3) = v := by
+        simpa [t3] using iter_inv 3 v hd3.ne'
+      rw [heq3] at hit3
+      have hft3 := (unit_bounds hf t3 ht3).2
+      norm_num at hit3
+      linarith
+    have hv29 : v ≤ 2 / 9 := (div_le_iff₀ hd1).mpr (by linarith)
+    have hx49 : 4 / 9 < x := by
+      let t3 := v / (1 - 3 * v)
+      have hd3 : 0 < 1 - 3 * v := by linarith
+      have ht3_le : t3 ≤ 2 / 3 := (div_le_iff₀ hd3).mpr (by linarith)
+      have ht3 : t3 ∈ Icc (0 : ℝ) 1 := ⟨div_nonneg hv0.le hd3.le, by linarith⟩
+      have hft3_le : f t3 ≤ 3 / 4 := by
+        by_cases ht3_half : t3 ≤ 1 / 2
+        · linarith [half_bound_of_le_half hf ht3.1 ht3_half]
+        · have ht3_pos : 1 / 2 < t3 := not_le.mp ht3_half
+          let s := (2 * t3 - 1) / t3
+          have ht30 : 0 < t3 := by linarith
+          have hs_le : s ≤ 1 / 2 := (div_le_iff₀ ht30).mpr (by linarith)
+          have hs0 : 0 ≤ s := div_nonneg (by linarith) ht30.le
+          have hsIcc : s ∈ Icc (0 : ℝ) 1 := ⟨hs0, by linarith⟩
+          obtain ⟨_, hrs⟩ := right_branch hf hsIcc
+          have heqs : 1 / (2 - s) = t3 := by
+            dsimp [s]
+            rw [right_div _ _ ht30.ne', show 2 * t3 - (2 * t3 - 1) = 1 by ring, div_one]
+          rw [heqs] at hrs
+          linarith [half_bound_of_le_half hf hs0 hs_le]
+      obtain ⟨_, hit3⟩ := iter_left hf 3 ht3
+      have heq3 : t3 / (1 + (3 : ℕ) * t3) = v := by
+        simpa [t3] using iter_inv 3 v hd3.ne'
+      rw [heq3] at hit3
+      norm_num at hit3
+      linarith
+    have hv5 : v < 1 / 5 := (div_lt_iff₀ hd1).mpr (by linarith)
+    obtain ⟨n, _, h5n, hv_gt, hfv_le⟩ := small_left_bound hf hv0 hv4
+    have hn4 : 4 ≤ n := h5n hv5
+    have hfv_gt_half : v / 2 < f v := by
+      have hv_def : v * (1 - x) = 1 - 2 * x := div_mul_cancel₀ _ hd1.ne'
+      have : v * (1 / 2) < v * (1 - x) := mul_lt_mul_of_pos_left (by linarith) hv0
+      linarith
+    have h1_lt : 1 / (2 * ((n : ℝ) + 2)) < 1 / (2 : ℝ) ^ n := by
+      have hhalf_gt : 1 / (2 * ((n : ℝ) + 2)) < v / 2 := by
+        rw [mul_comm (2 : ℝ) ((n : ℝ) + 2), ← div_div]
+        linarith
+      linarith
+    have h2n2pos : (0 : ℝ) < 2 * ((n : ℝ) + 2) := by positivity
+    have hppos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
+    have hpow_lt : (2 : ℝ) ^ n < 2 * ((n : ℝ) + 2) := by
+      have := (div_lt_div_iff₀ h2n2pos hppos).mp h1_lt
+      linarith
+    have hpow_ge : 2 * ((n : ℝ) + 2) ≤ (2 : ℝ) ^ n := by
+      exact_mod_cast pow_two_ge_two_mul_add_two n hn4
+    linarith
+
+end OMA.ProofOeisA048820R1H2
+
+theorem OMA.solution : OMA.R_oeis_a048820_R1.H2 :=
+  OMA.ProofOeisA048820R1H2.prove_h2

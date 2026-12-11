@@ -33,20 +33,14 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a385736.main := by
       rcases h with rfl | rfl | rfl
       · refine ⟨2 * k + 7, 2 * k + 7, k + 4, ?_⟩
         have := ht (2 * k + 7); have := ht (k + 4); have := ht (3 * k + 11)
-        unfold fits; constructor; nlinarith
-        constructor; nlinarith
-        constructor <;> nlinarith
+        unfold fits; refine ⟨?_, ?_, ?_, ?_⟩ <;> nlinarith
       · refine ⟨2 * k + 8, 2 * k + 8, k + 3, ?_⟩
         have := ht (2 * k + 8); have := ht (k + 3); have := ht (3 * k + 12)
-        unfold fits; constructor; nlinarith
-        constructor; nlinarith
-        constructor <;> nlinarith
+        unfold fits; refine ⟨?_, ?_, ?_, ?_⟩ <;> nlinarith
       · refine ⟨2 * k + 8, 2 * k + 9, k + 4, ?_⟩
         have := ht (2 * k + 8); have := ht (2 * k + 9)
         have := ht (k + 4); have := ht (3 * k + 13)
-        unfold fits; constructor; nlinarith
-        constructor; nlinarith
-        constructor <;> nlinarith
+        unfold fits; refine ⟨?_, ?_, ?_, ?_⟩ <;> nlinarith
   · intro he ⟨i, j, k, h⟩
     have hn := bound n he
     have hp : triangular n ≤ 55 := by
@@ -56,3 +50,4 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a385736.main := by
     have hjb : j < 7 := by have := ht j; nlinarith
     have hkb : k < 7 := by have := ht k; nlinarith
     exact impossible ⟨n, by omega⟩ he ⟨i, hib⟩ ⟨j, hjb⟩ ⟨k, hkb⟩ ⟨hs, hk, hj, hi⟩
+

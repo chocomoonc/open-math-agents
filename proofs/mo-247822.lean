@@ -1,70 +1,35 @@
 import OMAStatements.S_mo_247822
+import Mathlib
 
 theorem OMA.solution : type_of% @OMA.S_mo_247822.main := by
   intro S
   constructor
   · rintro ⟨X, hX⟩
-    by_contra hnot
-    have hcard : 2 ≤ Cardinal.mk S := by
-      have hn : ∃ a b : S, a ≠ b := by
-        by_contra h
-        push Not at h
-        exact hnot ⟨h⟩
-      rcases hn with ⟨a, b, hab⟩
-      have hinj : Function.Injective (fun c : ULift Bool => if c.down then a else b) := by
-        intro x y hxy
-        rcases x with ⟨x⟩
-        rcases y with ⟨y⟩
-        cases x <;> cases y <;> simp_all [hab.symm]
-      have hle := Cardinal.mk_le_of_injective hinj
-      simpa using hle
-    have hdesc : ∀ n : ℕ, Cardinal.mk (X (n + 1)) < Cardinal.mk (X n) := by
+    by_contra hS
+    rw [not_subsingleton_iff_nontrivial] at hS
+    have hlt : ∀ n, Cardinal.mk (X (n + 1)) < Cardinal.mk (X n) := by
       intro n
-      rcases hX n with ⟨e⟩
-      have heq : Cardinal.mk (X n) = Cardinal.mk S ^ Cardinal.mk (X (n + 1)) := by
-        simpa using (Cardinal.mk_congr e).trans (Cardinal.mk_arrow _ _)
-      rw [heq]
-      exact lt_of_lt_of_le (Cardinal.cantor (Cardinal.mk (X (n + 1))))
-        (Cardinal.power_le_power_right hcard)
-    let s : Set Cardinal := Set.range (fun n => Cardinal.mk (X n))
-    have hs : s.Nonempty := ⟨Cardinal.mk (X 0), 0, rfl⟩
-    obtain ⟨n, hn⟩ := csInf_mem hs
-    have hle : sInf s ≤ Cardinal.mk (X (n + 1)) := csInf_le' ⟨n + 1, rfl⟩
-    exact not_lt_of_ge hle (hn ▸ hdesc n)
-  · intro hsub
+      obtain ⟨e⟩ := hX n
+      rw [Cardinal.mk_congr e, ← Cardinal.power_def]
+      calc Cardinal.mk (X (n + 1)) < 2 ^ Cardinal.mk (X (n + 1)) := Cardinal.cantor _
+        _ ≤ Cardinal.mk S ^ Cardinal.mk (X (n + 1)) :=
+          Cardinal.power_le_power_right (Cardinal.two_le_iff.mpr (exists_pair_ne S))
+    obtain ⟨n, hn⟩ := WellFounded.not_rel_apply_succ (r := (· < ·)) (fun n => Cardinal.mk (X n))
+    exact hn (hlt n)
+  · intro hS
     by_cases hne : Nonempty S
-    · rcases hne with ⟨s₀⟩
-      refine ⟨fun _ => PUnit, fun _ => ⟨{
-        toFun := fun _ _ => s₀
-        invFun := fun _ => PUnit.unit
-        left_inv := fun x => by cases x; rfl
-        right_inv := fun f => by
-          funext x
-          exact Subsingleton.elim _ _
-      }⟩⟩
-    · have hempty : IsEmpty S := not_nonempty_iff.mp hne
-      let X : ℕ → Type _ := fun n => if Even n then PEmpty else PUnit
-      refine ⟨X, fun n => ?_⟩
-      by_cases he : Even n
-      · have hne' : ¬ Even (n + 1) := by
-          rw [Nat.even_add_one]
-          exact not_not.mpr he
-        simp only [X, he, hne', ↓reduceIte]
-        exact ⟨{
-          toFun := fun x => PEmpty.elim x
-          invFun := fun f => hempty.elim (f PUnit.unit)
-          left_inv := fun x => PEmpty.elim x
-          right_inv := fun f => hempty.elim (f PUnit.unit)
-        }⟩
-      · have he' : Even (n + 1) := by
-          rw [Nat.even_add_one]
-          exact he
-        simp only [X, he, he', ↓reduceIte]
-        exact ⟨{
-          toFun := fun _ x => PEmpty.elim x
-          invFun := fun _ => PUnit.unit
-          left_inv := fun x => by cases x; rfl
-          right_inv := fun f => by
-            funext x
-            exact PEmpty.elim x
-        }⟩
+    · obtain ⟨s⟩ := hne
+      refine ⟨fun _ => PUnit, fun n => ⟨?_⟩⟩
+      exact { toFun := fun _ _ => s, invFun := fun _ => PUnit.unit,
+              left_inv := fun _ => rfl, right_inv := fun f => funext fun _ => Subsingleton.elim _ _ }
+    · rw [not_nonempty_iff] at hne
+      refine ⟨fun n => if n % 2 = 0 then PEmpty else PUnit, fun n => ⟨?_⟩⟩
+      by_cases h : n % 2 = 0
+      · have h1 : ¬ (n + 1) % 2 = 0 := by omega
+        simp only [h, h1, if_true, if_false]
+        exact { toFun := fun x => x.elim, invFun := fun f => (hne.false (f PUnit.unit)).elim,
+                left_inv := fun x => x.elim, right_inv := fun f => (hne.false (f PUnit.unit)).elim }
+      · have h1 : (n + 1) % 2 = 0 := by omega
+        simp only [h, h1, if_true, if_false]
+        exact { toFun := fun _ x => x.elim, invFun := fun _ => PUnit.unit,
+                left_inv := fun _ => rfl, right_inv := fun f => funext fun x => x.elim }

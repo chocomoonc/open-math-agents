@@ -1,145 +1,103 @@
 import OMAStatements.S_mo_412115
 import Mathlib
 
-namespace OMA.Aux412115
 open MeasureTheory
 
-lemma pt1 (A B w z p q F : ℝ) (hA : 0 ≤ A) (hB : 0 ≤ B) (hz : |z| ≤ w) (hp : |p| ≤ A)
-    (hq : |q| ≤ B) (hF : 0 ≤ F) (hw : F ≠ 0 → 1 ≤ w) :
-    |(z * q + p ^ 2) * F| ≤ (A ^ 2 + B) * (w ^ 2 * F) := by
-  by_cases hF0 : F = 0
-  · simp [hF0]
-  · have hw1 := hw hF0
-    rw [abs_mul, abs_of_nonneg hF]
-    have h1 : |z * q + p ^ 2| ≤ (A ^ 2 + B) * w ^ 2 := by
-      have h2 : |z * q| ≤ w * B := by
-        rw [abs_mul]
-        exact mul_le_mul hz hq (abs_nonneg _) (by linarith)
-      have h3 : p ^ 2 ≤ A ^ 2 := by
-        rw [← sq_abs p]
-        exact pow_le_pow_left₀ (abs_nonneg _) hp 2
-      have h4 : |z * q + p ^ 2| ≤ |z * q| + |p ^ 2| := abs_add_le _ _
-      rw [abs_of_nonneg (sq_nonneg p)] at h4
-      have h5 : 0 ≤ B * w * (w - 1) := mul_nonneg (mul_nonneg hB (by linarith)) (by linarith)
-      have h6 : 0 ≤ A ^ 2 * (w ^ 2 - 1) := mul_nonneg (sq_nonneg A) (by nlinarith)
-      nlinarith
-    calc |z * q + p ^ 2| * F ≤ (A ^ 2 + B) * w ^ 2 * F := mul_le_mul_of_nonneg_right h1 hF
-      _ = (A ^ 2 + B) * (w ^ 2 * F) := by ring
-
-lemma pt2 (R A w nf G nD p : ℝ) (hR : 0 < R) (hA : 0 ≤ A) (hp : |p| ≤ A) (hnf : 0 ≤ nf)
-    (hD0 : 0 ≤ nD) (hD : nD ≤ G) (hw : nf ≠ 0 → 1 ≤ w) :
-    |p| * nf * nD ≤ (R / 2 * A ^ 2) * (w ^ 2 * nf ^ 2) + G ^ 2 / (2 * R) := by
-  have hG : 0 ≤ G := le_trans hD0 hD
-  have h1 : |p| * nf * nD ≤ A * nf * G := by
-    calc |p| * nf * nD ≤ A * nf * nD := by gcongr
-      _ ≤ A * nf * G := by gcongr
-  have h2 : A * nf * G ≤ R / 2 * A ^ 2 * nf ^ 2 + G ^ 2 / (2 * R) := by
-    have h3 : R / 2 * A ^ 2 * nf ^ 2 + G ^ 2 / (2 * R) - A * nf * G
-        = (R * A * nf - G) ^ 2 / (2 * R) := by
-      field_simp
-      ring
-    have h4 : 0 ≤ (R * A * nf - G) ^ 2 / (2 * R) := by positivity
-    linarith
-  have h5 : R / 2 * A ^ 2 * nf ^ 2 ≤ (R / 2 * A ^ 2) * (w ^ 2 * nf ^ 2) := by
-    by_cases h0 : nf = 0
-    · simp [h0]
-    · have hw1 := hw h0
-      have hw2 : 1 ≤ w ^ 2 := by nlinarith
-      have h6 : nf ^ 2 ≤ w ^ 2 * nf ^ 2 := le_mul_of_one_le_left (sq_nonneg nf) hw2
-      have hc : 0 ≤ R / 2 * A ^ 2 := by positivity
-      nlinarith
-  linarith
-
-lemma fin (R α A B W Γ I3 n4 : ℝ) (hR : 0 < R) (hA : 0 ≤ A) (hB : 0 ≤ B)
-    (hα : max 1 (A ^ 2 + B) * R ^ 2 ≤ α) (hW : 0 ≤ W)
-    (k1 : |I3| ≤ (A ^ 2 + B) * W) (k2 : n4 ≤ R / 2 * A ^ 2 * W + Γ / (2 * R)) :
-    |2 * α * I3| + 8 * α / R * n4
-      ≤ (16 * α ^ 3 / R ^ 4 * W + 8 * α / R ^ 2 * Γ) / 2 := by
-  have hR2 : 0 < R ^ 2 := by positivity
-  have hmax : max 1 (A ^ 2 + B) ≤ α / R ^ 2 := by
-    rw [le_div_iff₀ hR2]
-    exact hα
-  have ht1 : 1 ≤ α / R ^ 2 := le_trans (le_max_left _ _) hmax
-  have ht2 : A ^ 2 + B ≤ α / R ^ 2 := le_trans (le_max_right _ _) hmax
-  have hα0 : 0 < α := by
-    have h0 : 0 < α / R ^ 2 := by linarith
-    have h := mul_pos h0 hR2
-    rwa [div_mul_cancel₀ _ hR2.ne'] at h
-  have e1 : |2 * α * I3| = 2 * α * |I3| := by
-    rw [abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ 2 * α)]
-  rw [e1]
-  have s1 : 2 * α * |I3| ≤ 2 * α * ((A ^ 2 + B) * W) :=
-    mul_le_mul_of_nonneg_left k1 (by positivity)
-  have s2 : 8 * α / R * n4 ≤ 8 * α / R * (R / 2 * A ^ 2 * W + Γ / (2 * R)) :=
-    mul_le_mul_of_nonneg_left k2 (by positivity)
-  have s3 : 8 * α / R * (R / 2 * A ^ 2 * W + Γ / (2 * R))
-      = 4 * α * A ^ 2 * W + 8 * α / R ^ 2 * Γ / 2 := by
-    field_simp
-    ring
-  obtain ⟨t, ht⟩ : ∃ t : ℝ, t = α / R ^ 2 := ⟨_, rfl⟩
-  rw [← ht] at ht1 ht2
-  have s4 : 16 * α ^ 3 / R ^ 4 * W = 16 * α * t ^ 2 * W := by
-    rw [ht]
-    field_simp
-  have hA2 : A ^ 2 ≤ t := by linarith
-  have hc : 2 * α * (A ^ 2 + B) + 4 * α * A ^ 2 ≤ 8 * α * t ^ 2 := by
-    nlinarith [mul_nonneg hα0.le (sub_nonneg.2 ht2), mul_nonneg hα0.le (sub_nonneg.2 hA2),
-      mul_nonneg hα0.le (mul_nonneg (by linarith : (0 : ℝ) ≤ t) (sub_nonneg.2 ht1)),
-      mul_nonneg hα0.le (sq_nonneg t)]
-  have s5 := mul_le_mul_of_nonneg_right hc hW
-  rw [s4]
-  linarith
-
-end OMA.Aux412115
-
 theorem OMA.solution : type_of% @OMA.S_mo_412115.main := by
-  intro X _ μ R α A B w z p q G f D hR hA hB hα hpt hsupp hI1 hI2 hI3 hI4
+  intro X _ μ R α A B w z p q G f D hR hA hB hα hpt hsupp hW hG _ _
   have hR2 : 0 < R ^ 2 := by positivity
-  have hα0 : 0 ≤ α := by
-    have h1 : (0 : ℝ) ≤ max 1 (A ^ 2 + B) := le_trans zero_le_one (le_max_left _ _)
-    exact le_trans (mul_nonneg h1 hR2.le) hα
-  have hW0 : 0 ≤ ∫ x, w x ^ 2 * ‖f x‖ ^ 2 ∂μ :=
-    MeasureTheory.integral_nonneg (fun x => by positivity)
-  have k1 : |∫ x, (z x * q x + p x ^ 2) * ‖f x‖ ^ 2 ∂μ|
-      ≤ (A ^ 2 + B) * ∫ x, w x ^ 2 * ‖f x‖ ^ 2 ∂μ := by
-    calc |∫ x, (z x * q x + p x ^ 2) * ‖f x‖ ^ 2 ∂μ|
-        ≤ ∫ x, |(z x * q x + p x ^ 2) * ‖f x‖ ^ 2| ∂μ :=
-          MeasureTheory.abs_integral_le_integral_abs
-      _ ≤ ∫ x, (A ^ 2 + B) * (w x ^ 2 * ‖f x‖ ^ 2) ∂μ := by
-          apply MeasureTheory.integral_mono hI3.abs (hI1.const_mul _)
-          intro x
-          obtain ⟨hz, hp, hq, hD⟩ := hpt x
-          exact OMA.Aux412115.pt1 A B (w x) (z x) (p x) (q x) (‖f x‖ ^ 2) hA hB hz hp hq
-            (by positivity) (fun h => hsupp x (by
-              intro h0
-              apply h
-              simp [h0]))
-      _ = (A ^ 2 + B) * ∫ x, w x ^ 2 * ‖f x‖ ^ 2 ∂μ := MeasureTheory.integral_const_mul _ _
-  have k2 : ‖∫ x, (p x : ℂ) * star (f x) * D x ∂μ‖
-      ≤ R / 2 * A ^ 2 * (∫ x, w x ^ 2 * ‖f x‖ ^ 2 ∂μ) + (∫ x, G x ^ 2 ∂μ) / (2 * R) := by
-    calc ‖∫ x, (p x : ℂ) * star (f x) * D x ∂μ‖
-        ≤ ∫ x, ‖(p x : ℂ) * star (f x) * D x‖ ∂μ :=
-          MeasureTheory.norm_integral_le_integral_norm _
-      _ ≤ ∫ x, ((R / 2 * A ^ 2) * (w x ^ 2 * ‖f x‖ ^ 2) + G x ^ 2 / (2 * R)) ∂μ := by
-          apply MeasureTheory.integral_mono hI4.norm ((hI1.const_mul _).add (hI2.div_const _))
-          intro x
-          obtain ⟨hz, hp, hq, hD⟩ := hpt x
-          have e : ‖(p x : ℂ) * star (f x) * D x‖ = |p x| * ‖f x‖ * ‖D x‖ := by
-            rw [norm_mul, norm_mul, Complex.norm_real, norm_star, Real.norm_eq_abs]
-          show ‖(p x : ℂ) * star (f x) * D x‖
-            ≤ (R / 2 * A ^ 2) * (w x ^ 2 * ‖f x‖ ^ 2) + G x ^ 2 / (2 * R)
-          rw [e]
-          exact OMA.Aux412115.pt2 R A (w x) ‖f x‖ (G x) ‖D x‖ (p x) hR hA hp (norm_nonneg _)
-            (norm_nonneg _) hD (fun h => hsupp x (by
-              intro h0
-              apply h
-              simp [h0]))
-      _ = R / 2 * A ^ 2 * (∫ x, w x ^ 2 * ‖f x‖ ^ 2 ∂μ) + (∫ x, G x ^ 2 ∂μ) / (2 * R) := by
-          rw [MeasureTheory.integral_add (hI1.const_mul _) (hI2.div_const _),
-            MeasureTheory.integral_const_mul, MeasureTheory.integral_div]
-  have e2 : ‖(8 * α / R : ℝ) • (Complex.I * ∫ x, (p x : ℂ) * star (f x) * D x ∂μ)‖
-      = 8 * α / R * ‖∫ x, (p x : ℂ) * star (f x) * D x ∂μ‖ := by
-    rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (by positivity : (0 : ℝ) ≤ 8 * α / R),
-      norm_mul, Complex.norm_I, one_mul]
-  rw [e2]
-  exact OMA.Aux412115.fin R α A B _ _ _ _ hR hA hB hα hW0 k1 k2
+  have hαR : R ^ 2 ≤ α := le_trans (le_mul_of_one_le_left hR2.le (le_max_left _ _)) hα
+  have hαpos : 0 < α := lt_of_lt_of_le hR2 hαR
+  have hAB : A ^ 2 + B ≤ α / R ^ 2 := by
+    rw [le_div_iff₀ hR2]; exact le_trans (mul_le_mul_of_nonneg_right (le_max_right _ _) hR2.le) hα
+  set W := ∫ x, w x ^ 2 * ‖f x‖ ^ 2 ∂μ
+  set Γ := ∫ x, G x ^ 2 ∂μ
+  have hWnn : 0 ≤ W := integral_nonneg fun x => by positivity
+  -- first term
+  have h1 : ‖∫ x, (z x * q x + p x ^ 2) * ‖f x‖ ^ 2 ∂μ‖ ≤ ∫ x, α / R ^ 2 * (w x ^ 2 * ‖f x‖ ^ 2) ∂μ := by
+    refine norm_integral_le_of_norm_le (hW.const_mul _) (Filter.Eventually.of_forall fun x => ?_)
+    obtain ⟨hz, hp, hq, _⟩ := hpt x
+    by_cases hf : f x = 0
+    · simp [hf]
+    have hw := hsupp x hf
+    have hf2 : 0 ≤ ‖f x‖ ^ 2 := by positivity
+    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hf2]
+    have hzq : |z x * q x + p x ^ 2| ≤ w x ^ 2 * (A ^ 2 + B) := by
+      have hpA : p x ^ 2 ≤ A ^ 2 := by
+        have := abs_le.mp hp; nlinarith
+      have hzqb : |z x * q x| ≤ w x * B := by
+        rw [abs_mul]; exact mul_le_mul hz hq (abs_nonneg _) (by linarith [abs_nonneg (z x)])
+      calc |z x * q x + p x ^ 2| ≤ |z x * q x| + |p x ^ 2| := abs_add_le _ _
+        _ ≤ w x * B + A ^ 2 := by rw [abs_of_nonneg (sq_nonneg (p x))]; linarith
+        _ ≤ w x ^ 2 * (A ^ 2 + B) := by
+          have hww : w x ≤ w x ^ 2 := by nlinarith
+          have h1w : 1 ≤ w x ^ 2 := by nlinarith
+          nlinarith [mul_le_mul_of_nonneg_right hww hB, mul_le_mul_of_nonneg_left h1w (sq_nonneg A)]
+    calc |z x * q x + p x ^ 2| * ‖f x‖ ^ 2 ≤ w x ^ 2 * (A ^ 2 + B) * ‖f x‖ ^ 2 :=
+          mul_le_mul_of_nonneg_right hzq hf2
+      _ ≤ w x ^ 2 * (α / R ^ 2) * ‖f x‖ ^ 2 := by gcongr
+      _ = α / R ^ 2 * (w x ^ 2 * ‖f x‖ ^ 2) := by ring
+  rw [integral_const_mul] at h1
+  -- second term
+  have h2 : ‖∫ x, (p x : ℂ) * star (f x) * D x ∂μ‖ ≤
+      ∫ x, (1 / (2 * R) * G x ^ 2 + α / (2 * R) * (w x ^ 2 * ‖f x‖ ^ 2)) ∂μ := by
+    refine norm_integral_le_of_norm_le ((hG.const_mul _).add (hW.const_mul _))
+      (Filter.Eventually.of_forall fun x => ?_)
+    obtain ⟨_, hp, _, hD⟩ := hpt x
+    by_cases hf : f x = 0
+    · simp only [hf, star_zero, mul_zero, zero_mul, norm_zero]; positivity
+    have hw := hsupp x hf
+    rw [norm_mul, norm_mul, norm_star, Complex.norm_real, Real.norm_eq_abs]
+    have hfn : 0 ≤ ‖f x‖ := norm_nonneg _
+    have hDn : 0 ≤ ‖D x‖ := norm_nonneg _
+    have hGn : 0 ≤ G x := le_trans hDn hD
+    have hAA : R * A ^ 2 ≤ α / R := by
+      have hA2 : A ^ 2 * R ^ 2 ≤ α := by
+        have := (le_div_iff₀ hR2).mp hAB; nlinarith
+      rw [le_div_iff₀ hR]; nlinarith [hA2]
+    have key : |p x| * ‖f x‖ * ‖D x‖ ≤ A * ‖f x‖ * G x := by
+      apply mul_le_mul (mul_le_mul_of_nonneg_right hp hfn) hD hDn (by positivity)
+    have amgm : A * ‖f x‖ * G x ≤ 1 / (2 * R) * G x ^ 2 + R * A ^ 2 / 2 * ‖f x‖ ^ 2 := by
+      have h := sq_nonneg (G x - R * A * ‖f x‖)
+      rw [show 1 / (2 * R) * G x ^ 2 + R * A ^ 2 / 2 * ‖f x‖ ^ 2 =
+          (G x ^ 2 + R ^ 2 * A ^ 2 * ‖f x‖ ^ 2) / (2 * R) by field_simp,
+        le_div_iff₀ (by positivity)]
+      nlinarith [h]
+    have hfw : ‖f x‖ ^ 2 ≤ w x ^ 2 * ‖f x‖ ^ 2 := by
+      have : 1 ≤ w x ^ 2 := by nlinarith
+      nlinarith [sq_nonneg ‖f x‖]
+    calc |p x| * ‖f x‖ * ‖D x‖ ≤ 1 / (2 * R) * G x ^ 2 + R * A ^ 2 / 2 * ‖f x‖ ^ 2 :=
+          key.trans amgm
+      _ ≤ 1 / (2 * R) * G x ^ 2 + α / (2 * R) * (w x ^ 2 * ‖f x‖ ^ 2) := by
+          have hh : R * A ^ 2 / 2 * ‖f x‖ ^ 2 ≤ α / (2 * R) * (w x ^ 2 * ‖f x‖ ^ 2) := by
+            calc R * A ^ 2 / 2 * ‖f x‖ ^ 2 ≤ (α / R) / 2 * ‖f x‖ ^ 2 :=
+                  mul_le_mul_of_nonneg_right (by linarith [hAA]) (sq_nonneg _)
+              _ = α / (2 * R) * ‖f x‖ ^ 2 := by ring
+              _ ≤ α / (2 * R) * (w x ^ 2 * ‖f x‖ ^ 2) :=
+                  mul_le_mul_of_nonneg_left hfw (by positivity)
+          linarith
+  rw [integral_add (hG.const_mul _) (hW.const_mul _), integral_const_mul, integral_const_mul] at h2
+  rw [Real.norm_eq_abs] at h1
+  rw [abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 * α), norm_smul, norm_mul, Complex.norm_I,
+    one_mul, Real.norm_eq_abs, abs_of_pos (by positivity : (0 : ℝ) < 8 * α / R)]
+  have hcoef : 2 * α * (α / R ^ 2) * W ≤ 8 * α ^ 3 / R ^ 4 * W - 4 * α ^ 2 / R ^ 2 * W := by
+    have : 6 * α ^ 2 / R ^ 2 ≤ 8 * α ^ 3 / R ^ 4 := by
+      rw [div_le_div_iff₀ hR2 (by positivity)]
+      have : R ^ 4 = R ^ 2 * R ^ 2 := by ring
+      rw [this]
+      nlinarith [mul_le_mul_of_nonneg_left hαR (by positivity : (0 : ℝ) ≤ 6 * α ^ 2 * R ^ 2)]
+    have := mul_le_mul_of_nonneg_right this hWnn
+    have e1 : 2 * α * (α / R ^ 2) * W = 2 * α ^ 2 / R ^ 2 * W := by ring
+    rw [e1]
+    have e2 : 6 * α ^ 2 / R ^ 2 * W = 2 * α ^ 2 / R ^ 2 * W + 4 * α ^ 2 / R ^ 2 * W := by ring
+    linarith
+  have hA1 := mul_le_mul_of_nonneg_left h1 (by positivity : (0 : ℝ) ≤ 2 * α)
+  have hA2 := mul_le_mul_of_nonneg_left h2 (by positivity : (0 : ℝ) ≤ 8 * α / R)
+  have e3 : 8 * α / R * (1 / (2 * R) * Γ + α / (2 * R) * W) =
+      4 * α / R ^ 2 * Γ + 4 * α ^ 2 / R ^ 2 * W := by
+    field_simp; ring
+  rw [e3] at hA2
+  have e4 : (16 * α ^ 3 / R ^ 4 * W + 8 * α / R ^ 2 * Γ) / 2 =
+      8 * α ^ 3 / R ^ 4 * W + 4 * α / R ^ 2 * Γ := by ring
+  rw [e4]
+  linarith

@@ -105,56 +105,6 @@ lemma oma_prod_eq (n : ℕ) (hn : Erdos1052.IsUnitaryPerfect n) :
   rw [← oma_usum n hn.2, hn.1]
   ring
 
-lemma oma_two_n (n : ℕ) (hn : 0 < n) : (2 * n).factorization 2 = n.factorization 2 + 1 := by
-  rw [Nat.factorization_mul (by norm_num) (by omega), Finsupp.add_apply,
-    Nat.prime_two.factorization_self]
-  omega
-
-lemma oma_odd_count (n : ℕ) (hn : 0 < n)
-    (h : ∏ p ∈ n.primeFactors, (1 + p ^ n.factorization p) = 2 * n) :
-    (n.primeFactors.erase 2).card ≤ n.factorization 2 + 1 := by
-  have hne : 2 * n ≠ 0 := by omega
-  have hdiv : 2 ^ (n.primeFactors.erase 2).card ∣ 2 * n := by
-    rw [← h, ← Finset.prod_const]
-    refine (Finset.prod_dvd_prod_of_dvd _ (fun p => 1 + p ^ n.factorization p) ?_).trans
-      (Finset.prod_dvd_prod_of_subset _ _ _ (Finset.erase_subset _ _))
-    intro p hp
-    have hp' := Finset.mem_erase.mp hp
-    have hodd : Odd p := (Nat.prime_of_mem_primeFactors hp'.2).odd_of_ne_two hp'.1
-    obtain ⟨k, hk⟩ := hodd.pow (n := n.factorization p)
-    exact ⟨k + 1, by omega⟩
-  have h1 := (Nat.prime_two.pow_dvd_iff_le_factorization hne).mp hdiv
-  rw [oma_two_n n hn] at h1
-  exact h1
-
-lemma oma_even (n : ℕ) (hn : 0 < n)
-    (h : ∏ p ∈ n.primeFactors, (1 + p ^ n.factorization p) = 2 * n) : 1 ≤ n.factorization 2 := by
-  by_contra h0
-  have hf0 : n.factorization 2 = 0 := by omega
-  have hcount := oma_odd_count n hn h
-  have h2 : 2 ∉ n.primeFactors := by
-    intro hm
-    have := Nat.prime_two.factorization_pos_of_dvd hn.ne' (Nat.dvd_of_mem_primeFactors hm)
-    omega
-  rw [Finset.erase_eq_self.mpr h2, hf0] at hcount
-  have hself := oma_ppe n hn.ne'
-  rcases Nat.eq_zero_or_pos n.primeFactors.card with hzero | hpos
-  · rw [Finset.card_eq_zero.mp hzero, Finset.prod_empty] at h
-    omega
-  · have hc1 : n.primeFactors.card = 1 := by omega
-    obtain ⟨q, hq⟩ := Finset.card_eq_one.mp hc1
-    rw [hq, Finset.prod_singleton] at h hself
-    have hn1 : n = 1 := by omega
-    rw [hn1] at hc1
-    simp at hc1
-
-lemma oma_two_mem (n : ℕ) (ha : 1 ≤ n.factorization 2) : 2 ∈ n.primeFactors := by
-  rw [← Nat.support_factorization, Finsupp.mem_support_iff]
-  omega
-
-lemma oma_odd_factor (n : ℕ) (ha : 1 ≤ n.factorization 2) : ¬ 2 ∣ 1 + 2 ^ n.factorization 2 := by
-  obtain ⟨m, hm⟩ := (Nat.even_pow.mpr ⟨even_two, by omega⟩ : Even (2 ^ n.factorization 2))
-  omega
 theorem OMA.solution : OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H2_R3_H2_R3_H3_R2.H2 := by
   intro n hn
   exact ⟨hn.2, oma_prod_eq n hn⟩

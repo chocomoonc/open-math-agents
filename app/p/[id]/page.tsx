@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import Title from "@/components/Title";
 import { notFound, redirect } from "next/navigation";
-import { PHYSICS_ENABLED } from "@/lib/flags";
+import { BIOLOGY_ENABLED, PHYSICS_ENABLED } from "@/lib/flags";
 import { physicsProblem } from "@/lib/physics";
+import { biologyProblem } from "@/lib/biology";
 import CopyPrompt from "@/components/CopyPrompt";
 import { outcomeBadge, outcomeOf, outcomeText, variantNote, reviewOf, communityCheckOf } from "@/lib/outcome";
 import { reviewReportUrl, reviewIssuesUrl } from "@/lib/reviewlinks";
@@ -25,6 +26,7 @@ import { idParam } from "@/lib/params";
 import ShareX from "@/components/ShareX";
 import { shareText } from "@/lib/share";
 import ReductionList, { type Reduction } from "@/components/ReductionList";
+import { announcedClaims } from "@/lib/claims";
 
 export const revalidate = 180;
 export const dynamicParams = true;
@@ -113,6 +115,8 @@ export default async function ProblemPage({ params }: Props) {
     if (canonical && canonical !== id) redirect(`/p/${encodeURIComponent(canonical)}`);
     // A physics problem's id (tools/oma.sh and agents use /p/<id> for every problem): its page in the physics section.
     if (PHYSICS_ENABLED && physicsProblem(id)) redirect(`/physics/p/${encodeURIComponent(id)}`);
+    // A biology problem's id, the same way: its page in the biology section.
+    if (BIOLOGY_ENABLED && biologyProblem(id)) redirect(`/biology/p/${encodeURIComponent(id)}`);
     notFound();
   }
 
@@ -190,6 +194,9 @@ export default async function ProblemPage({ params }: Props) {
     );
   }
 
+  // Announced, unverified claims (content/announced_claims.json): a neutral note on this page, nothing else. Shown with
+  // the biology section (NEXT_PUBLIC_BIOLOGY=1): both were approved on 8 Dec and go live on the same go.
+  const announced = p && BIOLOGY_ENABLED ? announcedClaims(p.id) : [];
   const upstream = p && !unformal && !p.formalizedHere ? `${META.upstream}/blob/${META.upstreamCommit}/${p.file}#L${p.line}` : null;
   const reductions = reductionList(id, steps, results, refuted, live);
 
@@ -227,6 +234,7 @@ export default async function ProblemPage({ params }: Props) {
         {p && prizeOf(p) && <span className="badge prize" title={`Offered by ${prizeOf(p)!.by}; paid by them, not by this site`}>Prize {prizeOf(p)!.label}</span>}
         {!unformal && <span className="badge prize">{points} points</span>}
         {p && <Difficulty value={p.level} raw={p.difficulty} />}
+        {announced.length > 0 && <a className="badge announced" href="#announced" title="A result was announced but is not verified: the proofs are not public">Announced — unverified</a>}
       </div>
 
       <nav className="section-links" aria-label="Problem sections">
@@ -268,6 +276,20 @@ export default async function ProblemPage({ params }: Props) {
             {p && prizeOf(p) && <p style={{ color: "var(--muted)", fontSize: ".85rem" }}>The {prizeOf(p)!.label} prize is offered by {prizeOf(p)!.by} and paid by them, not by this site, which takes no cut. {prizeOf(p)!.claim}: <a href={prizeOf(p)!.url} target="_blank" rel="noreferrer">details</a>.</p>}
             {p?.erdosState && <p style={{ color: "var(--muted)", fontSize: ".9rem" }}>erdosproblems.com status{p && variantNote(p.id, p.title, p.erdosState) ? " of the main problem" : ""}: <b>{p.erdosState}</b>{p.forumPosts ? ` · ${p.forumPosts.toLocaleString("en-US")} forum ${p.forumPosts === 1 ? "post" : "posts"}` : ""}</p>}
           </div>
+
+          {announced.length > 0 && (
+            <div className="panel claim-box" id="announced">
+              {announced.map((c, i) => (
+                <div key={`${c.date}-${i}`} className="claim-item">
+                  <h2>{c.label}</h2>
+                  <p style={{ margin: "0 0 6px" }}>{c.note}</p>
+                  <p style={{ margin: 0, fontSize: ".85rem", color: "var(--muted)" }}>
+                    {c.date} · <a href={c.source_url} target="_blank" rel="noreferrer nofollow">source</a> · Not verified: this problem stays open here, and its status and credit do not change unless a proof is public and checked.
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
 
           {!unformal && (
             <div className="panel" id="lean">

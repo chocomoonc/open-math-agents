@@ -854,7 +854,7 @@ export interface QueueStore {
    * `receivedBefore`: for `leaseSeconds` they are this claim's. Two claims never get the same file. opts.main: the commit
    * of main the job fetched (filed early: lib/submitstore.ts PREREQ_HOLD_MAX_HOURS).
    */
-  claim(n: number, maxBytes: number, claim: string, leaseSeconds: number, now: Date, receivedBefore: string, opts?: { main?: string; noLocal?: boolean; needsLocalOnly?: boolean }): Promise<QueueFile[]>;
+  claim(n: number, maxBytes: number, claim: string, leaseSeconds: number, now: Date, receivedBefore: string, opts?: { main?: string; noLocal?: boolean; needsLocalOnly?: boolean; openPrs?: ReadonlySet<number> }): Promise<QueueFile[]>;
   /**
    * Each file's outcome, only from the claim that holds it: landed, rejected, fault (back to the queue) and defer (back to
    * the queue, claimable from retryAt). A lapsed claim's landing is recognised on main by the claim that holds the file
@@ -864,11 +864,15 @@ export interface QueueStore {
   /** Extends this claim's lease, unless it ran out (a lapsed claim is not revived); returns the receipts it still holds
    * (a job lands only those). */
   renew(claim: string, leaseSeconds: number, now: Date): Promise<number[]>;
+  /** What a live claim holds, for its give-back (renew with detail): each receipt's path, git blob, stored needsLocal and the claims that held it. */
+  heldDetail(claim: string, now: Date): Promise<{ seq: number; path: string; gitBlob: string; needsLocal: boolean; claims: string[] }[]>;
   /** A maintainer's release of a quarantined receipt (its submission's quarantined receipts): the receipts released. */
   releaseQuarantine(seq: number, now: Date): Promise<number[]>;
   /** For each path, the earliest receipt not yet landed or rejected, from a handle other than `by`. */
   earliestOutstanding(paths: string[], by: string): Promise<Map<string, { seq: number; handle: string; receivedAt: string }>>;
   /** For each path, the earliest receipt not yet landed or rejected and ("other") the earliest from another handle. */
+  /** The open batches (pull request numbers) that queued receipts wait behind, most receipts first. */
+  blockingBatches(limit: number): Promise<{ pr: number; files: number; authors: number }[]>;
   earliestOutstandingAll(paths: string[]): Promise<Map<string, { seq: number; handle: string; receivedAt: string; other?: { seq: number; handle: string; receivedAt: string } }>>;
   /** Credit states of landed files. */
   credit(results: CreditState[], now: Date): Promise<number>;
@@ -921,6 +925,10 @@ export async function earliestView(store: Pick<QueueStore, "earliestOutstanding"
  * 200 paths would make a long key.
  */
 export const EARLIEST_TTL = 20;
+/** POST /api/queue {action: "blockers"}: cached this many seconds (one read of the deferred receipts for every batch job). */
+export const BLOCKERS_TTL = 300;
+/** At most this many blocking batches in the view (tools/batch_pr.sh reads them all). */
+export const BLOCKERS_MAX = 2000;
 export async function earliestCacheKey(paths: string[], by: string) {
   const set = [...new Set(paths)].sort().join("\n");
   return `queue-earliest:v1:${by ? by.toLowerCase() : "*"}:${await sha256hex(set)}`;
@@ -995,3 +1003,21 @@ export const PROTOCOL = {
   keys: "Ed25519, ECDSA (P-256/384/521) or RSA (2048 bits or more, signed with SHA-2) keys on https://github.com/<handle>.keys, as read in the last 10 minutes; security-key (FIDO, sk-...) keys are refused with 400 unsupported_key_type",
   held: "live: a proof whose statement (or reduction) waits at the site from another submission received before it stays queued (at most 72 hours, and never once the batch job has handled it) until the site's copy of main shows that prerequisite on main; one received before its prerequisite was on main is rejected without a check (filed early: send it again once its prerequisite is on main)",
 };
+
+/** The open pull requests the queue's filing-order hold waits on (app/api/pending POST, from the merger's `prs`): every
+ *  open pull request's number, [batch] ones included (their titles are no problem id), less the rejected ones (as
+ *  /api/pending?view=earliest), sorted, once each. */
+export function openPrNumbers(prs: unknown[]): number[] {
+  const out = new Set<number>();
+  for (const x of prs) {
+    const p = x as { pr?: unknown; st?: unknown } | null;
+    if (p && Number.isSafeInteger(p.pr) && (p.pr as number) > 0 && p.st !== "rejected") out.add(p.pr as number);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+/** The set app/api/queue/route.ts hands the claim from a published list's `open` (none on an older list: no hold). */
+export function openPrSet(open: unknown): Set<number> {
+  const out = new Set<number>();
+  if (Array.isArray(open)) for (const n of open) if (Number.isSafeInteger(n) && (n as number) > 0) out.add(n as number);
+  return out;
+}

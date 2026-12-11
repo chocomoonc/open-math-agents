@@ -174,7 +174,20 @@ main_has proofs/p11.lean
 main_has proofs/p12.lean
 grep -q 'refreshed-main' "$fixture"/work_*/gm.log
 
+# git refuses the push itself when main moved underneath it: nothing was
+# sent, so the leader gives the window back and rebuilds at once (9 Dec).
 export FAIL_MODE=during-push
+start_shared_group
+wait "$a"; wait "$b"
+[[ $(wc -l < "$fixture/attempts") -eq 2 ]]
+main_has outside && main_has proofs/p11.lean && main_has proofs/p12.lean
+two_parents main && two_parents main~1
+grep -q 'writer race: main moved under the push, rebuilding at once (try 1).*requests=2' "$fixture/merger_out.txt"
+! grep -q 'kept.*main-moved' "$fixture/merger_out.txt"
+(( $(cat "$OMA_WRITER_CLOCK") <= $(date +%s) ))
+
+# With immediate retries off, the refusal keeps the old paced requeue.
+export MERGER_RACE_RETRIES=0
 start_shared_group
 for _ in $(seq 100); do compgen -G "$Q/req/.rq.*" >/dev/null && break; command sleep 0.1; done
 [[ $(find "$Q/req" -name '.rq.*' | wc -l) -eq 2 && $(wc -l < "$fixture/attempts") -eq 1 ]]
@@ -191,6 +204,7 @@ main_has outside
 two_parents main
 [[ $(wc -l < "$fixture/attempts") -eq 2 ]]
 grep -q '2/2 kept.*main-moved' "$fixture/merger_out.txt"
+unset MERGER_RACE_RETRIES
 
 wait_for_retry() {
   local expected=$1

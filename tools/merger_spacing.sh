@@ -50,12 +50,26 @@ writer_transport() {
   local rc=0 now ended
   writer_pacing_ready || return 75
   local clock=${OMA_WRITER_CLOCK:-/tmp/oma-last-group-push}
-  if [[ -e $clock.ordinary ]]; then rm -f "$clock.ordinary" || return 75; fi
-  now=$(date +%s) && printf '%s\n' "$((now + 100))" > "$clock" || return 75
+  local before= ord_started= ord_ended= ord_extra=
+  read -r before 2>/dev/null < "$clock" || before=
+  if [[ -e $clock.ordinary ]]; then
+    read -r ord_started ord_ended ord_extra 2>/dev/null < "$clock.ordinary" || ord_started=
+    rm -f "$clock.ordinary" || return 75
+  fi
+  [[ -z $ord_extra && $ord_started =~ ^[0-9]+$ && $ord_ended =~ ^[0-9]+$ ]] || ord_started= ord_ended=
+  now=$(date +%s) || return 75
+  # Remember the previous end (and the previous ordinary start record) so a
+  # caller that sees a definite client-side refusal (writer_clock_restore)
+  # can give back the window it never used.
+  if [[ $before =~ ^[0-9]+$ ]]; then
+    printf '%s %s%s\n' "$before" "$((now + 100))" "${ord_started:+ $ord_started $ord_ended}" > "$clock.before" || :
+  else rm -f "$clock.before"; fi
+  printf '%s\n' "$((now + 100))" > "$clock" || return 75
   timeout -k 3 90 "$@" || rc=$?
   # API 5xx responses can be ambiguous. Keep the conservative deadline on
   # failure, including if the shell is interrupted while transport is open.
   (( rc == 0 )) || return "$rc"
+  rm -f "$clock.before"
   ended=$(date +%s) && printf '%s\n' "$ended" > "$clock" || return 75
   if ordinary_group_clock_enabled "$ended"; then
     # The end stamp is still authoritative for old workers and the dedicated
@@ -64,6 +78,35 @@ writer_transport() {
       mv -f "$clock.ordinary.tmp" "$clock.ordinary" || :
   fi
   return 0
+}
+
+# Undo the conservative stamp of the last writer_transport, only after the
+# caller (still holding the main lock) saw git refuse the push itself:
+# "[rejected] ... (non-fast-forward)" or "(fetch first)". git decided that
+# from the advertised main before sending anything, so main did not move and
+# no spacing is owed for this attempt. Holding the clock here cost >= 280 s
+# per collision (now+100 plus the gap) and pushed waiting reviews past their
+# deadline (request_can_wait), which then all failed as DEFER (9 Dec).
+# Returns 1, leaving the clock alone, when the stamp is not the one we wrote.
+writer_clock_restore() {
+  [[ ${OMA_WRITER_SPACING:-} == 1 ]] || return 0
+  local clock=${OMA_WRITER_CLOCK:-/tmp/oma-last-group-push} before stamp started ended extra current
+  read -r before stamp started ended extra 2>/dev/null < "$clock.before" || return 1
+  read -r current 2>/dev/null < "$clock" || return 1
+  [[ -z $extra && $before =~ ^[0-9]+$ && $stamp =~ ^[0-9]+$ && $current == "$stamp" ]] || return 1
+  [[ -z $started || ( $started =~ ^[0-9]+$ && $ended =~ ^[0-9]+$ ) ]] || return 1
+  # The ordinary start record goes back first: with only the end restored, an
+  # ordinary turn would wait up to 90 s more than it did before the attempt.
+  if [[ -n $started ]]; then
+    printf '%s %s\n' "$started" "$ended" > "$clock.ordinary.tmp" && mv -f "$clock.ordinary.tmp" "$clock.ordinary" || return 1
+  fi
+  printf '%s\n' "$before" > "$clock.tmp" && mv -f "$clock.tmp" "$clock" || return 1
+  rm -f "$clock.before"
+}
+
+# git's own refusal of a push against a moved main (nothing was sent).
+push_refused_clean() {
+  [[ $1 == *"[rejected]"*"(non-fast-forward)"* || $1 == *"[rejected]"*"(fetch first)"* ]]
 }
 
 writer_api_merge() (

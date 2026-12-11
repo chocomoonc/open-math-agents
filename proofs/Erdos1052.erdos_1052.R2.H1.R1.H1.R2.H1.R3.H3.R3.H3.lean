@@ -177,29 +177,6 @@ lemma oma_structure (n : ℕ) (hn : 0 < n)
   rw [add_comm]
   exact hcop.dvd_of_dvd_mul_left hd
 
-lemma oma_two_ledger (n : ℕ) (hn : 0 < n)
-    (h : ∏ p ∈ n.primeFactors, (1 + p ^ n.factorization p) = 2 * n) :
-    n.factorization 2 + 1 =
-      ∑ p ∈ n.primeFactors.erase 2, (1 + p ^ n.factorization p).factorization 2 := by
-  have ha := oma_even n hn h
-  have hsplit := Finset.mul_prod_erase n.primeFactors (fun p => 1 + p ^ n.factorization p)
-    (oma_two_mem n ha)
-  have hE : (∏ p ∈ n.primeFactors.erase 2, (1 + p ^ n.factorization p)) ≠ 0 :=
-    Finset.prod_ne_zero_iff.mpr (fun p _ => by omega)
-  have h12 : (1 + 2 ^ n.factorization 2).factorization 2 = 0 :=
-    Nat.factorization_eq_zero_of_not_dvd (oma_odd_factor n ha)
-  have hEf : (∏ p ∈ n.primeFactors.erase 2, (1 + p ^ n.factorization p)).factorization 2 =
-      ∑ p ∈ n.primeFactors.erase 2, (1 + p ^ n.factorization p).factorization 2 := by
-    rw [Nat.factorization_prod (fun p _ => by omega), Finsupp.finset_sum_apply]
-  have hprod : (1 + 2 ^ n.factorization 2) *
-      ∏ p ∈ n.primeFactors.erase 2, (1 + p ^ n.factorization p) = 2 * n := hsplit.trans h
-  have hL := congrArg (fun m : ℕ => m.factorization 2) hprod
-  try beta_reduce at hL
-  have h1ne : 1 + 2 ^ n.factorization 2 ≠ 0 := by positivity
-  rw [Nat.factorization_mul h1ne hE, Finsupp.add_apply, h12, hEf, oma_two_n n hn,
-    zero_add] at hL
-  exact hL.symm
-
 theorem OMA.solution : OMA.R_Erdos1052_erdos_1052_R2_H1_R1_H1_R2_H1_R3_H3_R3.H3 := by
   intro n hn
   exact oma_structure n hn.2 (oma_prod_eq n hn)
